@@ -12,9 +12,9 @@ const stageCls: Record<Stage, string> = {
 };
 const fuCls = { Due: "bg-expense-soft text-expense", Completed: "bg-income-soft text-income", Overdue: "bg-pending-soft text-pending" };
 
-export function AdmissionsModule() {
+export function AdmissionsModule({ initialTab }: { initialTab?: string | undefined } = {}) {
   const [list, setList] = useState(initialEnquiries);
-  const [tab, setTab] = useState<"Pipeline" | "Follow-ups" | "Messages">("Pipeline");
+  const [tab, setTab] = useState<"Pipeline" | "Follow-ups" | "Messages">(initialTab === "Follow-ups" ? "Follow-ups" : "Pipeline");
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const update = (e: Enquiry) => setList(list.map((x) => (x.id === e.id ? e : x)));
@@ -23,7 +23,7 @@ export function AdmissionsModule() {
   return (
     <>
       <PageHeader title="Admissions" action={<PrimaryButton onClick={() => setAdding(true)}>+ New Enquiry</PrimaryButton>} />
-      <div className="space-y-3 px-4 pt-3">
+      <div className="page-content space-y-3 pt-3">
         <div className="grid grid-cols-3 rounded-[12px] bg-muted p-1">
           {(["Pipeline", "Follow-ups", "Messages"] as const).map((t) => (
             <button key={t} onClick={() => setTab(t)} className={`h-10 rounded-[10px] text-[12px] font-bold ${tab === t ? "bg-card text-primary shadow-card" : "text-muted-foreground"}`}>{t}</button>
@@ -59,12 +59,12 @@ function Pipeline({ list, onOpen }: { list: Enquiry[]; onOpen: (id: string) => v
   const shown = list.filter((e) => stage === "All" || e.stage === stage);
   return (
     <>
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+      <div className="filter-strip flex gap-2 overflow-x-auto pb-1">
         {(["All", ...stages] as const).map((s) => (
           <Chip key={s} active={stage === s} onClick={() => setStage(s)}>{s} · {s === "All" ? list.length : list.filter((e) => e.stage === s).length}</Chip>
         ))}
       </div>
-      <div className="grid gap-2.5 md:grid-cols-2">
+      <div className="record-grid gap-2.5">
         {shown.map((e) => <EnquiryCard key={e.id} e={e} onOpen={onOpen} />)}
         {shown.length === 0 && <p className="py-6 text-center text-[13px] text-muted-foreground">No enquiries in this stage.</p>}
       </div>
@@ -78,7 +78,7 @@ function FollowUps({ list, onOpen, onDone }: { list: Enquiry[]; onOpen: (id: str
   return (
     <>
       <div className="flex gap-2">{(["All", "Due", "Overdue", "Completed"] as const).map((s) => <Chip key={s} active={f === s} onClick={() => setF(s)}>{s}</Chip>)}</div>
-      <div className="grid gap-2.5 md:grid-cols-2">
+      <div className="record-grid gap-2.5">
         {shown.map((e) => {
           const st = followUpStatus(e);
           return (
@@ -172,7 +172,9 @@ function EnquiryDetail({ e, onClose, onChange }: { e: Enquiry; onClose: () => vo
   );
 }
 
-function Messages({ list }: { list: Enquiry[] }) {
+export type Recipient = { id: string; parent: string; child: string; whatsapp: string };
+
+export function Messages({ list }: { list: Recipient[] }) {
   const [t, setT] = useState<string>(templates[0]);
   const [who, setWho] = useState(list[0]?.id ?? "");
   const [date, setDate] = useState(todayIso());

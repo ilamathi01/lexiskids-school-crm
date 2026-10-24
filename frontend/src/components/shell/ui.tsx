@@ -1,10 +1,10 @@
-import type { ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { ChevronLeft } from "lucide-react";
 import { initials } from "@/data/students";
 
 export function PageHeader({ title, onBack, action }: { title: string; onBack?: () => void; action?: ReactNode }) {
   return (
-    <header className="sticky top-0 z-10 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-border bg-card px-4 py-3">
+    <header className="page-header sticky top-0 z-10 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-border bg-card py-3">
       <div className="flex min-w-0 items-center gap-1">
         {onBack && (
           <button onClick={onBack} aria-label="Back" className="-ml-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink"><ChevronLeft className="h-5 w-5" /></button>
@@ -38,8 +38,8 @@ export function Card({ children, className = "" }: { children: ReactNode; classN
   return <div className={`rounded-[14px] border border-border bg-card shadow-card ${className}`}>{children}</div>;
 }
 
-export function PrimaryButton({ children, onClick, className = "" }: { children: ReactNode; onClick?: () => void; className?: string }) {
-  return <button onClick={onClick} className={`h-11 rounded-[12px] bg-primary px-4 text-[13px] font-bold text-primary-foreground ${className}`}>{children}</button>;
+export function PrimaryButton({ children, className = "", variant = "primary", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" }) {
+  return <button {...props} className={`h-11 shrink-0 rounded-[12px] px-4 text-[13px] ${variant === "primary" ? "bg-primary font-bold text-primary-foreground" : "text-muted-foreground"} ${className}`}>{children}</button>;
 }
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -58,7 +58,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
 }
 
 export function Field({ t, children }: { t: string; children: ReactNode }) {
-  return <label className="block"><span className="mb-1 block text-[11px] font-semibold text-muted-foreground">{t}</span>{children}</label>;
+  return <label className="block min-w-0"><span className="mb-1 block text-[11px] font-semibold text-muted-foreground">{t}</span>{children}</label>;
 }
 
-export const inputCls = "h-11 w-full rounded-[12px] border border-border bg-card px-3 text-[13px] outline-none focus:border-primary";
+export const inputCls = "h-11 min-w-0 max-w-full w-full rounded-[12px] border border-border bg-card px-3 text-[13px] outline-none focus:border-primary";

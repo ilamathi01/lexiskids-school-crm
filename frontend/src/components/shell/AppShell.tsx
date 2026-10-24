@@ -1,11 +1,13 @@
 import { useState, type ReactNode } from "react";
 import {
-  Home, Users, CalendarCheck, IndianRupee, UserPlus, Receipt, BadgeCheck, CalendarDays, BarChart3, LayoutGrid, X, type LucideIcon,
+  Home, Users, CalendarCheck, IndianRupee, UserPlus, Receipt, BadgeCheck, CalendarDays, BarChart3, LayoutGrid, X, MessageSquare, PanelLeftClose, PanelLeftOpen, LogOut, type LucideIcon,
 } from "lucide-react";
+import { PrimaryButton } from "@/components/shell/ui";
+import { useLogout } from "@/hooks/use-logout";
 
 export type ModuleId =
   | "dashboard" | "students" | "attendance" | "fees" | "admissions"
-  | "expenses" | "staff" | "calendar" | "reports" | "more";
+  | "expenses" | "staff" | "calendar" | "reports" | "messages" | "more";
 
 export const modules: { id: ModuleId; label: string; icon: LucideIcon }[] = [
   { id: "dashboard", label: "Dashboard", icon: Home },
@@ -17,34 +19,43 @@ export const modules: { id: ModuleId; label: string; icon: LucideIcon }[] = [
   { id: "staff", label: "Staff", icon: BadgeCheck },
   { id: "calendar", label: "Calendar", icon: CalendarDays },
   { id: "reports", label: "Reports", icon: BarChart3 },
+  { id: "messages", label: "Messages", icon: MessageSquare },
 ];
 
 const bottomIds: ModuleId[] = ["dashboard", "attendance", "fees", "admissions"];
 const moreModules = modules.filter((m) => !bottomIds.includes(m.id));
 
-export function Sidebar({ active, onSelect }: { active: ModuleId; onSelect: (id: ModuleId) => void }) {
+export function Sidebar({ active, onSelect, expanded, onToggle }: { active: ModuleId; onSelect: (id: ModuleId) => void; expanded: boolean; onToggle: () => void }) {
+  const { logout, pending } = useLogout();
   return (
-    <aside className="fixed inset-y-0 left-0 hidden w-60 flex-col border-r border-border bg-card p-4 md:flex">
-      <div className="mb-6 flex items-center gap-2 px-2">
-        <span className="bg-header grid h-9 w-9 place-items-center rounded-[10px] text-xs font-bold text-primary-foreground">LS</span>
-        <span className="text-[15px] font-bold text-ink">Little Scholars</span>
+    <aside className={`app-sidebar fixed inset-y-0 left-0 z-20 hidden flex-col overflow-y-auto border-r border-border bg-card md:flex ${expanded ? "is-expanded" : ""}`}>
+      <div className="mb-6 flex min-w-0 items-center gap-2 px-2">
+        <span className="bg-header grid h-9 w-9 shrink-0 place-items-center rounded-[10px] text-xs font-bold text-primary-foreground">LK</span>
+        <span className="sidebar-label min-w-0 break-all text-[15px] font-bold text-ink">lexiskidsplayschool</span>
       </div>
+      <PrimaryButton variant="ghost" onClick={onToggle} aria-label={expanded ? "Collapse navigation" : "Expand navigation"} title={expanded ? "Collapse navigation" : "Expand navigation"} className="sidebar-toggle mb-3 grid w-11 shrink-0 place-items-center px-0">
+        {expanded ? <PanelLeftClose className="h-5 w-5" /> : <PanelLeftOpen className="h-5 w-5" />}
+      </PrimaryButton>
       <nav className="space-y-1">
         {modules.map(({ id, label, icon: Icon }) => {
           const on = id === active;
           return (
-            <button key={id} onClick={() => onSelect(id)} aria-current={on ? "page" : undefined}
+            <PrimaryButton variant="ghost" key={id} onClick={() => onSelect(id)} aria-label={label} title={label} aria-current={on ? "page" : undefined}
               className={`flex h-11 w-full items-center gap-3 rounded-[12px] px-3 text-[13px] ${on ? "bg-primary-soft font-bold text-primary" : "font-medium text-muted-foreground hover:bg-muted"}`}>
-              <Icon className="h-[18px] w-[18px]" strokeWidth={1.8} />{label}
-            </button>
+              <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8} /><span className="sidebar-label">{label}</span>
+            </PrimaryButton>
           );
         })}
       </nav>
+      <div className="mt-auto border-t border-border pt-3">
+        <PrimaryButton variant="ghost" onClick={() => void logout()} disabled={pending} aria-label="Logout" title="Logout" className="flex h-11 w-full items-center gap-3 rounded-[12px] px-3 text-[13px] font-medium text-muted-foreground hover:bg-muted"><LogOut className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8} /><span className="sidebar-label">Logout</span></PrimaryButton>
+      </div>
     </aside>
   );
 }
 
 export function MoreMenu({ open, onClose, onSelect, active }: { open: boolean; onClose: () => void; onSelect: (id: ModuleId) => void; active: ModuleId }) {
+  const { logout, pending } = useLogout();
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-30 md:hidden" role="dialog" aria-label="More modules">
@@ -63,6 +74,7 @@ export function MoreMenu({ open, onClose, onSelect, active }: { open: boolean; o
             </button>
           ))}
         </div>
+        <PrimaryButton variant="ghost" disabled={pending} onClick={() => void logout()} className="mt-3 flex w-full items-center gap-3 border-t border-border"><LogOut className="h-5 w-5" />Logout</PrimaryButton>
       </div>
     </div>
   );
@@ -91,14 +103,14 @@ export function BottomNavigation({ active, onSelect, onMore }: { active: ModuleI
   );
 }
 
-export function AppShell({ render }: { render: (active: ModuleId) => ReactNode }) {
-  const [active, setActive] = useState<ModuleId>("dashboard");
+export function AppShell({ render, active, onSelect: setActive }: { render: (active: ModuleId) => ReactNode; active: ModuleId; onSelect: (id: ModuleId) => void }) {
   const [moreOpen, setMoreOpen] = useState(false);
+  const [sidebarExpanded, setSidebarExpanded] = useState(false);
   return (
-    <div className="min-h-screen bg-background">
-      <Sidebar active={active} onSelect={setActive} />
-      <div className="pb-24 md:pb-8 md:pl-60">
-        <div className="mx-auto max-w-4xl">{render(active)}</div>
+    <div className="app-shell min-h-screen w-full bg-background">
+      <Sidebar active={active} onSelect={(id) => { setActive(id); setSidebarExpanded(false); }} expanded={sidebarExpanded} onToggle={() => setSidebarExpanded(!sidebarExpanded)} />
+      <div className="app-main min-w-0 pb-24 md:pb-8">
+        <div className="app-content min-w-0 w-full">{render(active)}</div>
       </div>
       <BottomNavigation active={active} onSelect={setActive} onMore={() => setMoreOpen(true)} />
       <MoreMenu open={moreOpen} onClose={() => setMoreOpen(false)} onSelect={setActive} active={active} />

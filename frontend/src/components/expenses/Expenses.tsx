@@ -19,7 +19,7 @@ export function ExpensesModule() {
   return (
     <>
       <PageHeader title="Expenses" action={<PrimaryButton onClick={() => setAdding(true)}>+ Add Expense</PrimaryButton>} />
-      <div className="space-y-3 px-4 pt-3">
+      <div className="page-content space-y-3 pt-3">
         <Card className="flex items-center justify-between p-4">
           <div><p className="text-[11px] font-medium text-muted-foreground">Total expenses</p><p className="text-[26px] font-bold leading-tight text-ink">{inr(total)}</p></div>
           <span className="rounded-full bg-pending-soft px-3 py-1 text-[11px] font-semibold text-pending">{shown.length} entries</span>
@@ -28,10 +28,10 @@ export function ExpensesModule() {
           <Field t="From"><input type="date" className={inputCls} value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
           <Field t="To"><input type="date" className={inputCls} value={to} onChange={(e) => setTo(e.target.value)} /></Field>
         </div>
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+        <div className="filter-strip flex gap-2 overflow-x-auto pb-1">
           {["All", ...expenseCategories].map((c) => <Chip key={c} active={cat === c} onClick={() => setCat(c)}>{c}</Chip>)}
         </div>
-        <div className="grid gap-2.5 md:grid-cols-2">
+        <div className="record-grid gap-2.5">
           {shown.map((e) => (
             <Card key={e.id} className="flex items-center gap-3 p-3">
               <span className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-[10px] bg-pending-soft text-pending">

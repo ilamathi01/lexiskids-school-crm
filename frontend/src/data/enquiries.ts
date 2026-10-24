@@ -56,14 +56,14 @@ export const templates = [
 
 export function buildMessage(t: string, v: { parent: string; child: string; date: string; extra: string }) {
   const p = v.parent || "Parent", c = v.child || "your child", d = v.date ? fmtDate(v.date) : "[date]", x = v.extra;
-  const sign = "\n\n– Little Scholars";
+  const sign = "\n\n– lexiskidsplayschool";
   const m: Record<string, string> = {
-    "New enquiry message": `Dear ${p}, thank you for your interest in Little Scholars for ${c}. We'd love to show you our campus. Reply to schedule a visit.`,
+    "New enquiry message": `Dear ${p}, thank you for your interest in lexiskidsplayschool for ${c}. We'd love to show you our campus. Reply to schedule a visit.`,
     "Visit confirmation": `Dear ${p}, your campus visit for ${c} is confirmed on ${d}${x ? ` at ${x}` : ""}. See you soon!`,
     "Trial message": `Dear ${p}, ${c}'s trial class is scheduled on ${d}${x ? ` at ${x}` : ""}. Please bring a water bottle and a snack.`,
-    "Admission welcome": `Dear ${p}, welcome to the Little Scholars family! ${c}'s admission is confirmed. Classes begin on ${d}.`,
+    "Admission welcome": `Dear ${p}, welcome to the lexiskidsplayschool family! ${c}'s admission is confirmed. Classes begin on ${d}.`,
     "Fee reminder": `Dear ${p}, this is a gentle reminder that ${c}'s fee${x ? ` of ₹${x}` : ""} is due on ${d}. Kindly ignore if already paid.`,
-    Birthday: `Happy Birthday, ${c}! 🎂 Wishing you a wonderful year full of fun and learning from all of us at Little Scholars.`,
+    Birthday: `Happy Birthday, ${c}! 🎂 Wishing you a wonderful year full of fun and learning from all of us at lexiskidsplayschool.`,
     Absence: `Dear ${p}, ${c} was absent today (${d}). Please let us know if everything is okay.`,
     Holiday: `Dear Parents, the school will remain closed on ${d}${x ? ` for ${x}` : ""}. Classes resume on the next working day.`,
     Event: `Dear Parents, you are invited to ${x || "our event"} on ${d}. We look forward to seeing you!`,

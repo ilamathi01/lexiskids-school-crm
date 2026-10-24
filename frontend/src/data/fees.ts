@@ -1,7 +1,6 @@
 import { initialStudents } from "./students";
 
-// Mock data layer — swap these with database queries later.
-export const terms = ["Term 1", "Term 2", "Term 3"] as const;
+export const terms = ["Term 1", "Term 2", "Term 3", "Annual"] as const;
 export type Term = (typeof terms)[number];
 export const paymentMethods = ["Cash", "UPI", "Bank transfer", "Cheque", "Card"] as const;
 
@@ -18,17 +17,51 @@ export const balanceOf = (f: Pick<FeeRecord, "total" | "paid" | "discount">) => 
 export const statusOf = (f: FeeRecord): "Paid" | "Pending" | "Partial" =>
   balanceOf(f) === 0 ? "Paid" : f.paid > 0 ? "Partial" : "Pending";
 
-const dues: Record<Term, string> = { "Term 1": "10/06/2026", "Term 2": "10/10/2026", "Term 3": "10/01/2027" };
+// TODO: 
+const dues: Record<Term, string> = {
+  "Term 1": "10/06/2026",
+  "Term 2": "10/10/2026",
+  "Term 3": "10/01/2027",
+  "Annual": "10/06/2026",
+};
 const active = initialStudents.filter((s) => s.status === "Active");
 
-export const initialFees: FeeRecord[] = active.slice(0, 14).flatMap((s, i) =>
-  terms.map((t, ti) => {
-    const total = 12000 + (i % 4) * 2500;
-    const discount = i % 5 === 0 ? 1000 : 0;
-    const paid = ti === 0 ? total - discount : ti === 1 ? [0, 5000, total - discount, 3000][i % 4] ?? 0 : 0;
-    return { id: `${s.id}-${ti + 1}`, studentId: s.id, studentName: s.name, className: s.className, term: t, dueDate: dues[t], total, paid, discount };
-  }),
-);
+// ---------------------------------------------------------------
+// Client sheet row -> FeeRecord
+//   total    = Base Fee + Application Fee
+//   discount = Discount
+//   
+// ---------------------------------------------------------------
+const fee = (
+  no: number, studentId: string, term: Term,
+  base: number, appFee: number, discount: number, isPaid: boolean,
+): FeeRecord => {
+  const s = initialStudents.find((x) => x.id === studentId);
+  if (!s) throw new Error(`fees.ts: student ${studentId} `);
+  const total = base + appFee;
+  return {
+    id: String(no), studentId, studentName: s.name, className: s.className,
+    term, dueDate: dues[term], total, discount,
+    paid: isPaid ? total - discount : 0,
+  };
+};
+
+//   sheet no,  studentId,  term,     base,  app,  disc, paid?
+export const initialFees: FeeRecord[] = [
+  fee(202601, "S202603", "Term 1", 24000, 4000, 2500, true),  // Monika S
+  fee(202602, "S202602", "Term 1", 21000, 0,    1000, true),  // T.A Dhruvesh Aadhiv
+  fee(202603, "S202610", "Term 1", 21000, 4000, 0,    true),  // Tulasi
+  fee(202604, "S202601", "Term 1", 20000, 4000, 0,    true),  // Dev
+  fee(202605, "S202607", "Term 1", 21000, 4000, 0,    true),  // Jhanvi
+  fee(202606, "S202607", "Term 2", 10000, 0,    0,    true),  // Jhanvi
+  fee(202607, "S202608", "Term 1", 21000, 0,    8500, true),  // Manjunadh
+  fee(202608, "S202609", "Term 2", 10000, 1000, 0,    true),  // Diyazhini K
+  fee(202609, "S202601", "Term 2", 10000, 0,    0,    true),  // Dev
+  fee(202610, "S202606", "Annual", 41000, 0,    1000, true),  // Aadhiran
+  fee(202611, "S202605", "Annual", 41000, 0,    1000, true),  // Aadhira
+  fee(202612, "S202603", "Term 2", 12000, 0,    0,    false), // Monika S (Overdue)
+  fee(202613, "S202602", "Term 2", 10000, 0,    0,    false), // T.A Dhruvesh Aadhiv (Pending)
+];
 
 // Daycare
 export const daycareRates = { hourly: 100, saturday: 200, holiday: 300, snacks: 50 };
@@ -41,9 +74,10 @@ export const fmtTime = (t: string) => { const [h = 0, m = 0] = t.split(":").map(
 
 const daycareKids = active.filter((s) => s.daycare).slice(0, 6);
 const times = [["08:30", "17:30"], ["09:00", "16:00"], ["08:15", "18:00"], ["10:00", "14:30"]];
+// NOTE: 
 export const daycareLogs = daycareKids.map((s, k) => ({
   studentId: s.id,
-  name: k === 0 ? "Aarav Kumar" : s.name,
+  name: s.name,
   days: Array.from({ length: 22 }, (_, d): DaycareDay => {
     const [ci, co] = times[(d + k) % times.length] as [string, string];
     return { date: `${String(d + 1).padStart(2, "0")} Oct`, checkIn: ci, checkOut: co, type: d % 7 === 5 ? "Saturday" : d === 19 ? "Holiday" : "Weekday", snacks: (d + k) % 3 !== 0 };
@@ -65,6 +99,7 @@ export function daycareBill(days: DaycareDay[], r = daycareRates) {
 }
 
 // Extra-curricular
+// 
 export const activities = ["Chess", "Keyboard/Piano", "Drawing", "Tuition", "Other"] as const;
 export type ActivityPayment = { id: string; studentName: string; activity: string; month: string; amount: number };
 export const months = ["Aug 2026", "Sep 2026", "Oct 2026"];

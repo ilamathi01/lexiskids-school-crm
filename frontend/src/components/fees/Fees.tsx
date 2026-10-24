@@ -1,12 +1,14 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { ChevronRight, X, Receipt } from "lucide-react";
 import { Avatar, Card, Chip, PageHeader, PrimaryButton } from "@/components/shell/ui";
+import { careBalance, careTotals, useCareData } from "@/lib/daycare-store";
+import { LinkedDaycareBills } from "./LinkedDaycareBills";
 import {
   activities, balanceOf, daycareBill, daycareLogs, daycareRates, fmtTime, hoursBetween, initialActivityPayments, initialFees,
   inr, months, paymentMethods, statusOf, terms, type FeeRecord, type Payment, type Term,
 } from "@/data/fees";
 
-const field = "h-11 w-full rounded-[12px] border border-border bg-card px-3 text-[13px] outline-none focus:border-primary";
+const field = "h-11 min-w-0 max-w-full w-full rounded-[12px] border border-border bg-card px-3 text-[13px] outline-none focus:border-primary";
 const statusCls = { Paid: "bg-income-soft text-income", Partial: "bg-expense-soft text-expense", Pending: "bg-pending-soft text-pending" };
 
 function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -24,7 +26,7 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 function Label({ t, children }: { t: string; children: ReactNode }) {
-  return <label className="block"><span className="mb-1 block text-[11px] font-semibold text-muted-foreground">{t}</span>{children}</label>;
+  return <label className="block min-w-0"><span className="mb-1 block text-[11px] font-semibold text-muted-foreground">{t}</span>{children}</label>;
 }
 function Line({ k, v, strong }: { k: string; v: string; strong?: boolean }) {
   return <div className={`flex justify-between gap-3 py-1 text-[13px] ${strong ? "border-t border-border pt-2 font-bold text-ink" : ""}`}><span className={strong ? "" : "text-muted-foreground"}>{k}</span><span className="font-semibold text-ink">{v}</span></div>;
@@ -33,12 +35,12 @@ function Stat({ label, value, cls }: { label: string; value: string; cls: string
   return <div className={`rounded-[12px] px-2 py-2 text-center ${cls}`}><p className="text-[13px] font-bold">{value}</p><p className="text-[10px] font-semibold">{label}</p></div>;
 }
 
-export function FeesModule() {
-  const [tab, setTab] = useState<"School" | "Daycare" | "Extra">("School");
+export function FeesModule({ initialTab }: { initialTab?: string | undefined } = {}) {
+  const [tab, setTab] = useState<"School" | "Daycare" | "Extra">(initialTab === "Daycare" || initialTab === "Extra" ? initialTab : "School");
   return (
     <>
       <PageHeader title="Fees" />
-      <div className="space-y-3 px-4 pt-3">
+      <div className="page-content space-y-3 pt-3">
         <div className="grid grid-cols-3 rounded-[12px] bg-muted p-1">
           {([["School", "School fees"], ["Daycare", "Daycare"], ["Extra", "Extra-curricular"]] as const).map(([k, l]) => (
             <button key={k} onClick={() => setTab(k)} className={`h-10 rounded-[10px] text-[12px] font-bold ${tab === k ? "bg-card text-primary shadow-card" : "text-muted-foreground"}`}>{l}</button>
@@ -53,6 +55,8 @@ export function FeesModule() {
 /* ---------- School fees ---------- */
 function SchoolFees() {
   const [fees, setFees] = useState(initialFees);
+  const { data: care } = useCareData();
+  const carePending = careTotals(care.visits).pending;
   const [term, setTerm] = useState<Term | "All">("All");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<FeeRecord | null>(null);
@@ -74,16 +78,16 @@ function SchoolFees() {
       <div className="grid grid-cols-3 gap-2">
         <Stat label="Collected" value={inr(sum((f) => f.paid))} cls="bg-income-soft text-income" />
         <Stat label="Discount" value={inr(sum((f) => f.discount))} cls="bg-primary-soft text-primary" />
-        <Stat label="Balance" value={inr(sum(balanceOf))} cls="bg-pending-soft text-pending" />
+        <Stat label="Balance" value={inr(sum(balanceOf) + carePending)} cls="bg-pending-soft text-pending" />
       </div>
-      <div className="flex gap-2">
+      <div className="action-row gap-2">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search student" className={field} />
         <PrimaryButton onClick={() => setPaying("new")} className="shrink-0">Add Payment</PrimaryButton>
       </div>
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4">
+      <div className="filter-strip flex gap-2 overflow-x-auto">
         {(["All", ...terms] as const).map((t) => <Chip key={t} active={term === t} onClick={() => setTerm(t)}>{t}</Chip>)}
       </div>
-      <div className="grid gap-2.5 md:grid-cols-2">
+      <div className="record-grid gap-2.5">
         {list.map((f) => {
           const st = statusOf(f);
           return (
@@ -94,7 +98,7 @@ function SchoolFees() {
                   <div className="flex items-center gap-2"><p className="truncate text-[13px] font-bold text-ink">{f.studentName}</p><span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusCls[st]}`}>{st}</span></div>
                   <p className="truncate text-[11px] text-muted-foreground">{f.term} · Due {f.dueDate} · Paid {inr(f.paid)} of {inr(f.total)}</p>
                 </div>
-                <div className="shrink-0 text-right"><p className="text-[13px] font-bold text-ink">{inr(balanceOf(f))}</p><p className="text-[10px] text-muted-foreground">balance</p></div>
+                <div className="shrink-0 text-right"><p className="text-[13px] font-bold text-ink">{inr(balanceOf(f))}</p><p className="text-[10px] text-muted-foreground">tuition balance</p></div>
               </Card>
             </button>
           );
@@ -110,6 +114,9 @@ function SchoolFees() {
             <Line k="Paid" v={"− " + inr(open.paid)} />
             <Line k="Pending / Balance" v={inr(balanceOf(open))} strong />
             <Line k="Status" v={statusOf(open)} />
+            <Line k="Daycare outstanding" v={inr(care.visits.filter((v) => v.studentId === open.studentId).reduce((n, v) => n + careBalance(v), 0))} />
+            <Line k="Overall outstanding" v={inr(fees.filter((f) => f.studentId === open.studentId).reduce((n, f) => n + balanceOf(f), 0) + care.visits.filter((v) => v.studentId === open.studentId).reduce((n, v) => n + careBalance(v), 0))} strong />
+            <LinkedDaycareBills studentId={open.studentId} />
           </div>
           {balanceOf(open) > 0 && <PrimaryButton className="w-full" onClick={() => setPaying(open)}>Add Payment</PrimaryButton>}
         </Sheet>
@@ -155,7 +162,7 @@ function ReceiptPreview({ p, f, onClose }: { p: Payment; f: FeeRecord; onClose: 
   return (
     <Sheet title="Payment receipt" onClose={onClose}>
       <div className="rounded-[14px] border border-dashed border-border p-4">
-        <div className="mb-3 flex items-center gap-2"><span className="bg-header grid h-9 w-9 place-items-center rounded-[10px] text-primary-foreground"><Receipt className="h-4 w-4" /></span><div><p className="text-[13px] font-bold text-ink">Little Scholars</p><p className="text-[10px] text-muted-foreground">Receipt {p.id} · {p.date.split("-").reverse().join("/")}</p></div></div>
+        <div className="mb-3 flex items-center gap-2"><span className="bg-header grid h-9 w-9 place-items-center rounded-[10px] text-primary-foreground"><Receipt className="h-4 w-4" /></span><div><p className="text-[13px] font-bold text-ink">lexiskidsplayschool</p><p className="text-[10px] text-muted-foreground">Receipt {p.id} · {p.date.split("-").reverse().join("/")}</p></div></div>
         <Line k="Student" v={`${f.studentName} (${f.className})`} />
         <Line k="Term" v={p.term} />
         <Line k="Method" v={p.method} />
@@ -171,7 +178,9 @@ function ReceiptPreview({ p, f, onClose }: { p: Payment; f: FeeRecord; onClose: 
 
 /* ---------- Daycare billing ---------- */
 function DaycareBilling() {
-  const [rates, setRates] = useState(daycareRates);
+  const { data, update } = useCareData();
+  const rates = data.settings.rates;
+  const setRates = (next: typeof daycareRates) => update((d) => ({ ...d, settings: { ...d.settings, rates: next } }));
   const [bill, setBill] = useState<(typeof daycareLogs)[number] | null>(null);
   const rateField = (k: keyof typeof rates, label: string) => (
     <Label t={label}><input className={field} inputMode="numeric" value={rates[k]} onChange={(e) => setRates({ ...rates, [k]: Number(e.target.value.replace(/\D/g, "")) || 0 })} /></Label>
@@ -180,13 +189,20 @@ function DaycareBilling() {
     <>
       <Card className="p-3">
         <p className="mb-2 text-[12px] font-bold text-ink">Rates (₹)</p>
+        <div className="mb-3 grid grid-cols-2 gap-2">
+          <Label t="Billing method"><select aria-label="Daycare billing method" className={field} value={data.settings.method} onChange={(e) => update((d) => ({ ...d, settings: { ...d.settings, method: e.target.value as "Hourly" | "Daily" | "Monthly" } }))}><option>Hourly</option><option>Daily</option><option>Monthly</option></select></Label>
+          <Label t="Per day (₹)"><input aria-label="Daycare daily rate" type="number" min="0" className={field} value={data.settings.daily ?? ""} onChange={(e) => update((d) => ({ ...d, settings: { ...d.settings, daily: Number(e.target.value) } }))} /></Label>
+        </div>
+        <div className="mb-3 grid grid-cols-2 gap-2"><Label t="Monthly package (₹)"><input aria-label="Daycare monthly package" type="number" min="0" className={field} value={data.settings.monthly ?? ""} onChange={(e) => update((d) => ({ ...d, settings: { ...d.settings, monthly: Number(e.target.value) } }))} /></Label><label className="flex items-center gap-2 text-[12px]"><input type="checkbox" checked={data.settings.chargeAbsent ?? false} onChange={(e) => update((d) => ({ ...d, settings: { ...d.settings, chargeAbsent: e.target.checked } }))} />Charge absent attendance</label></div>
         <div className="grid grid-cols-4 gap-2">{rateField("hourly", "Per hour")}{rateField("saturday", "Saturday")}{rateField("holiday", "Holiday")}{rateField("snacks", "Snacks")}</div>
       </Card>
-      <p className="px-1 text-[11px] text-muted-foreground">Bills are calculated from October daycare check-in / check-out records.</p>
-      <div className="grid gap-2.5 md:grid-cols-2">
+      <LinkedDaycareBills />
+      <p className="px-1 text-[11px] text-muted-foreground">Sample October logs · previews only, excluded from saved fees and collections.</p>
+      <div className="record-grid gap-2.5">
         {daycareLogs.map((k) => {
           const b = daycareBill(k.days, rates);
-          const today = k.days[0]!;
+          const today = k.days[0];
+          if (!today) return null;
           return (
             <Card key={k.studentId} className="p-3">
               <div className="flex items-center gap-3">
@@ -224,7 +240,7 @@ function DaycareBilling() {
 function ExtraCurricular() {
   const [payments, setPayments] = useState(initialActivityPayments);
   const [share, setShare] = useState(60);
-  const [month, setMonth] = useState(months[months.length - 1]!);
+  const [month, setMonth] = useState(months[months.length - 1] ?? "Oct 2026");
   const [act, setAct] = useState<string>("All");
   const [adding, setAdding] = useState(false);
   const list = payments.filter((p) => p.month === month && (act === "All" || p.activity === act));
@@ -242,14 +258,14 @@ function ExtraCurricular() {
           <Stat label="School" value={inr(total - t(total))} cls="bg-income-soft text-income" />
         </div>
       </Card>
-      <div className="flex gap-2">
+      <div className="action-row gap-2">
         <select className={field} value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">{months.map((m) => <option key={m}>{m}</option>)}</select>
         <PrimaryButton onClick={() => setAdding(true)} className="shrink-0">Add Activity Payment</PrimaryButton>
       </div>
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4">
+      <div className="filter-strip flex gap-2 overflow-x-auto">
         {["All", ...activities].map((a) => <Chip key={a} active={act === a} onClick={() => setAct(a)}>{a}</Chip>)}
       </div>
-      <div className="grid gap-2.5 md:grid-cols-2">
+      <div className="record-grid gap-2.5">
         {list.map((p) => (
           <Card key={p.id} className="flex items-center gap-3 p-3">
             <Avatar name={p.studentName} size={36} />

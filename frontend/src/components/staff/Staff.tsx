@@ -23,12 +23,12 @@ export function StaffModule() {
   return (
     <>
       <PageHeader title="Staff" />
-      <div className="space-y-3 px-4 pt-3">
+      <div className="page-content space-y-3 pt-3">
         <div className="grid grid-cols-4 rounded-[12px] bg-muted p-1">
           {tabs.map((t) => <button key={t} onClick={() => setTab(t)} className={`h-10 rounded-[10px] text-[12px] font-bold ${tab === t ? "bg-card text-primary shadow-card" : "text-muted-foreground"}`}>{t}</button>)}
         </div>
         {tab === "Profiles" && (
-          <div className="grid gap-2.5 md:grid-cols-2">
+          <div className="record-grid gap-2.5">
             {staff.map((s) => (
               <button key={s.id} onClick={() => setOpenId(s.id)} className="text-left">
                 <Card className="flex items-center gap-3 p-3">
@@ -47,7 +47,7 @@ export function StaffModule() {
         {tab === "Attendance" && <StaffAttendance staff={staff.filter((s) => s.status === "Active")} />}
         {tab === "Leave" && <LeaveTracking staff={staff} />}
         {tab === "Salary" && (
-          <div className="grid gap-2.5 md:grid-cols-2">
+          <div className="record-grid gap-2.5">
             {staff.filter((s) => s.status === "Active").map((s) => <SalaryCard key={s.id} s={s} onPay={() => setPaying(s)} />)}
           </div>
         )}
@@ -137,7 +137,7 @@ function StaffAttendance({ staff }: { staff: Staff[] }) {
         <input type="date" className={inputCls} value={date} onChange={(e) => { setDate(e.target.value); setSaved(false); }} aria-label="Date" />
         <button onClick={() => { setMarks(Object.fromEntries(staff.map((s) => [s.id, "Present"]))); setSaved(false); }} className="h-11 shrink-0 rounded-[12px] bg-income-soft px-3 text-[12px] font-bold text-income">All Present</button>
       </div>
-      <div className="grid gap-2.5 md:grid-cols-2">
+      <div className="record-grid gap-2.5">
         {staff.map((s) => (
           <Card key={s.id} className="p-3">
             <div className="mb-2 flex items-center gap-3"><Avatar name={s.name} size={32} /><p className="min-w-0 flex-1 truncate text-[13px] font-bold text-ink">{s.name}</p><span className="text-[11px] text-muted-foreground">{s.role}</span></div>
@@ -162,7 +162,7 @@ function LeaveTracking({ staff }: { staff: Staff[] }) {
   return (
     <>
       <PrimaryButton className="w-full" onClick={() => setAdding(true)}>+ Add Leave</PrimaryButton>
-      <div className="grid gap-2.5 md:grid-cols-2">
+      <div className="record-grid gap-2.5">
         {leaves.map((l) => (
           <Card key={l.id} className="p-3">
             <div className="flex items-center gap-2"><p className="min-w-0 flex-1 truncate text-[13px] font-bold text-ink">{l.name}</p>
