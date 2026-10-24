@@ -4,3 +4,9 @@ target/
 .env
 .env.*
 !.env.example
+/.metadata/
+
+# Generated IDE/build files
+**/.metadata/
+**/bin/
+
