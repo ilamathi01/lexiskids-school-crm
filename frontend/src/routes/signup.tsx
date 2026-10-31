@@ -35,7 +35,7 @@ export const Route = createFileRoute("/signup")({
   component: SignupPage,
 });
 
-const API_BASE = "http://localhost:8080/api/auth";
+const API_BASE = "/api/auth";
 
 type Role = "ADMIN" | "TEACHER" | "OFFICE";
 type Step = "form" | "otp" | "done";

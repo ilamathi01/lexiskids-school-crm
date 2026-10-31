@@ -13,7 +13,7 @@ import {
 
 import { PrimaryButton } from "@/components/shell/ui";
 
-const API_BASE = "https://localhost:8080/api/auth";
+const API_BASE = "/api/auth";
 
 type LoginResponse = {
   token?: string;
