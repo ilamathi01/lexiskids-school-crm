@@ -1,12 +1,7 @@
 
 package com.schoolcrm.entity;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 
 @Entity
 @Table(name = "CRM_AUTH_USERS")
@@ -14,43 +9,28 @@ public class AuthUser {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "ID")
     private Long id;
 
-    @Column(name = "USERNAME")
+    @Column(name = "USERNAME", nullable = false, unique = true, length = 100)
     private String username;
 
-    @Column(name = "EMAIL")
-    private String email;
+    @Column(name = "PASSWORD_HASH", nullable = false, length = 100)
+    private String passwordHash;
 
-    @Column(name = "PASSWORD_HASH")
-    private String password;
-
-    @Column(name = "ROLE_NAME")
+    @Column(name = "ROLE_NAME", nullable = false, length = 30)
     private String role;
 
-    @Column(name = "REQUESTED_ROLE")
-    private String requestedRole;
+    @Column(name = "ACTIVE", nullable = false)
+    private boolean active = true;
 
-    @Column(name = "ACTIVE")
-    private boolean active;
-
-    @Column(name = "EMAIL_VERIFIED")
-    private boolean emailVerified;
-
-    // Use only if CRM_AUTH_USERS has a STAFF_ID column
-    @Column(name = "STAFF_ID")
-    private Long staffId;
+    @Column(name = "FULL_NAME", length = 150)
+    private String fullName;
 
     public AuthUser() {
     }
 
     public Long getId() {
         return id;
-    }
-
-    public void setId(Long id) {
-        this.id = id;
     }
 
     public String getUsername() {
@@ -61,20 +41,12 @@ public class AuthUser {
         this.username = username;
     }
 
-    public String getEmail() {
-        return email;
+    public String getPasswordHash() {
+        return passwordHash;
     }
 
-    public void setEmail(String email) {
-        this.email = email;
-    }
-
-    public String getPassword() {
-        return password;
-    }
-
-    public void setPassword(String password) {
-        this.password = password;
+    public void setPasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
     }
 
     public String getRole() {
@@ -85,14 +57,6 @@ public class AuthUser {
         this.role = role;
     }
 
-    public String getRequestedRole() {
-        return requestedRole;
-    }
-
-    public void setRequestedRole(String requestedRole) {
-        this.requestedRole = requestedRole;
-    }
-
     public boolean isActive() {
         return active;
     }
@@ -101,19 +65,11 @@ public class AuthUser {
         this.active = active;
     }
 
-    public boolean isEmailVerified() {
-        return emailVerified;
+    public String getFullName() {
+        return fullName;
     }
 
-    public void setEmailVerified(boolean emailVerified) {
-        this.emailVerified = emailVerified;
-    }
-
-    public Long getStaffId() {
-        return staffId;
-    }
-
-    public void setStaffId(Long staffId) {
-        this.staffId = staffId;
+    public void setFullName(String fullName) {
+        this.fullName = fullName;
     }
 }

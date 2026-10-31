@@ -1,17 +1,12 @@
 
 package com.schoolcrm.entity;
 
-import com.fasterxml.jackson.annotation.JsonAlias;
-import com.fasterxml.jackson.annotation.JsonFormat;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
 @Entity
 @Table(name = "CRM_SALARY")
-@JsonIgnoreProperties(ignoreUnknown = true)
 public class Salary {
 
     @Id
@@ -25,66 +20,43 @@ public class Salary {
         allocationSize = 1
     )
     @Column(name = "ID")
-    @JsonProperty("id")
     private Long id;
 
-    @Column(name = "STAFF_ID", nullable = false)
-    @JsonProperty("staffId")
-    private Long staffId;
-
-    @Column(name = "BASE_SALARY", nullable = false)
-    @JsonProperty("basic")
-    @JsonAlias({"baseSalary", "basic"})
-    private BigDecimal baseSalary;
-
     @Column(name = "ADVANCE")
-    @JsonProperty("advance")
     private BigDecimal advance = BigDecimal.ZERO;
 
+    @Column(name = "ATTENDANCE_DAYS")
+    private Integer attendanceDays;
+
+    @Column(name = "BASE_SALARY", nullable = false)
+    private BigDecimal baseSalary;
+
     @Column(name = "BONUS")
-    @JsonProperty("bonus")
     private BigDecimal bonus = BigDecimal.ZERO;
 
     @Column(name = "DEDUCTIONS")
-    @JsonProperty("deductions")
     private BigDecimal deductions = BigDecimal.ZERO;
 
-    @Column(name = "NET_SALARY")
-    @JsonProperty("net")
-    @JsonAlias({"netSalary", "net"})
-    private BigDecimal netSalary;
-
-    @Column(name = "MONTH")
-    @JsonProperty("month")
-    private String month;
-
-    @Column(name = "YEAR")
-    @JsonProperty("year")
-    private Integer year;
-
-    @Column(name = "ATTENDANCE_DAYS")
-    @JsonProperty("attendanceDays")
-    private Integer attendanceDays;
-
     @Column(name = "LEAVE_DAYS")
-    @JsonProperty("leaveDays")
     private Integer leaveDays;
 
+    @Column(name = "MONTH")
+    private String month;
+
+    @Column(name = "NET_SALARY")
+    private BigDecimal netSalary;
+
     @Column(name = "PAYMENT_DATE")
-    @JsonProperty("date")
-    @JsonAlias({"paymentDate", "date"})
-    @JsonFormat(pattern = "yyyy-MM-dd")
     private LocalDate paymentDate;
 
-    @Column(name = "PAYMENT_METHOD")
-    @JsonProperty("method")
-    @JsonAlias({"paymentMethod", "method"})
-    private String paymentMethod;
-
     @Column(name = "PAYMENT_STATUS")
-    @JsonProperty("status")
-    @JsonAlias({"paymentStatus", "status"})
     private String paymentStatus = "PENDING";
+
+    @Column(name = "YEAR")
+    private Integer year;
+
+    @Column(name = "STAFF_ID", nullable = false)
+    private Long staffId;
 
     public Salary() {
     }
@@ -105,9 +77,6 @@ public class Salary {
         this.baseSalary = baseSalary;
     }
 
-    public BigDecimal getBasic() { return baseSalary; }
-    public void setBasic(BigDecimal basic) { this.baseSalary = basic; }
-
     public BigDecimal getBonus() { return bonus; }
     public void setBonus(BigDecimal bonus) { this.bonus = bonus; }
 
@@ -127,35 +96,14 @@ public class Salary {
         this.netSalary = netSalary;
     }
 
-    public BigDecimal getNet() { return netSalary; }
-    public void setNet(BigDecimal net) { this.netSalary = net; }
-
     public LocalDate getPaymentDate() { return paymentDate; }
     public void setPaymentDate(LocalDate paymentDate) {
         this.paymentDate = paymentDate;
     }
 
-    public String getPaymentMethod() { return paymentMethod; }
-    public void setPaymentMethod(String paymentMethod) {
-        this.paymentMethod = paymentMethod;
-    }
-
-    public String getMethod() { return paymentMethod; }
-    public void setMethod(String method) { this.paymentMethod = method; }
-
     public String getPaymentStatus() { return paymentStatus; }
     public void setPaymentStatus(String paymentStatus) {
         this.paymentStatus = paymentStatus;
-    }
-
-    @JsonProperty("paid")
-    public Boolean isPaid() {
-        return "PAID".equalsIgnoreCase(paymentStatus);
-    }
-
-    @JsonProperty("paid")
-    public void setPaid(Boolean paid) {
-        this.paymentStatus = (paid != null && paid) ? "PAID" : "PENDING";
     }
 
     public Integer getYear() { return year; }

@@ -13,10 +13,10 @@ public class OtpVerification {
     @Column(name = "ID")
     private Long id;
 
-    @Column(name = "EMAIL", nullable = false, unique = true)
+    @Column(name = "EMAIL", nullable = false, unique = true, length = 254)
     private String email;
 
-    @Column(name = "OTP_HASH", nullable = false)
+    @Column(name = "OTP_HASH", nullable = false, length = 64)
     private String otpHash;
 
     @Column(name = "EXPIRES_AT", nullable = false)
@@ -27,6 +27,15 @@ public class OtpVerification {
 
     @Column(name = "VERIFIED", nullable = false)
     private boolean verified = false;
+
+    @Column(name = "PENDING_FULL_NAME", length = 150)
+    private String pendingFullName;
+
+    @Column(name = "PENDING_PASSWORD_HASH", length = 100)
+    private String pendingPasswordHash;
+
+    @Column(name = "PENDING_ROLE", length = 30)
+    private String pendingRole;
 
     public OtpVerification() {
     }
@@ -73,5 +82,29 @@ public class OtpVerification {
 
     public void setVerified(boolean verified) {
         this.verified = verified;
+    }
+
+    public String getPendingFullName() {
+        return pendingFullName;
+    }
+
+    public void setPendingFullName(String pendingFullName) {
+        this.pendingFullName = pendingFullName;
+    }
+
+    public String getPendingPasswordHash() {
+        return pendingPasswordHash;
+    }
+
+    public void setPendingPasswordHash(String pendingPasswordHash) {
+        this.pendingPasswordHash = pendingPasswordHash;
+    }
+
+    public String getPendingRole() {
+        return pendingRole;
+    }
+
+    public void setPendingRole(String pendingRole) {
+        this.pendingRole = pendingRole;
     }
 }

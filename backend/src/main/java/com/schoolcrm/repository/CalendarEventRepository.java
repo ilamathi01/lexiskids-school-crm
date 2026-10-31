@@ -20,6 +20,4 @@ public interface CalendarEventRepository
     List<CalendarEvent> findByEventTypeIgnoreCase(String eventType);
 
     List<CalendarEvent> findByTitleContainingIgnoreCase(String title);
-
-    List<CalendarEvent> findByEventDateGreaterThanEqualOrderByEventDateAsc(LocalDate eventDate);
 }

@@ -4,6 +4,7 @@ package com.schoolcrm.controller;
 import java.util.Map;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,6 +23,7 @@ public class AdminApprovalController {
         this.authService = authService;
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/{userId}/approve")
     public ResponseEntity<Map<String, String>> approveAdmin(
             @PathVariable Long userId,
@@ -29,11 +31,9 @@ public class AdminApprovalController {
 
         String message = authService.approveAdmin(
                 userId,
-                authentication.getName()
-        );
+                authentication.getName());
 
         return ResponseEntity.ok(
-                Map.of("message", message)
-        );
+                Map.of("message", message));
     }
 }

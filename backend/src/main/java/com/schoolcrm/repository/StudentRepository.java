@@ -2,24 +2,32 @@
 package com.schoolcrm.repository;
 
 import com.schoolcrm.entity.Student;
+
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
 
 import java.util.List;
 
-public interface StudentRepository extends JpaRepository<Student, Long> {
+@Repository
+public interface StudentRepository
+        extends JpaRepository<Student, Long> {
 
-    // Find students belonging to a specific parent
+    // READ: Find students by parent ID
     List<Student> findByParentId(Long parentId);
 
-    // Search students by name, ignoring case
-    List<Student> findByStudentNameContainingIgnoreCase(String studentName);
+    // SEARCH: Find students by name
+    List<Student> findByStudentNameContainingIgnoreCase(
+            String studentName);
 
-    // Find students by class, ignoring case
-    List<Student> findByClassNameIgnoreCase(String className);
+    // FILTER: Find students by class
+    List<Student> findByClassNameIgnoreCase(
+            String className);
 
-    // Find students by status, ignoring case
-    List<Student> findByStatusIgnoreCase(String status);
+    // FILTER: Find students by status
+    List<Student> findByStatusIgnoreCase(
+            String status);
 
-    // Find students belonging to multiple classes
-    List<Student> findByClassNameIn(List<String> classNames);
+    // FILTER: Find students belonging to multiple classes
+    List<Student> findByClassNameIn(
+            List<String> classNames);
 }

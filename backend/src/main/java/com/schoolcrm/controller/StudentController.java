@@ -1,137 +1,63 @@
 
 package com.schoolcrm.controller;
 
-import java.util.List;
-
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.bind.annotation.*;
-
 import com.schoolcrm.dto.StudentRequest;
-import com.schoolcrm.entity.AuthUser;
+import com.schoolcrm.entity.Parent;
 import com.schoolcrm.entity.Student;
-import com.schoolcrm.repository.AuthUserRepository;
 import com.schoolcrm.service.StudentService;
 
 import jakarta.validation.Valid;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/students")
-@CrossOrigin(origins = "${app.cors.allowed-origins}")
+@CrossOrigin(origins = {
+    "http://localhost:8081",
+    "http://localhost:5173"
+})
 public class StudentController {
 
     private final StudentService studentService;
-    private final AuthUserRepository authUserRepository;
 
-    public StudentController(
-            StudentService studentService,
-            AuthUserRepository authUserRepository) {
+    public StudentController(StudentService studentService) {
         this.studentService = studentService;
-        this.authUserRepository = authUserRepository;
     }
 
+    // CREATE
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'OFFICE')")
-    public ResponseEntity<Student> createStudent(
+    public ResponseEntity<Student> addStudent(
             @Valid @RequestBody StudentRequest request) {
 
         Student student = new Student();
-
         student.setStudentName(request.getStudentName());
         student.setClassName(request.getClassName());
         student.setDateOfBirth(request.getDateOfBirth());
-        student.setJoiningDate(request.getJoiningDate());
 
-        student.setStatus(
-                request.getStatus() != null
-                        ? request.getStatus()
-                        : "Active");
+        Parent parent = new Parent();
+        parent.setName(request.getParentName());
+        parent.setPhone(request.getPhone());
 
-        student.setParentName(request.getParentName());
-        student.setPhone(request.getPhone());
+        Student savedStudent =
+                studentService.addStudent(student, parent);
 
-        student.setWhatsapp(
-                request.getWhatsapp() != null
-                        ? request.getWhatsapp()
-                        : request.getPhone());
-
-        student.setEmergencyContact(
-                request.getEmergencyContact());
-
-        student.setDaycare(request.getDaycare());
-
-        if (request.getDocuments() != null) {
-            student.setDocuments(request.getDocuments());
-        }
-
-        if (request.getActivities() != null) {
-            student.setActivities(request.getActivities());
-        }
-
-        Student savedStudent = studentService.addStudent(student);
-
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
+        return ResponseEntity.status(HttpStatus.CREATED)
                 .body(savedStudent);
     }
 
+    // READ ALL
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'OFFICE')")
-    public ResponseEntity<List<Student>> getStudents(
-            @RequestParam(required = false) String search,
-            @RequestParam(required = false) String className,
-            @RequestParam(required = false) String status) {
-
-        List<Student> students;
-
-        if (search != null && !search.isBlank()) {
-            students =
-                    studentService.searchStudentsByName(search);
-        } else if (className != null && !className.isBlank()) {
-            students =
-                    studentService.getStudentsByClass(className);
-        } else if (status != null && !status.isBlank()) {
-            students =
-                    studentService.getStudentsByStatus(status);
-        } else {
-            students = studentService.getAllStudents();
-        }
-
-        return ResponseEntity.ok(students);
-    }
-
-    @GetMapping("/teacher/assigned")
-    @PreAuthorize("hasRole('TEACHER')")
-    public ResponseEntity<List<Student>> getAssignedStudents(
-            @AuthenticationPrincipal Jwt jwt) {
-
-        if (jwt == null || jwt.getSubject() == null) {
-            throw new AccessDeniedException(
-                    "Authenticated user not found");
-        }
-
-        AuthUser user = authUserRepository
-                .findByUsername(jwt.getSubject())
-                .filter(AuthUser::isActive)
-                .orElseThrow(() -> new AccessDeniedException(
-                        "Active user account not found"));
-
-        if (user.getStaffId() == null) {
-            throw new AccessDeniedException(
-                    "Teacher is not linked to a staff record");
-        }
-
+    public ResponseEntity<List<Student>> getAllStudents() {
         return ResponseEntity.ok(
-                studentService.getStudentsForTeacher(
-                        user.getStaffId()));
+                studentService.getAllStudents());
     }
 
+    // READ BY ID
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'OFFICE')")
     public ResponseEntity<Student> getStudentById(
             @PathVariable Long id) {
 
@@ -139,8 +65,48 @@ public class StudentController {
                 studentService.getStudentById(id));
     }
 
+    // UPDATE
+    @PutMapping("/{id}")
+    public ResponseEntity<Student> updateStudent(
+            @PathVariable Long id,
+            @Valid @RequestBody StudentRequest request) {
+
+        Student student = new Student();
+        student.setStudentName(request.getStudentName());
+        student.setClassName(request.getClassName());
+        student.setDateOfBirth(request.getDateOfBirth());
+
+        Parent parent = new Parent();
+        parent.setName(request.getParentName());
+        parent.setPhone(request.getPhone());
+
+        Student updatedStudent =
+                studentService.updateStudent(id, student, parent);
+
+        return ResponseEntity.ok(updatedStudent);
+    }
+
+    // DELETE
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteStudent(
+            @PathVariable Long id) {
+
+        studentService.deleteStudent(id);
+
+        return ResponseEntity.noContent().build();
+    }
+
+    // SEARCH BY NAME
+    @GetMapping("/search")
+    public ResponseEntity<List<Student>> searchStudents(
+            @RequestParam String name) {
+
+        return ResponseEntity.ok(
+                studentService.searchStudentsByName(name.trim()));
+    }
+
+    // READ BY PARENT ID
     @GetMapping("/parent/{parentId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'OFFICE')")
     public ResponseEntity<List<Student>> getStudentsByParentId(
             @PathVariable Long parentId) {
 
@@ -148,25 +114,21 @@ public class StudentController {
                 studentService.getStudentsByParentId(parentId));
     }
 
-    @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'OFFICE')")
-    public ResponseEntity<Student> updateStudent(
-            @PathVariable Long id,
-            @Valid @RequestBody StudentRequest request) {
+    // READ BY CLASS
+    @GetMapping("/class/{className}")
+    public ResponseEntity<List<Student>> getStudentsByClass(
+            @PathVariable String className) {
 
-        Student updatedStudent =
-                studentService.updateStudent(id, request);
-
-        return ResponseEntity.ok(updatedStudent);
+        return ResponseEntity.ok(
+                studentService.getStudentsByClass(className));
     }
 
-    @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'OFFICE')")
-    public ResponseEntity<Void> deleteStudent(
-            @PathVariable Long id) {
+    // READ BY STATUS
+    @GetMapping("/status/{status}")
+    public ResponseEntity<List<Student>> getStudentsByStatus(
+            @PathVariable String status) {
 
-        studentService.deleteStudent(id);
-
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.ok(
+                studentService.getStudentsByStatus(status));
     }
 }

@@ -13,7 +13,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/fee-payments")
-@CrossOrigin(origins = "*")
+@CrossOrigin(origins = "http://localhost:8081")
 public class FeePaymentController {
 
     private final FeePaymentService service;
@@ -30,11 +30,6 @@ public class FeePaymentController {
     @GetMapping("/{id}")
     public FeePayment getById(@PathVariable Long id) {
         return service.getById(id);
-    }
-
-    @GetMapping("/fee/{feeId}")
-    public List<FeePayment> getByFeeId(@PathVariable Long feeId) {
-        return service.getByFeeId(feeId);
     }
 
     @GetMapping("/student/{studentId}")

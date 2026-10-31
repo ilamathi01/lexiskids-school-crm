@@ -7,6 +7,4 @@ import java.util.List;
 
 public interface FeeRepository extends JpaRepository<Fee, Long> {
     List<Fee> findByStudentId(Long studentId);
-    List<Fee> findByFeeType(String feeType);
-    List<Fee> findByFeeTypeIgnoreCase(String feeType);
 }

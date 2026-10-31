@@ -32,15 +32,22 @@ build/
 ### VS Code ###
 .vscode/
 
-
 # Environment variables and secrets
 .env
 .env.*
 !.env.example
 
+# SSL certificates and private keys
+*.p12
+*.jks
+*.keystore
+*.pem
+*.key
+
 # Logs
 *.log
+logs/
 
+# Eclipse workspace
 bin/
 .metadata/
-

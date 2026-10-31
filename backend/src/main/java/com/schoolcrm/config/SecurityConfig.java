@@ -10,7 +10,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
@@ -19,7 +18,6 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration
-@EnableWebSecurity
 @EnableMethodSecurity
 public class SecurityConfig {
 
@@ -30,47 +28,59 @@ public class SecurityConfig {
             throws Exception {
 
         http
-            .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+            .cors(cors ->
+                cors.configurationSource(corsConfigurationSource())
+            )
             .csrf(csrf -> csrf.disable())
             .sessionManagement(session ->
-                session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                session.sessionCreationPolicy(
+                    SessionCreationPolicy.STATELESS)
             )
             .authorizeHttpRequests(auth -> auth
-                .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 
-                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                // Allow Spring error dispatches
+                .dispatcherTypeMatchers(DispatcherType.ERROR)
+                    .permitAll()
 
+                // Allow CORS preflight requests
+                .requestMatchers(HttpMethod.OPTIONS, "/**")
+                    .permitAll()
+
+                // Public backend root endpoint
+                .requestMatchers(HttpMethod.GET, "/")
+                    .permitAll()
+
+                // Public login and OTP registration endpoints
                 .requestMatchers(
                     HttpMethod.POST,
+                    "/api/auth/login",
                     "/api/auth/register",
-                    "/api/auth/verify-otp",
-                    "/api/auth/resend-otp",
-                    "/api/auth/login"
+                    "/api/auth/verify-otp"
                 ).permitAll()
 
-                .requestMatchers(
-                    HttpMethod.GET,
-                    "/api/dashboard/summary"
-                ).authenticated()
+                // Admin-only APIs
+                .requestMatchers("/api/admin/**")
+                    .hasRole("ADMIN")
 
-                .requestMatchers("/api/admin/**").hasRole("ADMIN")
-
+                // Teacher APIs
                 .requestMatchers("/api/teacher/**")
                     .hasAnyRole("ADMIN", "TEACHER")
 
+                // Office APIs
                 .requestMatchers("/api/office/**")
                     .hasAnyRole("ADMIN", "OFFICE")
 
-                .requestMatchers("/api/students/**").authenticated()
-
+                // Tuition programs
                 .requestMatchers("/api/tuition/programs")
                     .hasAnyRole("ADMIN", "OFFICE", "TEACHER")
 
+                // All remaining endpoints require authentication
                 .anyRequest().authenticated()
             )
             .oauth2ResourceServer(oauth2 ->
                 oauth2.jwt(jwt ->
-                    jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)
+                    jwt.jwtAuthenticationConverter(
+                        jwtAuthenticationConverter)
                 )
             )
             .httpBasic(basic -> basic.disable())
@@ -84,25 +94,31 @@ public class SecurityConfig {
 
         CorsConfiguration configuration = new CorsConfiguration();
 
-        configuration.setAllowedOriginPatterns(List.of(
-            "http://localhost:*",
-            "http://127.0.0.1:*"
-        ));
+        // Local React / Vite development origins
+        configuration.setAllowedOriginPatterns(
+            List.of(
+                "http://localhost:*",
+                "http://127.0.0.1:*"
+            )
+        );
 
-        configuration.setAllowedMethods(List.of(
-            "GET",
-            "POST",
-            "PUT",
-            "PATCH",
-            "DELETE",
-            "OPTIONS"
-        ));
+        configuration.setAllowedMethods(
+            List.of(
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE",
+                "OPTIONS"
+            )
+        );
 
-        configuration.setAllowedHeaders(List.of(
-            "Authorization",
-            "Content-Type",
-            "Accept"
-        ));
+        configuration.setAllowedHeaders(
+            List.of(
+                "Authorization",
+                "Content-Type"
+            )
+        );
 
         configuration.setAllowCredentials(false);
 

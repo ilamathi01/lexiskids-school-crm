@@ -85,7 +85,6 @@ public class CalendarService {
         existing.setTitle(updatedEvent.getTitle().trim());
         existing.setDescription(updatedEvent.getDescription());
         existing.setEventDate(updatedEvent.getEventDate());
-        existing.setTime(updatedEvent.getTime());
         existing.setEventType(updatedEvent.getEventType());
 
         return calendarEventRepository.save(existing);

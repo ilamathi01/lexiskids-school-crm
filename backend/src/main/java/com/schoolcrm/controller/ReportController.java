@@ -11,32 +11,13 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/reports")
-@CrossOrigin(origins = "*")
+@CrossOrigin(origins = "http://localhost:8081")
 public class ReportController {
 
     private final ReportService reportService;
 
     public ReportController(ReportService reportService) {
         this.reportService = reportService;
-    }
-
-    // Aggregate report endpoint matching frontend ReportPeriod
-    @GetMapping("/aggregate")
-    public Map<String, Object> getAggregateReport(
-        @RequestParam(required = false)
-        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-        LocalDate startDate,
-
-        @RequestParam(required = false)
-        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-        LocalDate endDate,
-
-        @RequestParam(required = false) Integer year,
-        @RequestParam(required = false) Integer month,
-        @RequestParam(required = false) String date,
-        @RequestParam(required = false) String mode
-    ) {
-        return reportService.getAggregateReport(startDate, endDate, year, month, date, mode);
     }
 
     // Attendance report for a specific date

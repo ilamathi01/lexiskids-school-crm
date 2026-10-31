@@ -10,7 +10,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/enquiries")
-@CrossOrigin(origins = "*")
 public class EnquiryController {
 
     private final EnquiryService service;
@@ -40,7 +39,9 @@ public class EnquiryController {
     }
 
     @PutMapping("/{id}/follow-up-done")
-    public Enquiry markFollowUpDone(@PathVariable Long id, @RequestParam(defaultValue = "true") boolean done) {
+    public Enquiry markFollowUpDone(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "true") boolean done) {
         return service.markFollowUpDone(id, done);
     }
 

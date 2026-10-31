@@ -67,7 +67,6 @@ public class ExpenseService {
 
         existing.setAmount(updatedExpense.getAmount());
         existing.setBillPath(updatedExpense.getBillPath());
-        existing.setBillData(updatedExpense.getBillData());
         existing.setCategory(updatedExpense.getCategory());
         existing.setDescription(updatedExpense.getDescription());
         existing.setExpenseDate(updatedExpense.getExpenseDate());

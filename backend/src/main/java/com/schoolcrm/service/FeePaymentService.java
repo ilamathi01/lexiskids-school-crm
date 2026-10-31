@@ -1,11 +1,9 @@
 
 package com.schoolcrm.service;
 
-import com.schoolcrm.entity.Fee;
 import com.schoolcrm.entity.FeePayment;
 import com.schoolcrm.entity.FeeStructure;
 import com.schoolcrm.repository.FeePaymentRepository;
-import com.schoolcrm.repository.FeeRepository;
 import com.schoolcrm.repository.FeeStructureRepository;
 
 import org.springframework.stereotype.Service;
@@ -20,15 +18,12 @@ public class FeePaymentService {
 
     private final FeePaymentRepository paymentRepository;
     private final FeeStructureRepository structureRepository;
-    private final FeeRepository feeRepository;
 
     public FeePaymentService(
             FeePaymentRepository paymentRepository,
-            FeeStructureRepository structureRepository,
-            FeeRepository feeRepository) {
+            FeeStructureRepository structureRepository) {
         this.paymentRepository = paymentRepository;
         this.structureRepository = structureRepository;
-        this.feeRepository = feeRepository;
     }
 
     public List<FeePayment> getAll() {
@@ -49,74 +44,33 @@ public class FeePaymentService {
         return paymentRepository.findByFeeStructureId(feeStructureId);
     }
 
-    public List<FeePayment> getByFeeId(Long feeId) {
-        return paymentRepository.findByFeeId(feeId);
-    }
-
     @Transactional
     public FeePayment create(FeePayment payment) {
         payment.setId(null);
         validate(payment);
 
+        FeeStructure structure = getStructure(payment.getFeeStructureId());
+
+        if (!structure.getStudentId().equals(payment.getStudentId())) {
+            throw new IllegalArgumentException(
+                "Fee structure does not belong to this student");
+        }
+
+        BigDecimal alreadyPaid =
+            paymentRepository.getTotalPaidByFeeStructureId(
+                payment.getFeeStructureId());
+
+        BigDecimal balance = structure.getAmount()
+            .subtract(zeroIfNull(structure.getDiscount()))
+            .subtract(alreadyPaid);
+
+        if (payment.getAmount().compareTo(balance) > 0) {
+            throw new IllegalArgumentException(
+                "Payment exceeds remaining balance: " + balance);
+        }
+
         if (payment.getPaymentDate() == null) {
             payment.setPaymentDate(LocalDateTime.now());
-        }
-
-        if (payment.getFeeId() != null) {
-            Fee fee = feeRepository.findById(payment.getFeeId())
-                .orElseThrow(() -> new IllegalArgumentException("Fee not found: " + payment.getFeeId()));
-
-            if (payment.getStudentId() == null) {
-                payment.setStudentId(fee.getStudentId());
-            }
-            if (payment.getStudentName() == null) {
-                payment.setStudentName(fee.getStudentName());
-            }
-            if (payment.getTerm() == null) {
-                payment.setTerm(fee.getTerm());
-            }
-
-            BigDecimal currentPaid = fee.getPaidAmount() == null ? BigDecimal.ZERO : fee.getPaidAmount();
-            BigDecimal currentDiscount = fee.getDiscount() == null ? BigDecimal.ZERO : fee.getDiscount();
-            BigDecimal paymentDiscount = payment.getDiscount() == null ? BigDecimal.ZERO : payment.getDiscount();
-
-            fee.setPaidAmount(currentPaid.add(payment.getAmount()));
-            fee.setDiscount(currentDiscount.add(paymentDiscount));
-
-            BigDecimal total = fee.getTotalAmount() == null ? BigDecimal.ZERO : fee.getTotalAmount();
-            BigDecimal balance = total.subtract(fee.getDiscount()).subtract(fee.getPaidAmount());
-            if (balance.compareTo(BigDecimal.ZERO) <= 0) {
-                fee.setStatus("Paid");
-            } else if (fee.getPaidAmount().compareTo(BigDecimal.ZERO) > 0) {
-                fee.setStatus("Partial");
-            } else {
-                fee.setStatus("Pending");
-            }
-            feeRepository.save(fee);
-
-            return paymentRepository.save(payment);
-        }
-
-        if (payment.getFeeStructureId() != null) {
-            FeeStructure structure = getStructure(payment.getFeeStructureId());
-
-            if (payment.getStudentId() != null && !structure.getStudentId().equals(payment.getStudentId())) {
-                throw new IllegalArgumentException(
-                    "Fee structure does not belong to this student");
-            }
-
-            BigDecimal alreadyPaid =
-                paymentRepository.getTotalPaidByFeeStructureId(
-                    payment.getFeeStructureId());
-
-            BigDecimal balance = structure.getAmount()
-                .subtract(zeroIfNull(structure.getDiscount()))
-                .subtract(alreadyPaid);
-
-            if (payment.getAmount().compareTo(balance) > 0) {
-                throw new IllegalArgumentException(
-                    "Payment exceeds remaining balance: " + balance);
-            }
         }
 
         return paymentRepository.save(payment);
@@ -219,9 +173,10 @@ public class FeePaymentService {
             throw new IllegalArgumentException("Payment method is required");
         }
 
-        if (payment.getFeeId() == null && payment.getFeeStructureId() == null && payment.getStudentId() == null) {
+        if (payment.getStudentId() == null
+                || payment.getFeeStructureId() == null) {
             throw new IllegalArgumentException(
-                "feeId, feeStructureId, or studentId is required");
+                "studentId and feeStructureId are required");
         }
     }
 }

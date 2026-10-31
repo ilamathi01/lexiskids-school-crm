@@ -1,7 +1,6 @@
+
 package com.schoolcrm.entity;
 
-import com.fasterxml.jackson.annotation.JsonAlias;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 
 import java.time.LocalDateTime;
@@ -15,18 +14,14 @@ public class MessageTemplate {
     @Column(name = "ID")
     private Long id;
 
-    @JsonProperty("title")
-    @JsonAlias({"name", "templateName", "label"})
     @Column(name = "TITLE", nullable = false)
     private String title;
 
-    @JsonProperty("messageContent")
-    @JsonAlias({"content", "body", "message", "text"})
     @Column(name = "MESSAGE_CONTENT", nullable = false, length = 4000)
     private String messageContent;
 
     @Column(name = "CHANNEL", nullable = false)
-    private String channel = "WHATSAPP";
+    private String channel;
 
     @Column(name = "CREATED_AT")
     private LocalDateTime createdAt;

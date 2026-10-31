@@ -30,6 +30,22 @@ public class EnquiryService {
         return repository.findByStage(stage);
     }
 
+    public List<Enquiry> getFollowUpsDue() {
+        LocalDate today = LocalDate.now();
+        return repository.findAll().stream()
+            .filter(e -> !e.isFollowUpDone())
+            .filter(e -> e.getNextFollowUpDate() != null)
+            .filter(e -> !e.getNextFollowUpDate().isAfter(today))
+            .toList();
+    }
+
+    @Transactional
+    public Enquiry markFollowUpDone(Long id, boolean done) {
+        Enquiry enquiry = getById(id);
+        enquiry.setFollowUpDone(done);
+        return repository.save(enquiry);
+    }
+
     @Transactional
     public Enquiry create(Enquiry enquiry) {
         enquiry.setId(null);
@@ -61,26 +77,9 @@ public class EnquiryService {
         enquiry.setSource(input.getSource());
         enquiry.setStage(input.getStage());
         enquiry.setWhatsappNumber(input.getWhatsappNumber());
-        if (input.getFollowUpDone() != null) {
-            enquiry.setFollowUpDone(input.getFollowUpDone());
-        }
-        enquiry.setAdmissionDate(input.getAdmissionDate());
-        enquiry.setAdmissionClass(input.getAdmissionClass());
-        enquiry.setAdmissionJoiningDate(input.getAdmissionJoiningDate());
-        enquiry.setAdmissionNotes(input.getAdmissionNotes());
+        enquiry.setFollowUpDone(input.isFollowUpDone());
 
         return repository.save(enquiry);
-    }
-
-    @Transactional
-    public Enquiry markFollowUpDone(Long id, boolean done) {
-        Enquiry enquiry = getById(id);
-        enquiry.setFollowUpDone(done);
-        return repository.save(enquiry);
-    }
-
-    public List<Enquiry> getFollowUpsDue() {
-        return repository.findByFollowUpDoneFalseAndNextFollowUpDateLessThanEqual(LocalDate.now());
     }
 
     @Transactional

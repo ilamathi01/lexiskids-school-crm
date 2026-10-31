@@ -15,8 +15,6 @@ public interface FeePaymentRepository extends JpaRepository<FeePayment, Long> {
 
     List<FeePayment> findByFeeStructureId(Long feeStructureId);
 
-    List<FeePayment> findByFeeId(Long feeId);
-
     @Query("""
         SELECT COALESCE(SUM(p.amount), 0)
         FROM FeePayment p
