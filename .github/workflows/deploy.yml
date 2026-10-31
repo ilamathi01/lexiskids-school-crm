@@ -20,35 +20,64 @@ jobs:
         run: |
           set -e
 
+          echo "Starting LexisKids deployment..."
+
           cd /home/ubuntu/lexiskids-school-crm
 
+          echo "Fetching latest code from GitHub..."
           git fetch origin master
           git reset --hard origin/master
 
+          echo "Building backend..."
           cd backend
           chmod +x mvnw
           ./mvnw -B clean package -DskipTests
 
+          echo "Backend build completed."
+
+          echo "Building frontend..."
           cd ../frontend
           npm ci
           npm run build
 
+          echo "Frontend build completed."
+
+          echo "Restarting backend service..."
           sudo systemctl restart lexiskids-backend
+
+          echo "Restarting frontend service..."
           sudo systemctl restart lexiskids-frontend
 
+          echo "Waiting for services to initialize..."
           sleep 10
 
-          sudo systemctl is-active --quiet lexiskids-backend
-          sudo systemctl is-active --quiet lexiskids-frontend
+          echo "Checking backend service..."
+          sudo systemctl is-active lexiskids-backend
 
-          curl -fsS http://127.0.0.1:3000/ > /dev/null
+          echo "Checking frontend service..."
+          sudo systemctl is-active lexiskids-frontend
 
-          BACKEND_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+          echo "Checking frontend HTTP..."
+          curl --fail --show-error --silent \
+            --retry 5 --retry-delay 3 --retry-connrefused \
+            http://127.0.0.1:3000/ \
+            --output /dev/null
+
+          echo "Frontend health check passed."
+
+          echo "Checking backend HTTP..."
+          BACKEND_STATUS=$(curl --silent --show-error \
+            --retry 5 --retry-delay 3 --retry-connrefused \
+            --output /dev/null \
+            --write-out "%{http_code}" \
             http://127.0.0.1:8080/api/dashboard/summary)
+
+          echo "Backend HTTP status: $BACKEND_STATUS"
 
           if [ "$BACKEND_STATUS" != "401" ] && [ "$BACKEND_STATUS" != "200" ]; then
             echo "Backend health check failed: HTTP $BACKEND_STATUS"
             exit 1
           fi
 
-          echo "Deployment successful"
+          echo "Backend health check passed."
+          echo "Deployment successful: LexisKids frontend and backend are running."
