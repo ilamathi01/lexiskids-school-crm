@@ -1,4 +1,3 @@
-
 package com.schoolcrm.config;
 
 import java.util.List;
@@ -46,8 +45,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.OPTIONS, "/**")
                     .permitAll()
 
-                // Public backend root endpoint
-                .requestMatchers(HttpMethod.GET, "/")
+                // Public backend root and health check endpoints
+                .requestMatchers(HttpMethod.GET, "/", "/api/public/health")
                     .permitAll()
 
                 // Public login and OTP registration endpoints
