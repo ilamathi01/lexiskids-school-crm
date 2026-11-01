@@ -29,6 +29,12 @@ public class AdminApprovalController {
             @PathVariable Long userId,
             Authentication authentication) {
 
+        if (authentication == null
+                || !authentication.isAuthenticated()) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Administrator authentication is required");
+        }
+
         String message = authService.approveAdmin(
                 userId,
                 authentication.getName());
