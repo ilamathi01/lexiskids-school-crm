@@ -50,7 +50,8 @@ public class SecurityConfig {
                     "/api/public/health"
                 ).permitAll()
 
-                // Public authentication endpoints
+                // Public authentication endpoints.
+                // These endpoints must perform their own validation.
                 .requestMatchers(
                     HttpMethod.POST,
                     "/api/auth/login",
@@ -62,24 +63,26 @@ public class SecurityConfig {
                     "/api/auth/reset-password"
                 ).permitAll()
 
-                // Production ADMIN APIs
+                // ADMIN-only endpoints.
                 .requestMatchers("/api/admin/**")
                     .hasRole("ADMIN")
 
-                // Teacher APIs
+                // TEACHER and ADMIN endpoints.
                 .requestMatchers("/api/teacher/**")
                     .hasAnyRole("ADMIN", "TEACHER")
 
-                // Office APIs
+                // OFFICE and ADMIN endpoints.
                 .requestMatchers("/api/office/**")
                     .hasAnyRole("ADMIN", "OFFICE")
 
-                // Tuition programs
-                .requestMatchers("/api/tuition/programs")
-                    .hasAnyRole("ADMIN", "OFFICE", "TEACHER")
+                // Tuition program endpoints.
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/tuition/programs"
+                ).hasAnyRole("ADMIN", "OFFICE", "TEACHER")
 
-                // All other protected APIs:
-                // DEMO role is explicitly excluded.
+                // All remaining protected endpoints.
+                // DEMO is intentionally excluded.
                 .anyRequest()
                     .hasAnyRole("ADMIN", "TEACHER", "OFFICE")
             )
