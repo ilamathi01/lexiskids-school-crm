@@ -18,7 +18,8 @@ public class RegisterRequest {
     private String email;
 
     @NotBlank(message = "Password is required")
-    @Size(min = 8, max = 72, message = "Password must be between 8 and 72 characters")
+    @Size(min = 8, max = 72,
+            message = "Password must be between 8 and 72 characters")
     private String password;
 
     @NotBlank(message = "Confirm password is required")
@@ -26,8 +27,8 @@ public class RegisterRequest {
 
     @NotBlank(message = "Role is required")
     @Pattern(
-        regexp = "(?i)^(TEACHER|OFFICE)$",
-        message = "Public registration is allowed for TEACHER and OFFICE only"
+        regexp = "(?i)^(ADMIN|TEACHER|OFFICE)$",
+        message = "Role must be ADMIN, TEACHER or OFFICE"
     )
     private String requestedRole;
 
