@@ -32,7 +32,8 @@ public class AuthController {
     public ResponseEntity<LoginResponse> login(
             @Valid @RequestBody LoginRequest request) {
 
-        return ResponseEntity.ok(authService.login(request));
+        return ResponseEntity.ok(
+                authService.login(request));
     }
 
     @PostMapping("/demo-login")
@@ -53,5 +54,6 @@ public class AuthController {
                         "Invalid username or password"));
     }
 
-    public record ErrorResponse(String message) {}
+    public record ErrorResponse(String message) {
+    }
 }
