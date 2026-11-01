@@ -57,6 +57,11 @@ public class RegistrationService {
     @Transactional
     public String register(RegisterRequest request) {
 
+        if (request == null) {
+            throw new IllegalArgumentException(
+                    "Registration details are required");
+        }
+
         String email = normalizeEmail(request.getEmail());
 
         if (!StringUtils.hasText(request.getFullName())) {
@@ -104,7 +109,7 @@ public class RegistrationService {
                     "Invalid registration role");
         }
 
-        if (userRepository.findByUsername(email).isPresent()) {
+        if (userRepository.findByUsernameIgnoreCase(email).isPresent()) {
             throw new IllegalArgumentException(
                     "An account already exists for this email");
         }
@@ -148,6 +153,11 @@ public class RegistrationService {
     @Transactional
     public String verifyOtp(OtpRequest request) {
 
+        if (request == null) {
+            throw new IllegalArgumentException(
+                    "OTP verification details are required");
+        }
+
         String email = normalizeEmail(request.getEmail());
 
         OtpVerification verification = otpRepository
@@ -162,15 +172,21 @@ public class RegistrationService {
             return "Too many incorrect attempts. Please register again.";
         }
 
-        if (!verification.getExpiresAt()
-                .isAfter(LocalDateTime.now())) {
+        if (verification.getExpiresAt() == null
+                || !verification.getExpiresAt()
+                        .isAfter(LocalDateTime.now())) {
 
             otpRepository.delete(verification);
 
             return "OTP expired. Please register again.";
         }
 
-        String suppliedHash = hashOtp(request.getCode());
+        if (!StringUtils.hasText(request.getCode())) {
+            throw new IllegalArgumentException(
+                    "OTP code is required");
+        }
+
+        String suppliedHash = hashOtp(request.getCode().trim());
 
         boolean matches = MessageDigest.isEqual(
                 verification.getOtpHash().getBytes(StandardCharsets.UTF_8),
@@ -213,7 +229,7 @@ public class RegistrationService {
             return "Invalid registration role. Please register again.";
         }
 
-        if (userRepository.findByUsername(email).isPresent()) {
+        if (userRepository.findByUsernameIgnoreCase(email).isPresent()) {
             otpRepository.delete(verification);
 
             return "An account already exists for this email.";
@@ -227,9 +243,8 @@ public class RegistrationService {
                 verification.getPendingPasswordHash());
         user.setRole(role);
 
-        // ADMIN requires approval.
-        // TEACHER and OFFICE can log in after OTP verification.
-        user.setActive(!"ADMIN".equals(role));
+        // All roles become active after successful OTP verification.
+        user.setActive(true);
 
         try {
             userRepository.saveAndFlush(user);
@@ -245,13 +260,8 @@ public class RegistrationService {
         otpRepository.delete(verification);
 
         logger.info(
-                "Registration completed for role {}. Approval required: {}",
-                role,
-                "ADMIN".equals(role));
-
-        if ("ADMIN".equals(role)) {
-            return "Email verified. Your ADMIN account is pending approval.";
-        }
+                "Registration completed successfully for role {}.",
+                role);
 
         return "Email verified and account created successfully. You can now log in.";
     }
