@@ -1,7 +1,7 @@
 
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
-import { Eye, EyeOff, LogIn, KeyRound } from "lucide-react";
+import { Eye, EyeOff, LogIn, KeyRound, ArrowLeft } from "lucide-react";
 
 import {
   enableLocalDemo,
@@ -15,12 +15,40 @@ import { PrimaryButton } from "@/components/shell/ui";
 
 const API_BASE = "/api/auth";
 
+type ApiMessage = {
+  message?: string;
+};
+
 type LoginResponse = {
   token?: string;
   username?: string;
   role?: string;
   message?: string;
 };
+
+async function postAuth<T>(
+  endpoint: string,
+  payload: Record<string, string>,
+): Promise<T> {
+  const response = await fetch(`${API_BASE}/${endpoint}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const result = (await response.json().catch(() => ({}))) as T & ApiMessage;
+
+  if (!response.ok) {
+    throw new Error(
+      result.message || `Request failed (${response.status})`,
+    );
+  }
+
+  return result;
+}
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -50,14 +78,23 @@ function Login() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+
   const [demoAvailable, setDemoAvailable] = useState(false);
   const [demo, setDemo] = useState(false);
 
-  // Forgot password UI state
   const [showForgotPassword, setShowForgotPassword] = useState(false);
+
+  const [resetStep, setResetStep] = useState<
+    "email" | "otp" | "password"
+  >("email");
+
+  const [otp, setOtp] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [resetMessage, setResetMessage] = useState("");
 
   useEffect(() => {
@@ -71,6 +108,7 @@ function Login() {
 
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
     setPending(true);
     setError("");
     setResetMessage("");
@@ -91,35 +129,14 @@ function Login() {
         return;
       }
 
-      const response = await fetch(`${API_BASE}/login`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify({
-          username: email.trim(),
-          password,
-        }),
+      const result = await postAuth<LoginResponse>("login", {
+        username: email.trim(),
+        password,
       });
-
-      const result = (await response.json().catch(() => ({}))) as LoginResponse;
-
-      if (!response.ok) {
-        if (response.status === 401 || response.status === 403) {
-          setError("Incorrect email or password.");
-        } else {
-          setError(
-            result.message ||
-              `Login failed (${response.status}). Please try again.`,
-          );
-        }
-        return;
-      }
 
       if (!result.token || !result.role) {
         setError(
-          "Login response is missing the token or role. Check your backend LoginResponse.",
+          "Login response is missing the token or role. Please check the backend response.",
         );
         return;
       }
@@ -142,9 +159,11 @@ function Login() {
       sessionStorage.setItem("schoolCrmRole", role);
 
       await navigate({ to: "/", replace: true });
-    } catch {
+    } catch (err) {
       setError(
-        "Cannot connect to the backend. Make sure Spring Boot is running on port 8080.",
+        err instanceof Error
+          ? err.message
+          : "Unable to connect to the backend.",
       );
     } finally {
       setPending(false);
@@ -153,6 +172,7 @@ function Login() {
 
   function toggleDemo() {
     const next = !demo;
+
     setDemo(next);
     setError("");
     setResetMessage("");
@@ -162,20 +182,152 @@ function Login() {
 
   function openForgotPassword() {
     setShowForgotPassword(true);
+    setResetStep("email");
     setError("");
     setResetMessage("");
+    setOtp("");
+    setNewPassword("");
+    setConfirmPassword("");
   }
 
   function closeForgotPassword() {
     setShowForgotPassword(false);
+    setResetStep("email");
     setResetMessage("");
+    setError("");
+    setOtp("");
+    setNewPassword("");
+    setConfirmPassword("");
   }
 
-  function requestPasswordReset(event: FormEvent<HTMLFormElement>) {
+  async function requestPasswordReset(
+    event: FormEvent<HTMLFormElement>,
+  ) {
     event.preventDefault();
-    setResetMessage(
-      "Password reset API is not configured yet. Backend-la email OTP verification and password reset endpoints add pannina dhaan password reset work aagum.",
-    );
+
+    setPending(true);
+    setError("");
+    setResetMessage("");
+
+    try {
+      const result = await postAuth<ApiMessage>(
+        "forgot-password",
+        {
+          email: email.trim(),
+        },
+      );
+
+      setResetMessage(
+        result.message ||
+          "If the account exists, a reset OTP will be sent.",
+      );
+
+      setResetStep("otp");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to request password reset.",
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function verifyResetOtp(
+    event: FormEvent<HTMLFormElement>,
+  ) {
+    event.preventDefault();
+
+    if (!/^[0-9]{6}$/.test(otp)) {
+      setError("Enter a valid 6-digit OTP.");
+      return;
+    }
+
+    setPending(true);
+    setError("");
+    setResetMessage("");
+
+    try {
+      const result = await postAuth<ApiMessage>(
+        "verify-reset-otp",
+        {
+          email: email.trim(),
+          otp,
+        },
+      );
+
+      setResetMessage(
+        result.message || "OTP verified successfully.",
+      );
+
+      setResetStep("password");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "OTP verification failed.",
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function resetPassword(
+    event: FormEvent<HTMLFormElement>,
+  ) {
+    event.preventDefault();
+
+    setError("");
+    setResetMessage("");
+
+    if (newPassword.length < 8) {
+      setError("Password must contain at least 8 characters.");
+      return;
+    }
+
+    if (newPassword.length > 72) {
+      setError("Password must not exceed 72 characters.");
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+
+    setPending(true);
+
+    try {
+      const result = await postAuth<ApiMessage>(
+        "reset-password",
+        {
+          email: email.trim(),
+          newPassword,
+        },
+      );
+
+      setResetMessage(
+        result.message || "Password reset successfully.",
+      );
+
+      setPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setOtp("");
+
+      setShowForgotPassword(false);
+      setResetStep("email");
+      setError("");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Password reset failed.",
+      );
+    } finally {
+      setPending(false);
+    }
   }
 
   return (
@@ -201,7 +353,7 @@ function Login() {
             </p>
           </div>
 
-          {demoAvailable && (
+          {demoAvailable && !showForgotPassword && (
             <div className="mb-5 rounded-xl border border-border p-3">
               <label className="flex cursor-pointer items-center gap-3 text-sm font-medium">
                 <input
@@ -336,55 +488,201 @@ function Login() {
                 </h2>
 
                 <p className="mt-2 text-sm text-muted-foreground">
-                  Enter your registered email to begin password recovery.
+                  {resetStep === "email" &&
+                    "Enter your registered email address to receive an OTP."}
+
+                  {resetStep === "otp" &&
+                    "Enter the 6-digit OTP sent to your registered email."}
+
+                  {resetStep === "password" &&
+                    "Create a new password for your account."}
                 </p>
               </div>
 
-              <form onSubmit={requestPasswordReset} className="space-y-4">
-                <div className="space-y-2">
-                  <label
-                    htmlFor="reset-email"
-                    className="text-sm font-medium text-foreground"
-                  >
-                    Registered email address
-                  </label>
+              {resetStep === "email" && (
+                <form
+                  onSubmit={requestPasswordReset}
+                  className="space-y-4"
+                >
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="reset-email"
+                      className="text-sm font-medium text-foreground"
+                    >
+                      Registered email address
+                    </label>
 
-                  <input
-                    id="reset-email"
-                    type="email"
-                    autoComplete="email"
-                    required
-                    value={email}
-                    onChange={(event) => {
-                      setEmail(event.target.value);
+                    <input
+                      id="reset-email"
+                      type="email"
+                      autoComplete="email"
+                      required
+                      value={email}
+                      onChange={(event) => {
+                        setEmail(event.target.value);
+                        setResetMessage("");
+                        setError("");
+                      }}
+                      placeholder="you@example.com"
+                      className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-primary"
+                    />
+                  </div>
+
+                  <PrimaryButton
+                    type="submit"
+                    className="w-full"
+                    disabled={pending}
+                  >
+                    {pending ? "Sending OTP..." : "Send OTP"}
+                  </PrimaryButton>
+                </form>
+              )}
+
+              {resetStep === "otp" && (
+                <form
+                  onSubmit={verifyResetOtp}
+                  className="space-y-4"
+                >
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="reset-otp"
+                      className="text-sm font-medium text-foreground"
+                    >
+                      6-digit OTP
+                    </label>
+
+                    <input
+                      id="reset-otp"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      pattern="[0-9]{6}"
+                      required
+                      value={otp}
+                      onChange={(event) => {
+                        setOtp(
+                          event.target.value.replace(/\D/g, "").slice(0, 6),
+                        );
+                        setError("");
+                      }}
+                      placeholder="Enter OTP"
+                      className="h-11 w-full rounded-xl border border-input bg-background px-3 text-center text-lg tracking-[0.4em] text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-primary"
+                    />
+                  </div>
+
+                  <PrimaryButton
+                    type="submit"
+                    className="w-full"
+                    disabled={pending}
+                  >
+                    {pending ? "Verifying..." : "Verify OTP"}
+                  </PrimaryButton>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetStep("email");
+                      setOtp("");
+                      setError("");
                       setResetMessage("");
                     }}
-                    placeholder="you@example.com"
-                    className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-primary"
-                  />
-                </div>
-
-                {resetMessage && (
-                  <div
-                    role="status"
-                    className="rounded-xl border border-border bg-muted p-3 text-sm text-foreground"
+                    className="w-full text-sm font-semibold text-primary hover:underline"
                   >
-                    {resetMessage}
-                  </div>
-                )}
+                    Change email address
+                  </button>
+                </form>
+              )}
 
-                <PrimaryButton type="submit" className="w-full">
-                  Continue
-                </PrimaryButton>
-
-                <button
-                  type="button"
-                  onClick={closeForgotPassword}
-                  className="w-full text-sm font-semibold text-primary hover:underline"
+              {resetStep === "password" && (
+                <form
+                  onSubmit={resetPassword}
+                  className="space-y-4"
                 >
-                  Back to Sign In
-                </button>
-              </form>
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="new-password"
+                      className="text-sm font-medium text-foreground"
+                    >
+                      New password
+                    </label>
+
+                    <input
+                      id="new-password"
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      maxLength={72}
+                      required
+                      value={newPassword}
+                      onChange={(event) =>
+                        setNewPassword(event.target.value)
+                      }
+                      placeholder="At least 8 characters"
+                      className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-primary"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="confirm-password"
+                      className="text-sm font-medium text-foreground"
+                    >
+                      Confirm new password
+                    </label>
+
+                    <input
+                      id="confirm-password"
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      maxLength={72}
+                      required
+                      value={confirmPassword}
+                      onChange={(event) =>
+                        setConfirmPassword(event.target.value)
+                      }
+                      placeholder="Re-enter new password"
+                      className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-primary"
+                    />
+                  </div>
+
+                  <PrimaryButton
+                    type="submit"
+                    className="w-full"
+                    disabled={pending}
+                  >
+                    {pending ? "Updating password..." : "Reset Password"}
+                  </PrimaryButton>
+                </form>
+              )}
+
+              {error && (
+                <div
+                  role="alert"
+                  className="mt-4 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+                >
+                  {error}
+                </div>
+              )}
+
+              {resetMessage && (
+                <div
+                  role="status"
+                  className="mt-4 rounded-xl border border-border bg-muted p-3 text-sm text-foreground"
+                >
+                  {resetMessage}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={closeForgotPassword}
+                className="mt-5 flex w-full items-center justify-center gap-2 text-sm font-semibold text-primary hover:underline"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Back to Sign In
+              </button>
             </section>
           )}
         </div>
