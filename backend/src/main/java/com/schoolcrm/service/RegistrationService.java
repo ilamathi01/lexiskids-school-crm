@@ -33,6 +33,7 @@ public class RegistrationService {
 
     private static final int OTP_EXPIRY_MINUTES = 5;
     private static final int MAX_ATTEMPTS = 5;
+    private static final int MAX_BCRYPT_BYTES = 72;
 
     private final AuthUserRepository userRepository;
     private final OtpVerificationRepository otpRepository;
@@ -63,14 +64,28 @@ public class RegistrationService {
                     "Full name is required");
         }
 
-        if (!StringUtils.hasText(request.getPassword())
-                || request.getPassword().length() < 8) {
+        String fullName = request.getFullName().trim();
+
+        if (fullName.length() > 150) {
             throw new IllegalArgumentException(
-                    "Password must be at least 8 characters");
+                    "Full name must not exceed 150 characters");
         }
 
-        if (!request.getPassword().equals(
-                request.getConfirmPassword())) {
+        String password = request.getPassword();
+
+        if (!StringUtils.hasText(password)
+                || password.length() < 8) {
+            throw new IllegalArgumentException(
+                    "Password must contain at least 8 characters");
+        }
+
+        if (password.getBytes(StandardCharsets.UTF_8).length
+                > MAX_BCRYPT_BYTES) {
+            throw new IllegalArgumentException(
+                    "Password is too long");
+        }
+
+        if (!password.equals(request.getConfirmPassword())) {
             throw new IllegalArgumentException(
                     "Password and confirm password do not match");
         }
@@ -81,11 +96,12 @@ public class RegistrationService {
                         .trim()
                         .toUpperCase(Locale.ROOT);
 
-        // Public registration cannot create ADMIN accounts.
-        if (!role.equals("TEACHER")
-                && !role.equals("OFFICE") && !role.equals("ADMIN") ) {
+        if (!role.equals("ADMIN")
+                && !role.equals("TEACHER")
+                && !role.equals("OFFICE")) {
+
             throw new IllegalArgumentException(
-                    "Public registration is allowed for TEACHER and OFFICE only");
+                    "Invalid registration role");
         }
 
         if (userRepository.findByUsername(email).isPresent()) {
@@ -105,38 +121,26 @@ public class RegistrationService {
         verification.setEmail(email);
         verification.setOtpHash(hashOtp(otp));
         verification.setExpiresAt(
-                LocalDateTime.now().plusMinutes(
-                        OTP_EXPIRY_MINUTES));
+                LocalDateTime.now().plusMinutes(OTP_EXPIRY_MINUTES));
         verification.setAttempts(0);
         verification.setVerified(false);
-
-        verification.setPendingFullName(
-                request.getFullName().trim());
-
+        verification.setPendingFullName(fullName);
         verification.setPendingPasswordHash(
-                passwordEncoder.encode(
-                        request.getPassword()));
-
+                passwordEncoder.encode(password));
         verification.setPendingRole(role);
 
-        // Save the pending registration before sending the email.
         otpRepository.saveAndFlush(verification);
-
-        logger.info("OTP email sending started.");
 
         try {
             emailService.sendOtpEmail(email, otp);
         } catch (MailException exception) {
-            logger.error(
-                    "Unable to send registration OTP email.",
-                    exception);
+
+            logger.error("Registration OTP email delivery failed.");
 
             throw new IllegalStateException(
-                    "Unable to send OTP email. Check mail configuration and try again.",
+                    "Unable to send OTP email. Please try again.",
                     exception);
         }
-
-        logger.info("OTP email send request completed.");
 
         return "OTP sent to your email address. It expires in 5 minutes.";
     }
@@ -158,22 +162,19 @@ public class RegistrationService {
             return "Too many incorrect attempts. Please register again.";
         }
 
-        // OTP is expired at or after its expiry time.
         if (!verification.getExpiresAt()
                 .isAfter(LocalDateTime.now())) {
 
             otpRepository.delete(verification);
 
-            return "OTP expired. Please register again to receive a new OTP.";
+            return "OTP expired. Please register again.";
         }
 
         String suppliedHash = hashOtp(request.getCode());
 
         boolean matches = MessageDigest.isEqual(
-                verification.getOtpHash().getBytes(
-                        StandardCharsets.UTF_8),
-                suppliedHash.getBytes(
-                        StandardCharsets.UTF_8));
+                verification.getOtpHash().getBytes(StandardCharsets.UTF_8),
+                suppliedHash.getBytes(StandardCharsets.UTF_8));
 
         if (!matches) {
 
@@ -191,22 +192,20 @@ public class RegistrationService {
             return "Invalid OTP. Please check the code and try again.";
         }
 
-        if (!StringUtils.hasText(
-                    verification.getPendingFullName())
+        String role = verification.getPendingRole();
+
+        if (!StringUtils.hasText(verification.getPendingFullName())
                 || !StringUtils.hasText(
-                    verification.getPendingPasswordHash())
-                || !StringUtils.hasText(
-                    verification.getPendingRole())) {
+                        verification.getPendingPasswordHash())
+                || !StringUtils.hasText(role)) {
 
             otpRepository.delete(verification);
 
             return "Registration details are incomplete. Please register again.";
         }
 
-        String role = verification.getPendingRole();
-
-        // Recheck role before creating the account.
-        if (!role.equals("TEACHER")
+        if (!role.equals("ADMIN")
+                && !role.equals("TEACHER")
                 && !role.equals("OFFICE")) {
 
             otpRepository.delete(verification);
@@ -222,33 +221,39 @@ public class RegistrationService {
 
         AuthUser user = new AuthUser();
 
-        // Email is used as the login username.
         user.setUsername(email);
-        user.setFullName(
-                verification.getPendingFullName());
+        user.setFullName(verification.getPendingFullName());
         user.setPasswordHash(
                 verification.getPendingPasswordHash());
         user.setRole(role);
-        user.setActive(true);
+
+        // ADMIN requires approval.
+        // TEACHER and OFFICE can log in after OTP verification.
+        user.setActive(!"ADMIN".equals(role));
 
         try {
             userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException exception) {
+
             logger.warn(
-                    "Account creation failed due to a database constraint.");
+                    "Registration failed because of a database constraint.");
 
             throw new IllegalArgumentException(
-                    "An account already exists for this email.",
-                    exception);
+                    "An account already exists for this email.");
         }
 
         otpRepository.delete(verification);
 
         logger.info(
-                "Registration completed for role {}.",
-                role);
+                "Registration completed for role {}. Approval required: {}",
+                role,
+                "ADMIN".equals(role));
 
-        return "Email verified and account created successfully. You can now log in using your email and password.";
+        if ("ADMIN".equals(role)) {
+            return "Email verified. Your ADMIN account is pending approval.";
+        }
+
+        return "Email verified and account created successfully. You can now log in.";
     }
 
     private String normalizeEmail(String email) {
