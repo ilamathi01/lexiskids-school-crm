@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - master
+
   workflow_dispatch:
 
 concurrency:
@@ -13,71 +14,54 @@ concurrency:
 
 jobs:
   build-and-deploy:
+    name: Build and Deploy to EC2
     runs-on: self-hosted
 
+    timeout-minutes: 30
+
     steps:
-      - name: Deploy on EC2
+      - name: Deploy with automatic rollback
+        shell: bash
         run: |
-          set -e
+          set -Eeuo pipefail
 
-          echo "Starting LexisKids deployment..."
+          echo "Starting LexisKids production deployment..."
 
-          cd /home/ubuntu/lexiskids-school-crm
+          DEPLOY_SCRIPT="/home/ubuntu/lexiskids-deploy.sh"
 
-          echo "Fetching latest code from GitHub..."
-          git fetch origin master
-          git reset --hard origin/master
+          if [ ! -x "$DEPLOY_SCRIPT" ]; then
+            echo "Deployment script missing or not executable."
+            exit 1
+          fi
 
-          echo "Building backend..."
-          cd backend
-          chmod +x mvnw
-          ./mvnw -B clean package -DskipTests
+          "$DEPLOY_SCRIPT"
 
-          echo "Backend build completed."
+          echo "Deployment completed successfully."
 
-          echo "Building frontend..."
-          cd ../frontend
-          npm ci
-          npm run build
+      - name: Verify production services
+        shell: bash
+        run: |
+          set -Eeuo pipefail
 
-          echo "Frontend build completed."
+          sudo systemctl is-active --quiet lexiskids-backend
+          sudo systemctl is-active --quiet lexiskids-frontend
 
-          echo "Restarting backend service..."
-          sudo systemctl restart lexiskids-backend
-
-          echo "Restarting frontend service..."
-          sudo systemctl restart lexiskids-frontend
-
-          echo "Waiting for services to initialize..."
-          sleep 10
-
-          echo "Checking backend service..."
-          sudo systemctl is-active lexiskids-backend
-
-          echo "Checking frontend service..."
-          sudo systemctl is-active lexiskids-frontend
-
-          echo "Checking frontend HTTP..."
-          curl --fail --show-error --silent \
-            --retry 5 --retry-delay 3 --retry-connrefused \
+          curl --fail --silent --show-error \
+            --retry 5 \
+            --retry-delay 3 \
+            --retry-connrefused \
             http://127.0.0.1:3000/ \
             --output /dev/null
 
-          echo "Frontend health check passed."
-
-          echo "Checking backend HTTP..."
           BACKEND_STATUS=$(curl --silent --show-error \
-            --retry 5 --retry-delay 3 --retry-connrefused \
             --output /dev/null \
             --write-out "%{http_code}" \
             http://127.0.0.1:8080/api/dashboard/summary)
 
-          echo "Backend HTTP status: $BACKEND_STATUS"
-
-          if [ "$BACKEND_STATUS" != "401" ] && [ "$BACKEND_STATUS" != "200" ]; then
+          if [ "$BACKEND_STATUS" != "200" ] && \
+             [ "$BACKEND_STATUS" != "401" ]; then
             echo "Backend health check failed: HTTP $BACKEND_STATUS"
             exit 1
           fi
 
-          echo "Backend health check passed."
-          echo "Deployment successful: LexisKids frontend and backend are running."
+          echo "Production verification successful."
