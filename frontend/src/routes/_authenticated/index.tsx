@@ -41,7 +41,7 @@ import { hasLocalDemoSession } from "@/lib/local-demo";
 
 type UserRole = "ADMIN" | "TEACHER" | "OFFICE" | "DEMO";
 
-const ROLE_MODULES: Record<UserRole, string[]> = {
+const ROLE_MODULES: Record<UserRole, readonly ModuleId[]> = {
   ADMIN: [
     "dashboard",
     "students",
@@ -72,18 +72,24 @@ const ROLE_MODULES: Record<UserRole, string[]> = {
     "calendar",
   ],
 
-  // Demo access is intentionally restricted.
-  // Do not add production modules until demo data storage
-  // is completely separated from production data storage.
   DEMO: [
     "dashboard",
+    "students",
+    "admissions",
+    "attendance",
+    "fees",
+    "expenses",
+    "staff",
+    "calendar",
+    "reports",
+    "messages",
   ],
 };
 
 function getStoredRole(): UserRole | null {
   if (typeof window === "undefined") return null;
 
-  const role = sessionStorage
+  const role = window.sessionStorage
     .getItem("schoolCrmRole")
     ?.trim()
     .toUpperCase()
@@ -104,7 +110,15 @@ function getStoredRole(): UserRole | null {
 function getStoredUsername(): string {
   if (typeof window === "undefined") return "";
 
-  return sessionStorage.getItem("schoolCrmUsername") ?? "";
+  return window.sessionStorage.getItem("schoolCrmUsername") ?? "";
+}
+
+function hasAuthenticationSession(): boolean {
+  if (typeof window === "undefined") return false;
+
+  return Boolean(
+    window.sessionStorage.getItem("schoolCrmToken"),
+  );
 }
 
 export const Route = createFileRoute("/_authenticated/")({
@@ -182,7 +196,7 @@ const summary: {
     to: { m: "fees", tab: "Daycare" },
   },
   {
-    label: "Extra-curricular",
+    label: "Extra-curricular collection",
     value: "₹24,600",
     tone: "activity",
     to: { m: "fees", tab: "Extra" },
@@ -211,10 +225,14 @@ function Index() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    const token = sessionStorage.getItem("schoolCrmToken");
+    if (!hasAuthenticationSession()) {
+      void navigate({ to: "/auth", replace: true });
+      return;
+    }
+
     const role = getStoredRole();
 
-    if (!token || !role) {
+    if (!role) {
       void navigate({ to: "/auth", replace: true });
       return;
     }
@@ -228,14 +246,11 @@ function Index() {
     }
   }, [navigate]);
 
-  if (typeof window !== "undefined") {
-    const token = sessionStorage.getItem("schoolCrmToken");
-    const role = getStoredRole();
+  if (!hasAuthenticationSession()) return null;
 
-    if (!token || !role || role === "DEMO") {
-      return null;
-    }
-  }
+  const role = getStoredRole();
+
+  if (!role || role === "DEMO") return null;
 
   return <CrmScreen {...Route.useSearch()} />;
 }
@@ -253,20 +268,23 @@ export function CrmScreen({
   const role = getStoredRole();
   const username = getStoredUsername();
 
-  const isDemoRoute = location.pathname === "/demo";
-
+  // ROLE_MODULES is a module-level constant.
+  // This reference remains stable between renders.
   const allowedModules = role ? ROLE_MODULES[role] : [];
 
-  const activeModule =
-    m && allowedModules.includes(m) ? m : "dashboard";
+  const isDemoRoute = location.pathname === "/demo";
+
+  const requestedModule =
+    m && allowedModules.includes(m as ModuleId)
+      ? (m as ModuleId)
+      : "dashboard";
 
   useEffect(() => {
-    if (!role) {
+    if (!role || !hasAuthenticationSession()) {
       void navigate({ to: "/auth", replace: true });
       return;
     }
 
-    // A DEMO account must stay inside the demo route.
     if (role === "DEMO") {
       if (!hasLocalDemoSession() || !isDemoRoute) {
         void navigate({ to: "/auth", replace: true });
@@ -274,22 +292,21 @@ export function CrmScreen({
       return;
     }
 
-    // Normal accounts must not enter the demo route.
     if (isDemoRoute) {
       void navigate({ to: "/", replace: true });
       return;
     }
 
-    if (m && !allowedModules.includes(m)) {
+    if (m && !allowedModules.includes(m as ModuleId)) {
       void navigate({
         to: "/",
         search: {},
         replace: true,
       });
     }
-  }, [m, navigate, role, isDemoRoute, allowedModules]);
+  }, [m, navigate, role, isDemoRoute]);
 
-  if (!role) return null;
+  if (!role || !hasAuthenticationSession()) return null;
 
   if (role === "DEMO" && (!isDemoRoute || !hasLocalDemoSession())) {
     return null;
@@ -301,7 +318,7 @@ export function CrmScreen({
 
   return (
     <AppShell
-      active={activeModule as ModuleId}
+      active={requestedModule}
       onSelect={(id) => {
         if (!allowedModules.includes(id)) return;
 
@@ -331,13 +348,9 @@ function renderModule(
     return <DashboardView role={role} username={username} />;
   }
 
-  if (id === "students") {
-    return <StudentsModule />;
-  }
+  if (id === "students") return <StudentsModule />;
 
-  if (id === "attendance") {
-    return <AttendanceModule />;
-  }
+  if (id === "attendance") return <AttendanceModule />;
 
   if (id === "fees") {
     return <FeesModule key={tab} initialTab={tab} />;
@@ -347,25 +360,15 @@ function renderModule(
     return <AdmissionsModule key={tab} initialTab={tab} />;
   }
 
-  if (id === "expenses") {
-    return <ExpensesModule />;
-  }
+  if (id === "expenses") return <ExpensesModule />;
 
-  if (id === "staff") {
-    return <StaffModule />;
-  }
+  if (id === "staff") return <StaffModule />;
 
-  if (id === "calendar") {
-    return <CalendarModule />;
-  }
+  if (id === "calendar") return <CalendarModule />;
 
-  if (id === "reports") {
-    return <ReportsModule />;
-  }
+  if (id === "reports") return <ReportsModule />;
 
-  if (id === "messages") {
-    return <CommunicationModule />;
-  }
+  if (id === "messages") return <CommunicationModule />;
 
   return <ModulePlaceholder id={id} />;
 }
@@ -375,6 +378,96 @@ function DashboardView({
   username,
 }: {
   role: UserRole;
+  username: string;
+}) {
+  // Demo dashboard uses static sample values.
+  // Production hooks are not called in the demo branch.
+  if (role === "DEMO") {
+    return <DemoDashboardView />;
+  }
+
+  return (
+    <ProductionDashboardView
+      role={role}
+      username={username}
+    />
+  );
+}
+
+function DemoDashboardView() {
+  return (
+    <>
+      <DashboardHeader
+        greeting="Welcome to Local Demo"
+        school="lexiskidsplayschool"
+        present={78}
+        total={86}
+        initials="DE"
+      />
+
+      <NetIncomeCard
+        to={{ m: "reports" }}
+        month="Sample month"
+        net="₹1,12,350"
+        change="Sample figures"
+        income="₹1,86,400"
+        expenses="₹74,050"
+        trend={[40, 48, 45, 58, 68]}
+      />
+
+      <main className="page-content space-y-3 pt-3">
+        <div className="stats-grid gap-3">
+          {summary.map((item) => (
+            <SummaryCard
+              key={item.label}
+              {...item}
+            />
+          ))}
+        </div>
+
+        <DashboardSection>
+          <div className="record-grid gap-2.5">
+            <ListRow
+              leading={
+                <CountBadge value={5} tone="pending" />
+              }
+              to={{ m: "admissions", tab: "Follow-ups" }}
+              title="Follow-ups due"
+              subtitle="5 sample parent follow-ups"
+            />
+
+            <ListRow
+              leading={<DateBadge day="12" month="NOV" />}
+              to={{ m: "calendar" }}
+              title="Children's Day celebration"
+              subtitle="Upcoming · 12 November"
+            />
+
+            <ListRow
+              leading={<DateBadge day="20" month="NOV" />}
+              to={{ m: "calendar" }}
+              title="Parent-teacher meeting"
+              subtitle="Upcoming · 20 November"
+            />
+
+            <ListRow
+              leading={<DateBadge day="28" month="NOV" />}
+              to={{ m: "calendar" }}
+              title="Monthly activity day"
+              subtitle="Upcoming · 28 November"
+            />
+          </div>
+        </DashboardSection>
+      </main>
+    </>
+  );
+}
+
+function ProductionDashboardView({
+  role,
+  username,
+}: {
+  role: Exclude<UserRole, "DEMO">;
   username: string;
 }) {
   const fu = followUpsDueSummary();
@@ -389,9 +482,7 @@ function DashboardView({
       ? "Good morning, Admin"
       : role === "TEACHER"
         ? `Welcome, ${firstName}`
-        : role === "DEMO"
-          ? "Welcome to Local Demo"
-          : "Welcome, Office Team";
+        : "Welcome, Office Team";
 
   const visibleSummary =
     role === "ADMIN"
@@ -403,23 +494,16 @@ function DashboardView({
               "Today's attendance",
             ].includes(item.label),
           )
-        : role === "OFFICE"
-          ? summary.filter((item) =>
-              [
-                "Total students",
-                "New enquiries",
-                "Admissions",
-                "Fees collected",
-                "Pending fees",
-                "Today's attendance",
-              ].includes(item.label),
-            )
-          : summary.filter((item) =>
-              [
-                "Total students",
-                "Today's attendance",
-              ].includes(item.label),
-            );
+        : summary.filter((item) =>
+            [
+              "Total students",
+              "New enquiries",
+              "Admissions",
+              "Fees collected",
+              "Pending fees",
+              "Today's attendance",
+            ].includes(item.label),
+          );
 
   return (
     <>
@@ -433,9 +517,7 @@ function DashboardView({
             ? "AD"
             : role === "TEACHER"
               ? firstName.slice(0, 2).toUpperCase()
-              : role === "DEMO"
-                ? "DE"
-                : "OF"
+              : "OF"
         }
       />
 
