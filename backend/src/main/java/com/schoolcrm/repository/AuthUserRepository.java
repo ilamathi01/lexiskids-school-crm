@@ -10,4 +10,8 @@ public interface AuthUserRepository
         extends JpaRepository<AuthUser, Long> {
 
     Optional<AuthUser> findByUsername(String username);
+
+    Optional<AuthUser> findByUsernameIgnoreCase(String username);
+
+    boolean existsByUsernameIgnoreCase(String username);
 }
