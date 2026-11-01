@@ -62,7 +62,7 @@ public class SecurityConfig {
                     "/api/auth/reset-password"
                 ).permitAll()
 
-                // Production admin APIs
+                // Production ADMIN APIs
                 .requestMatchers("/api/admin/**")
                     .hasRole("ADMIN")
 
@@ -78,7 +78,10 @@ public class SecurityConfig {
                 .requestMatchers("/api/tuition/programs")
                     .hasAnyRole("ADMIN", "OFFICE", "TEACHER")
 
-                .anyRequest().authenticated()
+                // All other protected APIs:
+                // DEMO role is explicitly excluded.
+                .anyRequest()
+                    .hasAnyRole("ADMIN", "TEACHER", "OFFICE")
             )
             .oauth2ResourceServer(oauth2 ->
                 oauth2.jwt(jwt ->
