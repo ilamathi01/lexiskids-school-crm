@@ -87,12 +87,24 @@ const ROLE_MODULES: Record<UserRole, ModuleId[]> = {
     "calendar",
   ],
 
-  // Demo users can access the dashboard only.
-  DEMO: ["dashboard"],
+  // Local Demo can explore all CRM modules.
+  // Demo data isolation must be enforced separately.
+  DEMO: [
+    "dashboard",
+    "students",
+    "attendance",
+    "fees",
+    "admissions",
+    "expenses",
+    "staff",
+    "calendar",
+    "reports",
+    "messages",
+  ],
 };
 
 /**
- * Read and validate the current session role.
+ * Read and validate the role stored after authentication.
  */
 function getUserRole(): UserRole | null {
   if (typeof window === "undefined") return null;
@@ -116,7 +128,7 @@ function getUserRole(): UserRole | null {
 }
 
 /**
- * Return only the modules allowed for the current role.
+ * Return the navigation items permitted for the current role.
  */
 function getAllowedModules(): ModuleItem[] {
   const role = getUserRole();
@@ -430,23 +442,27 @@ export function AppShell({
 
   const allowedModules = getAllowedModules();
 
-  // Only render a module allowed for the current role.
+  // Do not render a module outside the current role's allowlist.
   const safeActive = allowedModules.some(
     (module) => module.id === active,
   )
     ? active
     : "dashboard";
 
+  function selectAllowedModule(id: ModuleId) {
+    if (!allowedModules.some((module) => module.id === id)) {
+      return;
+    }
+
+    setActive(id);
+  }
+
   return (
     <div className="app-shell min-h-screen w-full bg-background">
       <Sidebar
         active={safeActive}
         onSelect={(id) => {
-          if (!allowedModules.some((module) => module.id === id)) {
-            return;
-          }
-
-          setActive(id);
+          selectAllowedModule(id);
           setSidebarExpanded(false);
         }}
         expanded={sidebarExpanded}
@@ -462,13 +478,7 @@ export function AppShell({
 
       <BottomNavigation
         active={safeActive}
-        onSelect={(id) => {
-          if (!allowedModules.some((module) => module.id === id)) {
-            return;
-          }
-
-          setActive(id);
-        }}
+        onSelect={selectAllowedModule}
         onMore={() => setMoreOpen(true)}
         allowedModules={allowedModules}
       />
@@ -476,13 +486,7 @@ export function AppShell({
       <MoreMenu
         open={moreOpen}
         onClose={() => setMoreOpen(false)}
-        onSelect={(id) => {
-          if (!allowedModules.some((module) => module.id === id)) {
-            return;
-          }
-
-          setActive(id);
-        }}
+        onSelect={selectAllowedModule}
         active={safeActive}
         allowedModules={allowedModules}
       />
