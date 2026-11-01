@@ -1,11 +1,9 @@
-
 name: LexisKids CI/CD
 
 on:
   push:
     branches:
       - master
-
   workflow_dispatch:
 
 concurrency:
@@ -14,54 +12,148 @@ concurrency:
 
 jobs:
   build-and-deploy:
-    name: Build and Deploy to EC2
+    name: Build, Deploy & Validate with Rollback
     runs-on: self-hosted
-
     timeout-minutes: 30
 
     steps:
-      - name: Deploy with automatic rollback
+      - name: Deploy with Automatic Rollback
         shell: bash
         run: |
           set -Eeuo pipefail
 
-          echo "Starting LexisKids production deployment..."
+          APP_DIR="/home/ubuntu/lexiskids-school-crm"
+          BACKUP_DIR="/home/ubuntu/lexiskids-backups"
+          BACKEND_JAR="school-crm-backend-0.0.1-SNAPSHOT.jar"
+          PREV_COMMIT=$(git -C "$APP_DIR" rev-parse HEAD)
 
-          DEPLOY_SCRIPT="/home/ubuntu/lexiskids-deploy.sh"
+          BACKEND_BACKUP="$BACKUP_DIR/backend-backup.jar"
+          FRONTEND_BACKUP="$BACKUP_DIR/frontend-output-backup"
 
-          if [ ! -x "$DEPLOY_SCRIPT" ]; then
-            echo "Deployment script missing or not executable."
-            exit 1
+          echo "🚀 Starting LexisKids deployment..."
+          echo "Previous stable commit: $PREV_COMMIT"
+
+          # 1. Create and validate production backups
+          mkdir -p "$BACKUP_DIR"
+
+          # Safe Backup: Copy previous backend jar if it exists
+          if [ -s "$APP_DIR/backend/target/$BACKEND_JAR" ]; then
+            cp "$APP_DIR/backend/target/$BACKEND_JAR" "$BACKEND_BACKUP"
+            echo "Backend backup created."
           fi
 
-          "$DEPLOY_SCRIPT"
+          # Safe Backup: Copy previous frontend build if it exists
+          if [ -d "$APP_DIR/frontend/.output" ]; then
+            rm -rf "$FRONTEND_BACKUP"
+            cp -a "$APP_DIR/frontend/.output" "$FRONTEND_BACKUP"
+            echo "Frontend backup created."
+          fi
 
-          echo "Deployment completed successfully."
+          echo "Production backups processed."
 
-      - name: Verify production services
-        shell: bash
-        run: |
-          set -Eeuo pipefail
+          # 2. Define rollback
+          rollback() {
+            local STATUS=$?
+            trap - ERR
+            set +e
 
+            echo "❌ Deployment failed. Starting rollback..."
+
+            git -C "$APP_DIR" reset --hard "$PREV_COMMIT"
+
+            if [ -f "$BACKEND_BACKUP" ]; then
+              mkdir -p "$APP_DIR/backend/target"
+              cp "$BACKEND_BACKUP" "$APP_DIR/backend/target/$BACKEND_JAR"
+            fi
+
+            if [ -d "$FRONTEND_BACKUP" ]; then
+              rm -rf "$APP_DIR/frontend/.output"
+              cp -a "$FRONTEND_BACKUP" "$APP_DIR/frontend/.output"
+            fi
+
+            sudo systemctl restart lexiskids-backend
+            sudo systemctl restart lexiskids-frontend
+
+            sleep 10
+
+            if sudo systemctl is-active --quiet lexiskids-backend && \
+               sudo systemctl is-active --quiet lexiskids-frontend && \
+               curl -fsS http://127.0.0.1:3000/ -o /dev/null; then
+
+              BACKEND_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+                http://127.0.0.1:8080/api/dashboard/summary || echo "000")
+
+              if [ "$BACKEND_STATUS" = "200" ] || [ "$BACKEND_STATUS" = "401" ]; then
+                echo "✅ Automatic rollback successful."
+              else
+                echo "⚠️ CRITICAL: Backend rollback health check failed: $BACKEND_STATUS"
+              fi
+            else
+              echo "⚠️ CRITICAL: Rollback service health check failed."
+            fi
+
+            exit "$STATUS"
+          }
+
+          # 3. Activate rollback handler
+          trap rollback ERR
+
+          # 4. Fetch latest source
+          cd "$APP_DIR"
+          echo "📥 Fetching latest code..."
+          git fetch origin master
+          git reset --hard origin/master
+
+          # 5. Build backend
+          echo "⚙️ Building backend..."
+          cd "$APP_DIR/backend"
+          chmod +x mvnw
+          ./mvnw -B clean package -DskipTests
+          echo "✅ Backend build successful."
+
+          # 6. Build frontend
+          echo "⚙️ Building frontend..."
+          cd "$APP_DIR/frontend"
+          npm ci
+          npm run build
+          echo "✅ Frontend build successful."
+
+          # 7. Restart services
+          echo "🔄 Restarting services..."
+          sudo systemctl restart lexiskids-backend
+          sudo systemctl restart lexiskids-frontend
+
+          echo "⏳ Waiting for services to initialize..."
+          sleep 10
+
+          # 8. Verify services
+          echo "🔍 Checking service status..."
           sudo systemctl is-active --quiet lexiskids-backend
           sudo systemctl is-active --quiet lexiskids-frontend
 
+          # 9. Frontend health check
+          echo "🔍 Checking frontend HTTP (port 3000)..."
           curl --fail --silent --show-error \
-            --retry 5 \
-            --retry-delay 3 \
-            --retry-connrefused \
+            --retry 5 --retry-delay 3 --retry-connrefused \
             http://127.0.0.1:3000/ \
             --output /dev/null
+          echo "✅ Frontend is healthy."
 
+          # 10. Backend health check
+          echo "🔍 Checking backend HTTP (port 8080)..."
           BACKEND_STATUS=$(curl --silent --show-error \
+            --retry 5 --retry-delay 3 --retry-connrefused \
             --output /dev/null \
             --write-out "%{http_code}" \
             http://127.0.0.1:8080/api/dashboard/summary)
 
-          if [ "$BACKEND_STATUS" != "200" ] && \
-             [ "$BACKEND_STATUS" != "401" ]; then
-            echo "Backend health check failed: HTTP $BACKEND_STATUS"
-            exit 1
+          echo "Backend HTTP status: $BACKEND_STATUS"
+
+          if [ "$BACKEND_STATUS" != "200" ] && [ "$BACKEND_STATUS" != "401" ]; then
+            echo "❌ Backend health check failed: HTTP $BACKEND_STATUS"
+            false
           fi
 
-          echo "Production verification successful."
+          # 11. Deployment complete
+          trap - ERR
+          echo "🎉 Deployment successful: Backend and frontend are healthy!"
