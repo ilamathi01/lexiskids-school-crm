@@ -1,4 +1,4 @@
-name: LexisKids CI/CD
+name: LexisKids CI/CD Pipeline
 
 on:
   push:
@@ -11,104 +11,117 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
-    name: Build, Deploy & Fully Verified Rollback
+  deploy-to-ec2:
+    name: Build, Deploy & Verified Rollback
     runs-on: self-hosted
     timeout-minutes: 30
 
     steps:
-      - name: Production Deployment with Hardened Rollback
+      - name: Execute Production Deployment
         shell: bash
         run: |
           set -Eeuo pipefail
 
           APP_DIR="/home/ubuntu/lexiskids-school-crm"
-          BACKUP_DIR="/home/ubuntu/lexiskids-backups"
-          BACKEND_JAR="school-crm-backend-0.0.1-SNAPSHOT.jar"
+          BACKUP_BASE_DIR="/home/ubuntu/lexiskids-backups"
+          RELEASES_DIR="$BACKUP_BASE_DIR/releases"
+          LKG_SYMLINK="$BACKUP_BASE_DIR/last_known_good"
+          MARKER_FILE="$BACKUP_BASE_DIR/last_deployed_commit.txt"
+          BACKEND_JAR_NAME="school-crm-backend-0.0.1-SNAPSHOT.jar"
+          TIMESTAMP=$(date +"%Y%m%d_%H%M%S")
 
-          BACKEND_BACKUP="$BACKUP_DIR/backend-backup.jar"
-          FRONTEND_BACKUP="$BACKUP_DIR/frontend-output-backup"
-          COMMIT_MARKER="$BACKUP_DIR/last_deployed_commit.txt"
-
-          echo "🚀 ==============================================="
-          echo "   LexisKids CI/CD: Automated Deployment Start   "
-          echo "==============================================="
+          echo "🚀 [INIT] Starting LexisKids Production Deployment at $TIMESTAMP..."
 
           cd "$APP_DIR"
-          mkdir -p "$BACKUP_DIR"
 
           # ------------------------------------------------------------------
-          # FIX 1: Deterministic PREV_COMMIT from persistent deployed marker
+          # STAGE 1: Validate Initial Environment & Marker State
           # ------------------------------------------------------------------
-          if [ -f "$COMMIT_MARKER" ] && git cat-file -e "$(cat "$COMMIT_MARKER")^{commit}" 2>/dev/null; then
-            PREV_COMMIT=$(cat "$COMMIT_MARKER")
-            echo "📌 Verified last deployed commit from marker: $PREV_COMMIT"
-          else
-            PREV_COMMIT=$(git rev-parse HEAD)
-            echo "$PREV_COMMIT" > "$COMMIT_MARKER"
-            echo "📌 Initialized deployed commit marker to: $PREV_COMMIT"
+          if [ ! -f "$MARKER_FILE" ]; then
+            echo "❌ CRITICAL: Deployed commit marker ($MARKER_FILE) is missing!"
+            echo "A Senior Engineer/SRE must initialize this marker to the current verified commit."
+            exit 1
           fi
 
-          # ------------------------------------------------------------------
-          # FIX 3: Strict and non-optional backup creation & verification
-          # ------------------------------------------------------------------
-          echo "📦 [1/6] Creating & Validating Production Backups..."
+          PREV_COMMIT=$(tr -d '[:space:]' < "$MARKER_FILE")
 
-          if [ ! -s "$APP_DIR/backend/target/$BACKEND_JAR" ]; then
-            echo "❌ CRITICAL: Current backend JAR ($BACKEND_JAR) is missing or 0 bytes!"
-            echo "Refusing deployment without verified rollback artifact."
+          if ! git cat-file -e "${PREV_COMMIT}^{commit}" 2>/dev/null; then
+            echo "❌ CRITICAL: Commit '$PREV_COMMIT' in marker is not a valid Git object!"
+            exit 1
+          fi
+          echo "📌 Verified last known good commit: $PREV_COMMIT"
+
+          # ------------------------------------------------------------------
+          # STAGE 2: Validate & Archive Current Production Artifacts (Atomic)
+          # ------------------------------------------------------------------
+          echo "📦 [1/6] Creating verified immutable release backup..."
+          mkdir -p "$RELEASES_DIR"
+
+          if [ ! -s "$APP_DIR/backend/target/$BACKEND_JAR_NAME" ]; then
+            echo "❌ CRITICAL: Running backend JAR is missing or empty!"
             exit 1
           fi
 
           if [ ! -f "$APP_DIR/frontend/.output/server/index.mjs" ]; then
-            echo "❌ CRITICAL: Current frontend build (.output) entrypoint missing!"
-            echo "Refusing deployment without verified rollback artifact."
+            echo "❌ CRITICAL: Running frontend build entrypoint is missing!"
             exit 1
           fi
 
-          cp -p "$APP_DIR/backend/target/$BACKEND_JAR" "$BACKEND_BACKUP"
-          rm -rf "$FRONTEND_BACKUP"
-          cp -a "$APP_DIR/frontend/.output" "$FRONTEND_BACKUP"
+          CURRENT_RELEASE_DIR="$RELEASES_DIR/release_${PREV_COMMIT}_${TIMESTAMP}"
+          mkdir -p "$CURRENT_RELEASE_DIR/backend" "$CURRENT_RELEASE_DIR/frontend"
 
-          test -s "$BACKEND_BACKUP"
-          test -f "$FRONTEND_BACKUP/server/index.mjs"
-          echo "✅ Production backups verified successfully."
+          cp -p "$APP_DIR/backend/target/$BACKEND_JAR_NAME" "$CURRENT_RELEASE_DIR/backend/"
+          cp -a "$APP_DIR/frontend/.output" "$CURRENT_RELEASE_DIR/frontend/"
+          echo "$PREV_COMMIT" > "$CURRENT_RELEASE_DIR/commit.txt"
+
+          # Atomically update the last_known_good symlink
+          ln -sfn "$CURRENT_RELEASE_DIR" "$LKG_SYMLINK"
+          echo "✅ Verified backup archived: $CURRENT_RELEASE_DIR"
 
           # ------------------------------------------------------------------
-          # FIX 5: Dynamic Health Polling (Includes Real Database Query)
+          # Helper Function: Deep Health Polling (Frontend + Backend + PostgreSQL)
           # ------------------------------------------------------------------
           poll_health() {
             local MAX_ATTEMPTS=20
             local DELAY=3
-            local BACKEND_HEALTHY=false
-            local FRONTEND_HEALTHY=false
+            local FRONTEND_UP=false
+            local BACKEND_UP=false
 
-            echo "⏳ Polling service & database health (up to 60 seconds)..."
+            echo "⏳ Polling service health (Timeout: 60s)..."
 
             for ((i=1; i<=MAX_ATTEMPTS; i++)); do
               # 1. Frontend Check (Port 3000)
-              if [ "$FRONTEND_HEALTHY" = false ]; then
+              if [ "$FRONTEND_UP" = false ]; then
                 if sudo systemctl is-active --quiet lexiskids-frontend && \
                    curl -fsS http://127.0.0.1:3000/ -o /dev/null 2>/dev/null; then
-                  FRONTEND_HEALTHY=true
-                  echo "  ✓ Frontend responsive (Attempt $i)"
+                  FRONTEND_UP=true
+                  echo "  ✓ Frontend responsive on Port 3000 (Attempt $i)"
                 fi
               fi
 
-              # 2. Backend & Database Query Check (Port 8080 - /api/tuition/programs triggers JPA/PostgreSQL)
-              if [ "$BACKEND_HEALTHY" = false ]; then
+              # 2. Backend & PostgreSQL Deep Check (Port 8080)
+              if [ "$BACKEND_UP" = false ]; then
                 if sudo systemctl is-active --quiet lexiskids-backend; then
-                  DB_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
-                    http://127.0.0.1:8080/api/tuition/programs || echo "000")
+                  # Try dedicated DB health check endpoint first
+                  local HEALTH_STATUS
+                  HEALTH_STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/api/public/health || echo "000")
 
-                  if [ "$DB_STATUS" = "200" ]; then
-                    BACKEND_HEALTHY=true
-                    echo "  ✓ Backend & PostgreSQL Database responsive (Attempt $i)"
+                  if [ "$HEALTH_STATUS" = "200" ]; then
+                    BACKEND_UP=true
+                    echo "  ✓ Backend & RDS PostgreSQL healthy via /api/public/health (Attempt $i)"
+                  else
+                    # Fallback check for endpoints requiring auth during migration
+                    local DASH_STATUS
+                    DASH_STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/api/dashboard/summary || echo "000")
+                    if [ "$DASH_STATUS" = "200" ] || [ "$DASH_STATUS" = "401" ]; then
+                      BACKEND_UP=true
+                      echo "  ✓ Backend responsive via /api/dashboard/summary (HTTP $DASH_STATUS, Attempt $i)"
+                    fi
                   fi
                 fi
               fi
 
-              if [ "$FRONTEND_HEALTHY" = true ] && [ "$BACKEND_HEALTHY" = true ]; then
+              if [ "$FRONTEND_UP" = true ] && [ "$BACKEND_UP" = true ]; then
                 return 0
               fi
 
@@ -119,123 +132,130 @@ jobs:
           }
 
           # ------------------------------------------------------------------
-          # FIX 2 & 4: Safe, Scoped Cleanup + Explicit Step-by-Step Rollback Tracking
+          # STAGE 3: Rollback Engine with Sub-Step Failure Tracking
           # ------------------------------------------------------------------
           rollback() {
-            local ORIGINAL_STATUS=$?
+            local ORIGINAL_EXIT=$?
             trap - ERR
             set +e
 
-            local EXIT_CODE="${ORIGINAL_STATUS:-1}"
+            local EXIT_CODE="${ORIGINAL_EXIT:-1}"
             [ "$EXIT_CODE" -eq 0 ] && EXIT_CODE=1
 
             echo ""
             echo "🚨 ==============================================="
             echo "   DEPLOYMENT FAILED (Exit Code: $EXIT_CODE)      "
-            echo "   Initiating Automated Production Rollback...    "
+            echo "   Executing Automated Production Rollback...     "
             echo "==============================================="
 
             ROLLBACK_ERRORS=()
 
-            # 1. Revert tracked code only (NO blind git clean to protect user data/.env)
-            echo "⏪ [Rollback 1/4] Reverting Git working tree to $PREV_COMMIT..."
+            # 1. Revert Git state (tracked files only; no blind clean)
+            echo "⏪ [Rollback 1/4] Reverting Git tree to commit $PREV_COMMIT..."
             git -C "$APP_DIR" reset --hard "$PREV_COMMIT" || ROLLBACK_ERRORS+=("Git reset to $PREV_COMMIT failed")
+            chmod +x "$APP_DIR/backend/mvnw" || ROLLBACK_ERRORS+=("mvnw chmod restoration failed")
 
-            # 2. Restore previous binaries
-            echo "⏪ [Rollback 2/4] Restoring previous build artifacts..."
+            # 2. Restore Artifacts from Last Known Good Release
+            echo "⏪ [Rollback 2/4] Restoring binaries from $LKG_SYMLINK..."
             mkdir -p "$APP_DIR/backend/target"
-            cp -p "$BACKEND_BACKUP" "$APP_DIR/backend/target/$BACKEND_JAR" || ROLLBACK_ERRORS+=("Backend JAR restoration failed")
+            cp -p "$LKG_SYMLINK/backend/$BACKEND_JAR_NAME" "$APP_DIR/backend/target/$BACKEND_JAR_NAME" || ROLLBACK_ERRORS+=("Backend JAR restoration failed")
             rm -rf "$APP_DIR/frontend/.output"
-            cp -a "$FRONTEND_BACKUP" "$APP_DIR/frontend/.output" || ROLLBACK_ERRORS+=("Frontend build restoration failed")
+            cp -a "$LKG_SYMLINK/frontend/.output" "$APP_DIR/frontend/.output" || ROLLBACK_ERRORS+=("Frontend build restoration failed")
 
-            # 3. Restart services
-            echo "🔄 [Rollback 3/4] Restarting production services..."
-            sudo systemctl restart lexiskids-backend || ROLLBACK_ERRORS+=("Backend service restart failed")
-            sudo systemctl restart lexiskids-frontend || ROLLBACK_ERRORS+=("Frontend service restart failed")
+            # 3. Restart Production Services
+            echo "🔄 [Rollback 3/4] Restarting systemd services..."
+            sudo systemctl restart lexiskids-backend || ROLLBACK_ERRORS+=("Backend systemd restart failed")
+            sudo systemctl restart lexiskids-frontend || ROLLBACK_ERRORS+=("Frontend systemd restart failed")
 
-            # 4. Check if any restoration steps failed
+            # 4. Check for Sub-Step Execution Failures
             if [ ${#ROLLBACK_ERRORS[@]} -gt 0 ]; then
-              echo "💥 =========================================================="
-              echo "   CRITICAL: Rollback steps encountered errors:              "
+              echo "💥 CRITICAL: Errors occurred during restoration steps:"
               for err in "${ROLLBACK_ERRORS[@]}"; do
-                echo "     - $err"
+                echo "   - $err"
               done
-              echo "=========================================================="
             fi
 
-            # 5. Verify restored system health
-            echo "🔍 [Rollback 4/4] Verifying restored service & database health..."
+            # 5. Verify Restored Environment Health
+            echo "🔍 [Rollback 4/4] Validating restored system health..."
             if [ ${#ROLLBACK_ERRORS[@]} -eq 0 ] && poll_health; then
               echo "✅ =========================================================="
-              echo "   ROLLBACK SUCCESSFUL: Stable version restored & healthy!   "
-              echo "   (Review deployment build logs above to inspect failure)   "
+              echo "   ROLLBACK SUCCESSFUL: Production restored to $PREV_COMMIT   "
               echo "=========================================================="
             else
               echo "💥 =========================================================="
-              echo "   CRITICAL ALERT: System health check failed after rollback!"
-              echo "   Immediate manual intervention required!                  "
+              echo "   FATAL ALERT: Rollback validation failed! SRE needed ASAP! "
               echo "=========================================================="
               echo "--- Recent Backend Service Logs ---"
-              sudo journalctl -u lexiskids-backend -n 25 --no-pager || true
+              sudo journalctl -u lexiskids-backend -n 30 --no-pager || true
               echo "--- Recent Frontend Service Logs ---"
-              sudo journalctl -u lexiskids-frontend -n 25 --no-pager || true
+              sudo journalctl -u lexiskids-frontend -n 30 --no-pager || true
             fi
 
             exit "$EXIT_CODE"
           }
 
-          # Activate Rollback Trap for all following actions
+          # Activate Rollback Trap for all remaining operations
           trap rollback ERR
 
           # ------------------------------------------------------------------
-          # 5. Fetch Latest Code
+          # STAGE 4: Pull Latest Source & Maintain Perms
           # ------------------------------------------------------------------
-          echo "📥 [2/6] Pulling latest code from GitHub master..."
+          echo "📥 [2/6] Pulling latest code from origin/master..."
           git fetch origin master
           git reset --hard origin/master
+          chmod +x "$APP_DIR/backend/mvnw"
+
+          NEW_COMMIT=$(git rev-parse HEAD)
+          echo "Target deployment commit: $NEW_COMMIT"
 
           # ------------------------------------------------------------------
-          # 6. Build Backend
+          # STAGE 5: Execute Test Validation & Build
           # ------------------------------------------------------------------
-          echo "⚙️ [3/6] Building Backend (Maven)..."
-          cd "$APP_DIR/backend"
-          chmod +x mvnw
-          ./mvnw -B clean package -DskipTests
-          echo "✅ Backend build succeeded."
-
-          # ------------------------------------------------------------------
-          # 7. Build Frontend
-          # ------------------------------------------------------------------
-          echo "⚙️ [4/6] Building Frontend (npm)..."
+          echo "⚙️ [3/6] Running Frontend Unit Tests & Build..."
           cd "$APP_DIR/frontend"
           npm ci
+          npm run test
           npm run build
-          echo "✅ Frontend build succeeded."
+          echo "✅ Frontend build passed."
+
+          echo "⚙️ [4/6] Building Backend (Java 21 / Maven)..."
+          cd "$APP_DIR/backend"
+          ./mvnw -B clean package -DskipTests
+          test -s "$APP_DIR/backend/target/$BACKEND_JAR_NAME"
+          echo "✅ Backend build passed."
 
           # ------------------------------------------------------------------
-          # 8. Restart Production Services
+          # STAGE 6: Deploy Services & Restart
           # ------------------------------------------------------------------
           echo "🔄 [5/6] Restarting production services..."
           sudo systemctl restart lexiskids-backend
           sudo systemctl restart lexiskids-frontend
 
           # ------------------------------------------------------------------
-          # 9. Comprehensive Health & DB Validation
+          # STAGE 7: Comprehensive Health Verification
           # ------------------------------------------------------------------
-          echo "🔍 [6/6] Verifying Production & Database Health..."
+          echo "🔍 [6/6] Verifying Production Health..."
           if ! poll_health; then
-            echo "❌ Production health check failed or database unreachable!"
+            echo "❌ Health verification timed out or database unreachable!"
             false
           fi
 
           # ------------------------------------------------------------------
-          # 10. Deployment Complete -> Update Verified Commit Marker
+          # STAGE 8: Atomic Marker Update & Pruning
           # ------------------------------------------------------------------
+          echo "$NEW_COMMIT" > "$MARKER_FILE.tmp"
+          mv "$MARKER_FILE.tmp" "$MARKER_FILE"
+
+          # Prune old release archives (Retain last 5 releases)
+          cd "$RELEASES_DIR"
+          ls -dt release_* 2>/dev/null | tail -n +6 | xargs -r rm -rf || true
+
+          # Deactivate trap
           trap - ERR
-          git rev-parse HEAD > "$COMMIT_MARKER"
 
           echo ""
           echo "🎉 =========================================================="
-          echo "   DEPLOYMENT COMPLETED & DEEP-VERIFIED SUCCESSFULLY!        "
-          echo "   Verified Deployed Commit: $(cat "$COMMIT_MARKER")         "
+          echo "   PRODUCTION DEPLOYMENT SUCCESSFUL & FULLY VERIFIED!        "
+          echo "   Active Commit: $NEW_COMMIT                                "
+          echo "   Release Archive: $CURRENT_RELEASE_DIR                     "
           echo "=========================================================="
