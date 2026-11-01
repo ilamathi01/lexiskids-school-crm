@@ -12,7 +12,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/calendar")
-@CrossOrigin(origins = "http://localhost:8081")
 public class CalendarController {
 
     private final CalendarService calendarService;

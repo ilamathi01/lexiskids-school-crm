@@ -93,11 +93,13 @@ public class SecurityConfig {
 
         CorsConfiguration configuration = new CorsConfiguration();
 
-        // Local React / Vite development origins
+        // Local React / Vite development origins and Production DuckDNS domain
         configuration.setAllowedOriginPatterns(
             List.of(
                 "http://localhost:*",
-                "http://127.0.0.1:*"
+                "http://127.0.0.1:*",
+                "https://*.duckdns.org",
+                "https://lexiskidscrm.duckdns.org"
             )
         );
 

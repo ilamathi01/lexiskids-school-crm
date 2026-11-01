@@ -14,10 +14,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/parents")
-@CrossOrigin(origins = {
-    "http://localhost:8081",
-    "http://localhost:5173"
-})
 public class ParentController {
 
     private final ParentService parentService;
