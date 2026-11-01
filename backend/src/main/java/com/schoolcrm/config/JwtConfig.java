@@ -13,6 +13,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -37,11 +38,21 @@ public class JwtConfig {
 
     @Bean
     public SecretKey jwtSecretKey() {
-        byte[] keyBytes = Base64.getDecoder().decode(jwtSecret);
+        byte[] keyBytes;
+
+        try {
+            keyBytes = Base64.getDecoder().decode(jwtSecret);
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalStateException(
+                "JWT secret must be valid Base64",
+                exception
+            );
+        }
 
         if (keyBytes.length < 32) {
             throw new IllegalStateException(
-                "JWT secret must contain at least 32 random bytes");
+                "JWT secret must contain at least 32 random bytes"
+            );
         }
 
         return new SecretKeySpec(keyBytes, "HmacSHA256");
@@ -67,7 +78,8 @@ public class JwtConfig {
 
         JWKSource<SecurityContext> jwkSource =
             new ImmutableJWKSet<SecurityContext>(
-                new JWKSet(signingKey));
+                new JWKSet(signingKey)
+            );
 
         return new NimbusJwtEncoder(jwkSource);
     }
@@ -79,6 +91,14 @@ public class JwtConfig {
             new JwtAuthenticationConverter();
 
         converter.setJwtGrantedAuthoritiesConverter(jwt -> {
+
+            String loginType = jwt.getClaimAsString("login_type");
+
+            if (!"NORMAL".equals(loginType)
+                    && !"DEMO".equals(loginType)) {
+                return List.of();
+            }
+
             List<String> roles = jwt.getClaimAsStringList("roles");
 
             if (roles == null || roles.isEmpty()) {
@@ -86,7 +106,10 @@ public class JwtConfig {
             }
 
             return roles.stream()
-                .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
+                .filter(role -> role != null
+                    && role.matches("[A-Z_]+"))
+                .map(role ->
+                    new SimpleGrantedAuthority("ROLE_" + role))
                 .collect(Collectors.toList());
         });
 
