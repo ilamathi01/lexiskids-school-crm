@@ -35,7 +35,7 @@ export type ModuleId =
   | "messages"
   | "more";
 
-type UserRole = "ADMIN" | "TEACHER" | "OFFICE";
+type UserRole = "ADMIN" | "TEACHER" | "OFFICE" | "DEMO";
 
 type ModuleItem = {
   id: ModuleId;
@@ -86,17 +86,28 @@ const ROLE_MODULES: Record<UserRole, ModuleId[]> = {
     "messages",
     "calendar",
   ],
+
+  // Demo users can access the dashboard only.
+  DEMO: ["dashboard"],
 };
 
+/**
+ * Read and validate the current session role.
+ */
 function getUserRole(): UserRole | null {
   if (typeof window === "undefined") return null;
 
-  const role = sessionStorage.getItem("schoolCrmRole");
+  const role = window.sessionStorage
+    .getItem("schoolCrmRole")
+    ?.trim()
+    .toUpperCase()
+    .replace(/^ROLE_/, "");
 
   if (
     role === "ADMIN" ||
     role === "TEACHER" ||
-    role === "OFFICE"
+    role === "OFFICE" ||
+    role === "DEMO"
   ) {
     return role;
   }
@@ -104,6 +115,9 @@ function getUserRole(): UserRole | null {
   return null;
 }
 
+/**
+ * Return only the modules allowed for the current role.
+ */
 function getAllowedModules(): ModuleItem[] {
   const role = getUserRole();
 
@@ -112,7 +126,7 @@ function getAllowedModules(): ModuleItem[] {
   const allowedIds = ROLE_MODULES[role];
 
   return modules.filter((module) =>
-    allowedIds.includes(module.id)
+    allowedIds.includes(module.id),
   );
 }
 
@@ -125,13 +139,13 @@ const bottomIds: ModuleId[] = [
 
 function getBottomModules(allowedModules: ModuleItem[]) {
   return allowedModules.filter((module) =>
-    bottomIds.includes(module.id)
+    bottomIds.includes(module.id),
   );
 }
 
 function getMoreModules(allowedModules: ModuleItem[]) {
   return allowedModules.filter(
-    (module) => !bottomIds.includes(module.id)
+    (module) => !bottomIds.includes(module.id),
   );
 }
 
@@ -270,7 +284,9 @@ export function MoreMenu({
 
       <div className="absolute inset-x-0 bottom-0 rounded-t-[20px] bg-card p-4 pb-6">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-[15px] font-bold text-ink">More</h2>
+          <h2 className="text-[15px] font-bold text-ink">
+            More
+          </h2>
 
           <button
             onClick={onClose}
@@ -414,10 +430,9 @@ export function AppShell({
 
   const allowedModules = getAllowedModules();
 
-  // If the current role cannot access the selected module,
-  // return to Dashboard when Dashboard is allowed.
+  // Only render a module allowed for the current role.
   const safeActive = allowedModules.some(
-    (module) => module.id === active
+    (module) => module.id === active,
   )
     ? active
     : "dashboard";
@@ -427,6 +442,10 @@ export function AppShell({
       <Sidebar
         active={safeActive}
         onSelect={(id) => {
+          if (!allowedModules.some((module) => module.id === id)) {
+            return;
+          }
+
           setActive(id);
           setSidebarExpanded(false);
         }}
@@ -443,7 +462,13 @@ export function AppShell({
 
       <BottomNavigation
         active={safeActive}
-        onSelect={setActive}
+        onSelect={(id) => {
+          if (!allowedModules.some((module) => module.id === id)) {
+            return;
+          }
+
+          setActive(id);
+        }}
         onMore={() => setMoreOpen(true)}
         allowedModules={allowedModules}
       />
@@ -451,7 +476,13 @@ export function AppShell({
       <MoreMenu
         open={moreOpen}
         onClose={() => setMoreOpen(false)}
-        onSelect={setActive}
+        onSelect={(id) => {
+          if (!allowedModules.some((module) => module.id === id)) {
+            return;
+          }
+
+          setActive(id);
+        }}
         active={safeActive}
         allowedModules={allowedModules}
       />
