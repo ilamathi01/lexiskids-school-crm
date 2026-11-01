@@ -55,7 +55,9 @@ public class AuthService {
 
         String username = request.getUsername() == null
                 ? ""
-                : request.getUsername().trim().toLowerCase(Locale.ROOT);
+                : request.getUsername()
+                        .trim()
+                        .toLowerCase(Locale.ROOT);
 
         AuthUser user = userRepository.findByUsername(username)
                 .filter(AuthUser::isActive)
@@ -67,7 +69,8 @@ public class AuthService {
 
         if (!StringUtils.hasText(storedHash)
                 || !passwordEncoder.matches(
-                        request.getPassword(), storedHash)) {
+                        request.getPassword(),
+                        storedHash)) {
 
             throw new BadCredentialsException(
                     "Invalid username or password");
@@ -106,7 +109,8 @@ public class AuthService {
 
         AuthUser user = userRepository.findById(userId)
                 .orElseThrow(() ->
-                        new IllegalArgumentException("User not found"));
+                        new IllegalArgumentException(
+                                "User not found"));
 
         if (!"ADMIN".equalsIgnoreCase(user.getRole())) {
             throw new IllegalArgumentException(
