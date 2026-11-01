@@ -8,7 +8,6 @@ import {
   hasLocalDemoSession,
   localDemoAvailable,
   localDemoEnabled,
-  signInLocalDemo,
 } from "@/lib/local-demo";
 
 import { PrimaryButton } from "@/components/shell/ui";
@@ -114,22 +113,9 @@ function Login() {
     setResetMessage("");
 
     try {
-      if (demo) {
-        const success = await signInLocalDemo(
-          email.trim(),
-          password,
-        );
+      const endpoint = demo ? "demo-login" : "login";
 
-        if (!success) {
-          setError("Incorrect demo username or password.");
-          return;
-        }
-
-        await navigate({ to: "/demo", replace: true });
-        return;
-      }
-
-      const result = await postAuth<LoginResponse>("login", {
+      const result = await postAuth<LoginResponse>(endpoint, {
         username: email.trim(),
         password,
       });
@@ -146,10 +132,37 @@ function Login() {
         .toUpperCase()
         .replace(/^ROLE_/, "");
 
+      if (demo) {
+        if (role !== "DEMO") {
+          setError("Invalid demo authentication response.");
+          return;
+        }
+
+        // Store demo session only after backend authentication succeeds.
+        sessionStorage.setItem(
+          "playschool-local-demo-session",
+          "active",
+        );
+
+        sessionStorage.setItem("schoolCrmToken", result.token);
+        sessionStorage.setItem(
+          "schoolCrmUsername",
+          result.username || "local-demo",
+        );
+        sessionStorage.setItem("schoolCrmRole", "DEMO");
+
+        await navigate({ to: "/demo", replace: true });
+        return;
+      }
+
       if (!["ADMIN", "TEACHER", "OFFICE"].includes(role)) {
         setError(`Unsupported account role: ${result.role}`);
         return;
       }
+
+      // Clear any previous demo session before normal login.
+      sessionStorage.removeItem("playschool-local-demo-session");
+      sessionStorage.removeItem("playschool-local-demo-enabled");
 
       sessionStorage.setItem("schoolCrmToken", result.token);
       sessionStorage.setItem(
@@ -176,6 +189,7 @@ function Login() {
     setDemo(next);
     setError("");
     setResetMessage("");
+    setPassword("");
 
     enableLocalDemo(next);
   }
@@ -366,7 +380,8 @@ function Login() {
               </label>
 
               <p className="mt-1 pl-7 text-xs text-muted-foreground">
-                Demo mode uses local demo data instead of backend login.
+                Demo credentials are verified by the backend.
+                Demo mode does not grant production account access.
               </p>
             </div>
           )}
@@ -379,17 +394,19 @@ function Login() {
                     htmlFor="email"
                     className="text-sm font-medium text-foreground"
                   >
-                    Email address
+                    {demo ? "Demo username" : "Email address"}
                   </label>
 
                   <input
                     id="email"
-                    type="email"
+                    type="text"
                     autoComplete="username"
                     required
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
-                    placeholder="you@example.com"
+                    placeholder={
+                      demo ? "Enter demo username" : "you@example.com"
+                    }
                     className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-primary"
                   />
                 </div>
@@ -430,15 +447,17 @@ function Login() {
                     </button>
                   </div>
 
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={openForgotPassword}
-                      className="text-sm font-semibold text-primary hover:underline"
-                    >
-                      Forgot password?
-                    </button>
-                  </div>
+                  {!demo && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={openForgotPassword}
+                        className="text-sm font-semibold text-primary hover:underline"
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {error && (
@@ -466,15 +485,17 @@ function Login() {
                 </PrimaryButton>
               </form>
 
-              <p className="mt-6 text-center text-sm text-muted-foreground">
-                Don&apos;t have an account?{" "}
-                <Link
-                  to="/signup"
-                  className="font-semibold text-primary hover:underline"
-                >
-                  Create account
-                </Link>
-              </p>
+              {!demo && (
+                <p className="mt-6 text-center text-sm text-muted-foreground">
+                  Don&apos;t have an account?{" "}
+                  <Link
+                    to="/signup"
+                    className="font-semibold text-primary hover:underline"
+                  >
+                    Create account
+                  </Link>
+                </p>
+              )}
             </>
           ) : (
             <section>
