@@ -21,7 +21,6 @@ import {
 import {
   AppShell,
   ModulePlaceholder,
-  modules,
   type ModuleId,
 } from "@/components/shell/AppShell";
 
@@ -38,8 +37,9 @@ import { AttendanceModule } from "@/components/attendance/Attendance";
 import { followUpsDueSummary } from "@/data/enquiries";
 import { careTotals, useCareData } from "@/lib/daycare-store";
 import { inr } from "@/data/fees";
+import { hasLocalDemoSession } from "@/lib/local-demo";
 
-type UserRole = "ADMIN" | "TEACHER" | "OFFICE";
+type UserRole = "ADMIN" | "TEACHER" | "OFFICE" | "DEMO";
 
 const ROLE_MODULES: Record<UserRole, string[]> = {
   ADMIN: [
@@ -71,6 +71,13 @@ const ROLE_MODULES: Record<UserRole, string[]> = {
     "messages",
     "calendar",
   ],
+
+  // Demo access is intentionally restricted.
+  // Do not add production modules until demo data storage
+  // is completely separated from production data storage.
+  DEMO: [
+    "dashboard",
+  ],
 };
 
 function getStoredRole(): UserRole | null {
@@ -82,7 +89,12 @@ function getStoredRole(): UserRole | null {
     .toUpperCase()
     .replace(/^ROLE_/, "");
 
-  if (role === "ADMIN" || role === "TEACHER" || role === "OFFICE") {
+  if (
+    role === "ADMIN" ||
+    role === "TEACHER" ||
+    role === "OFFICE" ||
+    role === "DEMO"
+  ) {
     return role;
   }
 
@@ -98,7 +110,7 @@ function getStoredUsername(): string {
 export const Route = createFileRoute("/_authenticated/")({
   head: () => ({
     meta: [
-      { title: "Dashboard · lexiskidsplayschool CRM" },
+      { title: "Dashboard · Lexis Kids CRM" },
       {
         name: "description",
         content:
@@ -106,7 +118,7 @@ export const Route = createFileRoute("/_authenticated/")({
       },
       {
         property: "og:title",
-        content: "Dashboard · lexiskidsplayschool CRM",
+        content: "Dashboard · Lexis Kids CRM",
       },
       {
         property: "og:description",
@@ -200,17 +212,29 @@ function Index() {
 
   useEffect(() => {
     const token = sessionStorage.getItem("schoolCrmToken");
+    const role = getStoredRole();
 
-    if (!token) {
+    if (!token || !role) {
       void navigate({ to: "/auth", replace: true });
+      return;
+    }
+
+    if (role === "DEMO") {
+      if (hasLocalDemoSession()) {
+        void navigate({ to: "/demo", replace: true });
+      } else {
+        void navigate({ to: "/auth", replace: true });
+      }
     }
   }, [navigate]);
 
-  if (
-    typeof window !== "undefined" &&
-    !sessionStorage.getItem("schoolCrmToken")
-  ) {
-    return null;
+  if (typeof window !== "undefined") {
+    const token = sessionStorage.getItem("schoolCrmToken");
+    const role = getStoredRole();
+
+    if (!token || !role || role === "DEMO") {
+      return null;
+    }
   }
 
   return <CrmScreen {...Route.useSearch()} />;
@@ -229,13 +253,30 @@ export function CrmScreen({
   const role = getStoredRole();
   const username = getStoredUsername();
 
+  const isDemoRoute = location.pathname === "/demo";
+
   const allowedModules = role ? ROLE_MODULES[role] : [];
+
   const activeModule =
     m && allowedModules.includes(m) ? m : "dashboard";
 
   useEffect(() => {
     if (!role) {
       void navigate({ to: "/auth", replace: true });
+      return;
+    }
+
+    // A DEMO account must stay inside the demo route.
+    if (role === "DEMO") {
+      if (!hasLocalDemoSession() || !isDemoRoute) {
+        void navigate({ to: "/auth", replace: true });
+      }
+      return;
+    }
+
+    // Normal accounts must not enter the demo route.
+    if (isDemoRoute) {
+      void navigate({ to: "/", replace: true });
       return;
     }
 
@@ -246,9 +287,17 @@ export function CrmScreen({
         replace: true,
       });
     }
-  }, [m, navigate, role]);
+  }, [m, navigate, role, isDemoRoute, allowedModules]);
 
   if (!role) return null;
+
+  if (role === "DEMO" && (!isDemoRoute || !hasLocalDemoSession())) {
+    return null;
+  }
+
+  if (role !== "DEMO" && isDemoRoute) {
+    return null;
+  }
 
   return (
     <AppShell
@@ -257,7 +306,7 @@ export function CrmScreen({
         if (!allowedModules.includes(id)) return;
 
         void navigate({
-          to: location.pathname === "/demo" ? "/demo" : "/",
+          to: isDemoRoute ? "/demo" : "/",
           search: id === "dashboard" ? {} : { m: id },
         });
       }}
@@ -340,7 +389,9 @@ function DashboardView({
       ? "Good morning, Admin"
       : role === "TEACHER"
         ? `Welcome, ${firstName}`
-        : "Welcome, Office Team";
+        : role === "DEMO"
+          ? "Welcome to Local Demo"
+          : "Welcome, Office Team";
 
   const visibleSummary =
     role === "ADMIN"
@@ -352,16 +403,23 @@ function DashboardView({
               "Today's attendance",
             ].includes(item.label),
           )
-        : summary.filter((item) =>
-            [
-              "Total students",
-              "New enquiries",
-              "Admissions",
-              "Fees collected",
-              "Pending fees",
-              "Today's attendance",
-            ].includes(item.label),
-          );
+        : role === "OFFICE"
+          ? summary.filter((item) =>
+              [
+                "Total students",
+                "New enquiries",
+                "Admissions",
+                "Fees collected",
+                "Pending fees",
+                "Today's attendance",
+              ].includes(item.label),
+            )
+          : summary.filter((item) =>
+              [
+                "Total students",
+                "Today's attendance",
+              ].includes(item.label),
+            );
 
   return (
     <>
@@ -375,7 +433,9 @@ function DashboardView({
             ? "AD"
             : role === "TEACHER"
               ? firstName.slice(0, 2).toUpperCase()
-              : "OF"
+              : role === "DEMO"
+                ? "DE"
+                : "OF"
         }
       />
 
