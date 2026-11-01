@@ -11,13 +11,26 @@ public class AuthUser {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "USERNAME", nullable = false, unique = true, length = 100)
+    @Column(
+            name = "USERNAME",
+            nullable = false,
+            unique = true,
+            length = 100
+    )
     private String username;
 
-    @Column(name = "PASSWORD_HASH", nullable = false, length = 100)
+    @Column(
+            name = "PASSWORD_HASH",
+            nullable = false,
+            length = 100
+    )
     private String passwordHash;
 
-    @Column(name = "ROLE_NAME", nullable = false, length = 30)
+    @Column(
+            name = "ROLE_NAME",
+            nullable = false,
+            length = 30
+    )
     private String role;
 
     @Column(name = "ACTIVE", nullable = false)
