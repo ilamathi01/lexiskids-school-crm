@@ -1,52 +1,72 @@
-const API_BASE_URL = "/api";
 
-export interface ApiOptions extends RequestInit {
+const API_BASE_URL = (
+  import.meta.env["VITE_API_BASE_URL"] || "/api"
+).replace(/\/+$/, "");
+
+type ApiOptions = RequestInit & {
   token?: string;
-}
+};
 
 export async function apiRequest<T>(
   path: string,
-  options: ApiOptions = {}
+  options: ApiOptions = {},
 ): Promise<T> {
   const { token, headers, ...requestOptions } = options;
 
+  const normalizedPath = path.startsWith("/")
+    ? path
+    : `/${path}`;
+
+  const requestHeaders = new Headers(headers);
+
+  requestHeaders.set("Accept", "application/json");
+
+  if (
+    requestOptions.body &&
+    !(requestOptions.body instanceof FormData)
+  ) {
+    requestHeaders.set("Content-Type", "application/json");
+  }
+
+  if (token) {
+    requestHeaders.set("Authorization", `Bearer ${token}`);
+  }
+
   const response = await fetch(
-    `${API_BASE_URL}${path}`,
+    `${API_BASE_URL}${normalizedPath}`,
     {
       ...requestOptions,
-      headers: {
-        Accept: "application/json",
-        ...(requestOptions.body
-          ? { "Content-Type": "application/json" }
-          : {}),
-        ...(token
-          ? { Authorization: `Bearer ${token}` }
-          : {}),
-        ...headers,
-      },
-    }
+      headers: requestHeaders,
+    },
   );
-
-  if (!response.ok) {
-    const errorText = await response.text();
-
-    throw new Error(
-      errorText ||
-        `Request failed: ${response.status} ${response.statusText}`
-    );
-  }
 
   if (response.status === 204) {
     return undefined as T;
   }
 
-  const contentType = response.headers.get("content-type");
+  const responseText = await response.text();
 
-  if (contentType?.includes("application/json")) {
-    return response.json() as Promise<T>;
+  let responseData: unknown = {};
+
+  if (responseText) {
+    try {
+      responseData = JSON.parse(responseText);
+    } catch {
+      responseData = { message: responseText };
+    }
   }
 
-  return (await response.text()) as T;
-}
+  if (!response.ok) {
+    const message =
+      typeof responseData === "object" &&
+      responseData !== null &&
+      "message" in responseData &&
+      typeof responseData.message === "string"
+        ? responseData.message
+        : `Request failed (${response.status})`;
 
-export { API_BASE_URL };
+    throw new Error(message);
+  }
+
+  return responseData as T;
+}
