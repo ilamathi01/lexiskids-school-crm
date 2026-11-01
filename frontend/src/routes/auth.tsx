@@ -139,11 +139,11 @@ function Login() {
           return;
         }
 
-        // Store the demo session only after backend authentication succeeds.
         sessionStorage.setItem(
           "playschool-local-demo-session",
           "active",
         );
+
         sessionStorage.setItem("schoolCrmToken", result.token);
         sessionStorage.setItem(
           "schoolCrmUsername",
@@ -160,7 +160,6 @@ function Login() {
         return;
       }
 
-      // Remove any previous demo state before normal authentication.
       clearLocalDemo();
 
       sessionStorage.setItem("schoolCrmToken", result.token);
@@ -377,11 +376,6 @@ function Login() {
                 />
                 Local Demo
               </label>
-
-              <p className="mt-1 pl-7 text-xs text-muted-foreground">
-                Demo credentials are verified by the backend.
-                Demo access is separate from production accounts.
-              </p>
             </div>
           )}
 
