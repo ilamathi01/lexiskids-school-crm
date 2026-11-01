@@ -1,3 +1,4 @@
+
 package com.schoolcrm.service;
 
 import java.nio.charset.StandardCharsets;
@@ -22,6 +23,8 @@ import com.schoolcrm.dto.LoginResponse;
 public class DemoAuthService {
 
     private static final String KEY_ID = "school-crm-hs256";
+    private static final String ISSUER = "school-crm";
+    private static final String DEMO_SUBJECT = "local-demo";
 
     private final JwtEncoder jwtEncoder;
     private final boolean demoEnabled;
@@ -38,13 +41,18 @@ public class DemoAuthService {
 
         this.jwtEncoder = jwtEncoder;
         this.demoEnabled = demoEnabled;
-        this.demoUsername = demoUsername;
-        this.demoPassword = demoPassword;
+        this.demoUsername = demoUsername == null ? "" : demoUsername.trim();
+        this.demoPassword = demoPassword == null ? "" : demoPassword;
         this.expirationMs = expirationMs;
 
+        if (expirationMs <= 0) {
+            throw new IllegalStateException(
+                    "JWT expiration must be greater than zero");
+        }
+
         if (demoEnabled &&
-                (!StringUtils.hasText(demoUsername)
-                || !StringUtils.hasText(demoPassword))) {
+                (!StringUtils.hasText(this.demoUsername)
+                || !StringUtils.hasText(this.demoPassword))) {
             throw new IllegalStateException(
                     "Demo credentials must be configured when demo mode is enabled");
         }
@@ -57,14 +65,23 @@ public class DemoAuthService {
                     "Local Demo login is unavailable");
         }
 
+        if (request == null
+                || !StringUtils.hasText(request.getUsername())
+                || !StringUtils.hasText(request.getPassword())) {
+            throw new BadCredentialsException(
+                    "Invalid username or password");
+        }
+
+        String submittedUsername = request.getUsername().trim();
+        String submittedPassword = request.getPassword();
+
         boolean usernameMatches = MessageDigest.isEqual(
                 demoUsername.getBytes(StandardCharsets.UTF_8),
-                request.getUsername().trim()
-                        .getBytes(StandardCharsets.UTF_8));
+                submittedUsername.getBytes(StandardCharsets.UTF_8));
 
         boolean passwordMatches = MessageDigest.isEqual(
                 demoPassword.getBytes(StandardCharsets.UTF_8),
-                request.getPassword().getBytes(StandardCharsets.UTF_8));
+                submittedPassword.getBytes(StandardCharsets.UTF_8));
 
         if (!usernameMatches || !passwordMatches) {
             throw new BadCredentialsException(
@@ -74,8 +91,8 @@ public class DemoAuthService {
         Instant now = Instant.now();
 
         JwtClaimsSet claims = JwtClaimsSet.builder()
-                .issuer("school-crm")
-                .subject("local-demo")
+                .issuer(ISSUER)
+                .subject(DEMO_SUBJECT)
                 .issuedAt(now)
                 .expiresAt(now.plusMillis(expirationMs))
                 .claim("roles", List.of("DEMO"))
@@ -93,7 +110,7 @@ public class DemoAuthService {
 
         return new LoginResponse(
                 token,
-                "local-demo",
+                DEMO_SUBJECT,
                 "DEMO");
     }
 }
