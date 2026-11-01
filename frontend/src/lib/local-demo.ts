@@ -6,29 +6,47 @@ const tokenKey = "schoolCrmToken";
 const usernameKey = "schoolCrmUsername";
 const roleKey = "schoolCrmRole";
 
+/**
+ * Local Demo checkbox is available in the browser,
+ * including on the deployed website.
+ *
+ * Actual demo authentication is validated by the backend.
+ */
 export function localDemoAvailable(): boolean {
   return typeof window !== "undefined";
 }
 
+/**
+ * Enable or disable Local Demo mode.
+ */
 export function enableLocalDemo(enabled: boolean): void {
   if (typeof window === "undefined") return;
 
   if (enabled) {
-    // Remove any existing authentication before switching modes.
+    // Clear any previous session before switching login modes.
     clearAuthenticationSession();
 
     window.sessionStorage.setItem(enabledKey, "true");
-  } else {
-    clearLocalDemo();
+    return;
   }
+
+  clearLocalDemo();
 }
 
+/**
+ * Check whether the Local Demo checkbox is enabled.
+ */
 export function localDemoEnabled(): boolean {
   if (typeof window === "undefined") return false;
 
   return window.sessionStorage.getItem(enabledKey) === "true";
 }
 
+/**
+ * Check whether a valid-looking Local Demo session exists.
+ *
+ * This is a frontend session check, not backend token validation.
+ */
 export function hasLocalDemoSession(): boolean {
   if (!localDemoEnabled()) return false;
 
@@ -41,16 +59,26 @@ export function hasLocalDemoSession(): boolean {
   return sessionActive && Boolean(token) && role === "DEMO";
 }
 
+/**
+ * Start a Local Demo session after successful backend authentication.
+ */
 export function startLocalDemoSession(
   token: string,
   username = "local-demo",
 ): void {
-  if (typeof window === "undefined") return;
-
-  if (!token || !localDemoEnabled()) {
-    throw new Error("Local Demo is not enabled or token is missing.");
+  if (typeof window === "undefined") {
+    throw new Error("Local Demo requires a browser environment.");
   }
 
+  if (!localDemoEnabled()) {
+    throw new Error("Local Demo is not enabled.");
+  }
+
+  if (!token || !token.trim()) {
+    throw new Error("Demo authentication token is missing.");
+  }
+
+  // Remove previous authentication values.
   clearAuthenticationSession();
 
   window.sessionStorage.setItem(sessionKey, "active");
@@ -59,6 +87,9 @@ export function startLocalDemoSession(
   window.sessionStorage.setItem(roleKey, "DEMO");
 }
 
+/**
+ * Clear authentication values from session storage.
+ */
 export function clearAuthenticationSession(): void {
   if (typeof window === "undefined") return;
 
@@ -68,13 +99,17 @@ export function clearAuthenticationSession(): void {
   window.sessionStorage.removeItem(sessionKey);
 }
 
+/**
+ * Clear Local Demo mode.
+ *
+ * Normal ADMIN, TEACHER and OFFICE sessions are preserved.
+ */
 export function clearLocalDemo(): void {
   if (typeof window === "undefined") return;
 
   window.sessionStorage.removeItem(sessionKey);
   window.sessionStorage.removeItem(enabledKey);
 
-  // Never remove a normal user's authentication session.
   if (window.sessionStorage.getItem(roleKey) === "DEMO") {
     clearAuthenticationSession();
   }
