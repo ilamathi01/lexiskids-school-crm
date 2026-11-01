@@ -8,6 +8,7 @@ import {
   hasLocalDemoSession,
   localDemoAvailable,
   localDemoEnabled,
+  clearLocalDemo,
 } from "@/lib/local-demo";
 
 import { PrimaryButton } from "@/components/shell/ui";
@@ -138,12 +139,11 @@ function Login() {
           return;
         }
 
-        // Store demo session only after backend authentication succeeds.
+        // Store the demo session only after backend authentication succeeds.
         sessionStorage.setItem(
           "playschool-local-demo-session",
           "active",
         );
-
         sessionStorage.setItem("schoolCrmToken", result.token);
         sessionStorage.setItem(
           "schoolCrmUsername",
@@ -160,9 +160,8 @@ function Login() {
         return;
       }
 
-      // Clear any previous demo session before normal login.
-      sessionStorage.removeItem("playschool-local-demo-session");
-      sessionStorage.removeItem("playschool-local-demo-enabled");
+      // Remove any previous demo state before normal authentication.
+      clearLocalDemo();
 
       sessionStorage.setItem("schoolCrmToken", result.token);
       sessionStorage.setItem(
@@ -376,12 +375,12 @@ function Login() {
                   onChange={toggleDemo}
                   className="h-4 w-4 accent-primary"
                 />
-                Use local demo mode
+                Local Demo
               </label>
 
               <p className="mt-1 pl-7 text-xs text-muted-foreground">
                 Demo credentials are verified by the backend.
-                Demo mode does not grant production account access.
+                Demo access is separate from production accounts.
               </p>
             </div>
           )}
@@ -399,7 +398,7 @@ function Login() {
 
                   <input
                     id="email"
-                    type="text"
+                    type={demo ? "text" : "email"}
                     autoComplete="username"
                     required
                     value={email}
