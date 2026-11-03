@@ -1,3 +1,4 @@
+
 package com.schoolcrm.entity;
 
 import jakarta.persistence.*;
@@ -43,6 +44,15 @@ public class Student {
 
     @Column(name = "EMERGENCY_CONTACT_NAME")
     private String emergencyContactName;
+
+    @Column(name = "ACTIVITIES_JSON", columnDefinition = "TEXT")
+    private String activitiesJson = "[]";
+
+    @Column(name = "DOCUMENTS_JSON", columnDefinition = "TEXT")
+    private String documentsJson = "[]";
+
+    @Column(name = "IS_DAYCARE", nullable = false)
+    private boolean daycare = false;
 
     public Student() {
     }
@@ -113,5 +123,29 @@ public class Student {
 
     public void setEmergencyContactName(String emergencyContactName) {
         this.emergencyContactName = emergencyContactName;
+    }
+
+    public String getActivitiesJson() {
+        return activitiesJson;
+    }
+
+    public void setActivitiesJson(String value) {
+        this.activitiesJson = value;
+    }
+
+    public String getDocumentsJson() {
+        return documentsJson;
+    }
+
+    public void setDocumentsJson(String value) {
+        this.documentsJson = value;
+    }
+
+    public boolean isDaycare() {
+        return daycare;
+    }
+
+    public void setDaycare(boolean value) {
+        this.daycare = value;
     }
 }
