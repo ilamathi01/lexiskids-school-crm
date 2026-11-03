@@ -9,11 +9,19 @@ import java.time.LocalDate;
 public class Student {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @GeneratedValue(
+        strategy = GenerationType.SEQUENCE,
+        generator = "student_seq_generator"
+    )
+    @SequenceGenerator(
+        name = "student_seq_generator",
+        sequenceName = "crm_student_seq",
+        allocationSize = 1
+    )
     @Column(name = "id")
     private Long id;
 
-    @Column(name = "name", nullable = false)
+    @Column(name = "name")
     private String studentName;
 
     @Column(name = "class_name")
@@ -67,56 +75,143 @@ public class Student {
     public Student() {
     }
 
-    public Long getId() { return id; }
+    public Long getId() {
+        return id;
+    }
 
-    public String getStudentName() { return studentName; }
-    public void setStudentName(String studentName) { this.studentName = studentName; }
+    public String getStudentName() {
+        return studentName;
+    }
 
-    public String getClassName() { return className; }
-    public void setClassName(String className) { this.className = className; }
+    public void setStudentName(String studentName) {
+        this.studentName = studentName;
+    }
 
-    public LocalDate getDateOfBirth() { return dateOfBirth; }
-    public void setDateOfBirth(LocalDate dateOfBirth) { this.dateOfBirth = dateOfBirth; }
+    public String getClassName() {
+        return className;
+    }
 
-    public LocalDate getJoiningDate() { return joiningDate; }
-    public void setJoiningDate(LocalDate joiningDate) { this.joiningDate = joiningDate; }
+    public void setClassName(String className) {
+        this.className = className;
+    }
 
-    public String getStatus() { return status; }
-    public void setStatus(String status) { this.status = status; }
+    public LocalDate getDateOfBirth() {
+        return dateOfBirth;
+    }
 
-    public Long getParentId() { return parentId; }
-    public void setParentId(Long parentId) { this.parentId = parentId; }
+    public void setDateOfBirth(LocalDate dateOfBirth) {
+        this.dateOfBirth = dateOfBirth;
+    }
 
-    public String getParentName() { return parentName; }
-    public void setParentName(String parentName) { this.parentName = parentName; }
+    public LocalDate getJoiningDate() {
+        return joiningDate;
+    }
 
-    public String getPhone() { return phone; }
-    public void setPhone(String phone) { this.phone = phone; }
+    public void setJoiningDate(LocalDate joiningDate) {
+        this.joiningDate = joiningDate;
+    }
 
-    public String getWhatsapp() { return whatsapp; }
-    public void setWhatsapp(String whatsapp) { this.whatsapp = whatsapp; }
+    public String getStatus() {
+        return status;
+    }
 
-    public String getEmergencyContact() { return emergencyContact; }
-    public void setEmergencyContact(String emergencyContact) { this.emergencyContact = emergencyContact; }
+    public void setStatus(String status) {
+        this.status = status;
+    }
 
-    public String getEmergencyContactName() { return emergencyContactName; }
-    public void setEmergencyContactName(String emergencyContactName) { this.emergencyContactName = emergencyContactName; }
+    public Long getParentId() {
+        return parentId;
+    }
 
-    public String getActivities() { return activities; }
-    public void setActivities(String activities) { this.activities = activities; }
+    public void setParentId(Long parentId) {
+        this.parentId = parentId;
+    }
 
-    public String getDocuments() { return documents; }
-    public void setDocuments(String documents) { this.documents = documents; }
+    public String getParentName() {
+        return parentName;
+    }
 
-    public Short getDaycare() { return daycare; }
-    public void setDaycare(Short daycare) { this.daycare = daycare; }
+    public void setParentName(String parentName) {
+        this.parentName = parentName;
+    }
 
-    public String getActivitiesJson() { return activitiesJson; }
-    public void setActivitiesJson(String activitiesJson) { this.activitiesJson = activitiesJson; }
+    public String getPhone() {
+        return phone;
+    }
 
-    public String getDocumentsJson() { return documentsJson; }
-    public void setDocumentsJson(String documentsJson) { this.documentsJson = documentsJson; }
+    public void setPhone(String phone) {
+        this.phone = phone;
+    }
 
-    public Boolean getIsDaycare() { return isDaycare; }
-    public void setIsDaycare(Boolean isDaycare) { this.isDaycare = isDaycare; }
+    public String getWhatsapp() {
+        return whatsapp;
+    }
+
+    public void setWhatsapp(String whatsapp) {
+        this.whatsapp = whatsapp;
+    }
+
+    public String getEmergencyContact() {
+        return emergencyContact;
+    }
+
+    public void setEmergencyContact(String emergencyContact) {
+        this.emergencyContact = emergencyContact;
+    }
+
+    public String getEmergencyContactName() {
+        return emergencyContactName;
+    }
+
+    public void setEmergencyContactName(String emergencyContactName) {
+        this.emergencyContactName = emergencyContactName;
+    }
+
+    public String getActivities() {
+        return activities;
+    }
+
+    public void setActivities(String activities) {
+        this.activities = activities;
+    }
+
+    public String getDocuments() {
+        return documents;
+    }
+
+    public void setDocuments(String documents) {
+        this.documents = documents;
+    }
+
+    public Short getDaycare() {
+        return daycare;
+    }
+
+    public void setDaycare(Short daycare) {
+        this.daycare = daycare;
+    }
+
+    public String getActivitiesJson() {
+        return activitiesJson;
+    }
+
+    public void setActivitiesJson(String activitiesJson) {
+        this.activitiesJson = activitiesJson;
+    }
+
+    public String getDocumentsJson() {
+        return documentsJson;
+    }
+
+    public void setDocumentsJson(String documentsJson) {
+        this.documentsJson = documentsJson;
+    }
+
+    public Boolean getIsDaycare() {
+        return isDaycare;
+    }
+
+    public void setIsDaycare(Boolean isDaycare) {
+        this.isDaycare = isDaycare;
+    }
 }
