@@ -48,7 +48,9 @@ function isDemoMode(): boolean {
 }
 
 function getToken(): string | undefined {
-  if (typeof window === "undefined") return undefined;
+  if (typeof window === "undefined") {
+    return undefined;
+  }
 
   return sessionStorage.getItem("schoolCrmToken") ?? undefined;
 }
@@ -67,14 +69,19 @@ function readDemoStudents(): Student[] {
 
     const parsed: unknown = JSON.parse(saved);
 
-    return Array.isArray(parsed) ? parsed as Student[] : initialStudents;
+    return Array.isArray(parsed)
+      ? (parsed as Student[])
+      : initialStudents;
   } catch {
     return initialStudents;
   }
 }
 
 function writeDemoStudents(students: Student[]): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(students));
+  localStorage.setItem(
+    STORAGE_KEY,
+    JSON.stringify(students)
+  );
 }
 
 function mapApiStudent(dto: StudentApiResponse): Student {
@@ -95,26 +102,27 @@ function mapApiStudent(dto: StudentApiResponse): Student {
   };
 }
 
-function toApiRequest(student: StudentCreateInput) {
+function toApiRequest(input: StudentCreateInput) {
   return {
-    studentName: student.name,
-    className: student.className,
-    dateOfBirth: student.dob,
-    joiningDate: student.joined,
-    status: student.status,
-    parentId: student.parentId,
-    emergencyContact: student.emergency,
-    emergencyContactName: student.emergencyContactName ?? "",
-    activities: student.activities,
-    documents: student.documents,
-    daycare: student.daycare,
+    studentName: input.name,
+    className: input.className,
+    dateOfBirth: input.dob,
+    joiningDate: input.joined,
+    status: input.status,
+    parentId: input.parentId,
+    emergencyContact: input.emergency,
+    emergencyContactName:
+      input.emergencyContactName ?? "",
+    activities: input.activities,
+    documents: input.documents,
+    daycare: input.daycare,
   };
 }
 
 /**
  * Load students.
- * Demo mode reads localStorage.
- * Normal mode reads the backend API.
+ * Demo mode: localStorage.
+ * Normal mode: Backend API.
  */
 export async function loadStudents(): Promise<Student[]> {
   if (isDemoMode()) {
@@ -133,8 +141,7 @@ export async function loadStudents(): Promise<Student[]> {
 }
 
 /**
- * Create one student.
- * The backend generates the student ID in normal mode.
+ * Create a student.
  */
 export async function createStudent(
   input: StudentCreateInput
@@ -185,7 +192,9 @@ export async function updateStudent(
   if (isDemoMode()) {
     const students = readDemoStudents();
 
-    const index = students.findIndex((student) => student.id === id);
+    const index = students.findIndex(
+      (student) => student.id === id
+    );
 
     if (index === -1) {
       throw new Error("Student not found.");
@@ -230,7 +239,9 @@ export async function updateStudent(
 /**
  * Delete a student.
  */
-export async function deleteStudent(id: string): Promise<void> {
+export async function deleteStudent(
+  id: string
+): Promise<void> {
   if (isDemoMode()) {
     const students = readDemoStudents();
 
