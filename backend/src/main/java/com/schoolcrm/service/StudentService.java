@@ -47,18 +47,24 @@ public class StudentService {
 
     public StudentResponse createStudent(StudentRequest request) {
         Student student = new Student();
+
         updateStudentFields(student, request);
 
         Student saved = studentRepository.save(student);
+
         return toResponse(saved);
     }
 
-    public StudentResponse updateStudent(Long id, StudentRequest request) {
+    public StudentResponse updateStudent(
+            Long id,
+            StudentRequest request
+    ) {
         Student student = findStudent(id);
 
         updateStudentFields(student, request);
 
         Student updated = studentRepository.save(student);
+
         return toResponse(updated);
     }
 
@@ -97,12 +103,25 @@ public class StudentService {
         student.setJoiningDate(request.getJoiningDate());
         student.setStatus(request.getStatus());
         student.setParentId(request.getParentId());
-        student.setEmergencyContact(request.getEmergencyContact());
-        student.setEmergencyContactName(request.getEmergencyContactName());
-        student.setDaycare(request.isDaycare());
 
-        student.setActivitiesJson(toJson(request.getActivities()));
-        student.setDocumentsJson(toJson(request.getDocuments()));
+        student.setEmergencyContact(
+                request.getEmergencyContact()
+        );
+
+        student.setEmergencyContactName(
+                request.getEmergencyContactName()
+        );
+
+        // Maps to database column: is_daycare
+        student.setIsDaycare(request.isDaycare());
+
+        student.setActivitiesJson(
+                toJson(request.getActivities())
+        );
+
+        student.setDocumentsJson(
+                toJson(request.getDocuments())
+        );
     }
 
     private StudentResponse toResponse(Student student) {
@@ -115,9 +134,25 @@ public class StudentService {
         response.setJoiningDate(student.getJoiningDate());
         response.setStatus(student.getStatus());
         response.setParentId(student.getParentId());
-        response.setEmergencyContact(student.getEmergencyContact());
+
+        response.setEmergencyContact(
+                student.getEmergencyContact()
+        );
+
         response.setEmergencyContactName(
                 student.getEmergencyContactName()
+        );
+
+        response.setActivities(
+                fromJson(student.getActivitiesJson())
+        );
+
+        response.setDocuments(
+                fromJson(student.getDocumentsJson())
+        );
+
+        response.setDaycare(
+                Boolean.TRUE.equals(student.getIsDaycare())
         );
 
         return response;
@@ -126,7 +161,9 @@ public class StudentService {
     private String toJson(List<String> values) {
         try {
             return objectMapper.writeValueAsString(
-                    values == null ? Collections.emptyList() : values
+                    values == null
+                            ? Collections.emptyList()
+                            : values
             );
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException(
@@ -136,16 +173,21 @@ public class StudentService {
         }
     }
 
-    public List<String> fromJson(String json) {
+    private List<String> fromJson(String json) {
         try {
             if (json == null || json.isBlank()) {
                 return Collections.emptyList();
             }
 
-            return objectMapper.readValue(
+            List<String> values = objectMapper.readValue(
                     json,
                     new TypeReference<List<String>>() {}
             );
+
+            return values == null
+                    ? Collections.emptyList()
+                    : values;
+
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException(
                     "Unable to read student data",
