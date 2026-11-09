@@ -1,212 +1,248 @@
 
-const enabledKey = "playschool-local-demo-enabled";
-const sessionKey = "playschool-local-demo-session";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
-const tokenKey = "schoolCrmToken";
-const usernameKey = "schoolCrmUsername";
-const roleKey = "schoolCrmRole";
+import {
+  clearLocalDemo,
+  enableLocalDemo,
+  hasLocalDemoSession,
+  localDemoAvailable,
+  localDemoEnabled,
+  signInLocalDemo,
+  startLocalDemoSession,
+} from "@/lib/local-demo";
 
-export type LocalDemoAuthResult = {
-  token: string;
-  username?: string;
-  role: string;
-};
+describe("Local-only demo authentication", () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    vi.stubEnv("DEV", true);
+  });
 
-export type LocalDemoAuthenticator = (
-  username: string,
-  password: string,
-) => Promise<LocalDemoAuthResult | null>;
+  afterEach(() => {
+    window.sessionStorage.clear();
+    vi.unstubAllEnvs();
+  });
 
-/**
- * Local Demo is available only in development.
- */
-export function localDemoAvailable(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    import.meta.env.DEV
-  );
-}
+  it("is available only in development", () => {
+    vi.stubEnv("DEV", false);
 
-/**
- * Enable or disable Local Demo mode.
- */
-export function enableLocalDemo(enabled: boolean): void {
-  if (typeof window === "undefined") return;
+    expect(localDemoAvailable()).toBe(false);
+  });
 
-  if (enabled && !localDemoAvailable()) {
+  it("does not enable demo outside development", () => {
+    vi.stubEnv("DEV", false);
+
+    enableLocalDemo(true);
+
+    expect(localDemoEnabled()).toBe(false);
+    expect(hasLocalDemoSession()).toBe(false);
+  });
+
+  it("requires explicit enabling before sign in", async () => {
+    const authenticate = vi.fn().mockResolvedValue({
+      token: "demo-token",
+      username: "demo-user",
+      role: "DEMO",
+    });
+
+    const result = await signInLocalDemo(
+      "demo-user",
+      "password",
+      authenticate,
+    );
+
+    expect(result).toBe(false);
+    expect(authenticate).not.toHaveBeenCalled();
+  });
+
+  it("does not accept invalid credentials", async () => {
+    enableLocalDemo(true);
+
+    const authenticate = vi.fn().mockResolvedValue(null);
+
+    const result = await signInLocalDemo(
+      "wrong",
+      "wrong",
+      authenticate,
+    );
+
+    expect(result).toBe(false);
+    expect(hasLocalDemoSession()).toBe(false);
+  });
+
+  it("does not accept an invalid backend role", async () => {
+    enableLocalDemo(true);
+
+    const authenticate = vi.fn().mockResolvedValue({
+      token: "some-token",
+      username: "normal-user",
+      role: "ADMIN",
+    });
+
+    const result = await signInLocalDemo(
+      "normal-user",
+      "password",
+      authenticate,
+    );
+
+    expect(result).toBe(false);
+    expect(hasLocalDemoSession()).toBe(false);
+  });
+
+  it("does not accept an empty authentication token", async () => {
+    enableLocalDemo(true);
+
+    const authenticate = vi.fn().mockResolvedValue({
+      token: " ",
+      username: "demo-user",
+      role: "DEMO",
+    });
+
+    const result = await signInLocalDemo(
+      "demo-user",
+      "password",
+      authenticate,
+    );
+
+    expect(result).toBe(false);
+    expect(hasLocalDemoSession()).toBe(false);
+  });
+
+  it("does not sign in when authenticator is missing", async () => {
+    enableLocalDemo(true);
+
+    const result = await signInLocalDemo(
+      "demo-user",
+      "password",
+    );
+
+    expect(result).toBe(false);
+    expect(hasLocalDemoSession()).toBe(false);
+  });
+
+  it("creates a session after successful DEMO authentication", async () => {
+    enableLocalDemo(true);
+
+    const authenticate = vi.fn().mockResolvedValue({
+      token: "valid-demo-token",
+      username: "demo-user",
+      role: "DEMO",
+    });
+
+    const result = await signInLocalDemo(
+      "demo-user",
+      "password",
+      authenticate,
+    );
+
+    expect(result).toBe(true);
+    expect(hasLocalDemoSession()).toBe(true);
+
+    expect(
+      window.sessionStorage.getItem("schoolCrmToken"),
+    ).toBe("valid-demo-token");
+
+    expect(
+      window.sessionStorage.getItem("schoolCrmUsername"),
+    ).toBe("demo-user");
+
+    expect(
+      window.sessionStorage.getItem("schoolCrmRole"),
+    ).toBe("DEMO");
+  });
+
+  it("rejects backend authentication errors", async () => {
+    enableLocalDemo(true);
+
+    const authenticate = vi.fn().mockRejectedValue(
+      new Error("Authentication failed"),
+    );
+
+    const result = await signInLocalDemo(
+      "demo-user",
+      "password",
+      authenticate,
+    );
+
+    expect(result).toBe(false);
+    expect(hasLocalDemoSession()).toBe(false);
+  });
+
+  it("requires an enabled demo mode to start a session", () => {
+    expect(() => {
+      startLocalDemoSession("valid-token");
+    }).toThrow("Local Demo is not enabled.");
+  });
+
+  it("rejects an empty token", () => {
+    enableLocalDemo(true);
+
+    expect(() => {
+      startLocalDemoSession(" ");
+    }).toThrow("Demo authentication token is missing.");
+  });
+
+  it("clears demo session and opt-in on logout", () => {
+    enableLocalDemo(true);
+    startLocalDemoSession("valid-token");
+
     clearLocalDemo();
-    return;
-  }
 
-  if (enabled) {
-    // Clear any previous authentication before switching modes.
-    clearAuthenticationSession();
+    expect(localDemoEnabled()).toBe(false);
+    expect(hasLocalDemoSession()).toBe(false);
+    expect(window.sessionStorage.length).toBe(0);
+  });
 
-    window.sessionStorage.setItem(enabledKey, "true");
-    return;
-  }
-
-  clearLocalDemo();
-}
-
-/**
- * Check whether Local Demo mode is enabled.
- */
-export function localDemoEnabled(): boolean {
-  if (!localDemoAvailable()) return false;
-
-  return (
-    window.sessionStorage.getItem(enabledKey) === "true"
-  );
-}
-
-/**
- * Check whether a valid-looking Local Demo session exists.
- *
- * This is a frontend check, not backend token validation.
- */
-export function hasLocalDemoSession(): boolean {
-  if (
-    !localDemoAvailable() ||
-    !localDemoEnabled()
-  ) {
-    return false;
-  }
-
-  const sessionActive =
-    window.sessionStorage.getItem(sessionKey) === "active";
-
-  const token =
-    window.sessionStorage.getItem(tokenKey);
-
-  const role =
-    window.sessionStorage.getItem(roleKey);
-
-  return (
-    sessionActive &&
-    Boolean(token) &&
-    role === "DEMO"
-  );
-}
-
-/**
- * Start a Local Demo session after successful backend authentication.
- */
-export function startLocalDemoSession(
-  token: string,
-  username = "local-demo",
-): void {
-  if (!localDemoAvailable()) {
-    throw new Error(
-      "Local Demo is available only in development.",
-    );
-  }
-
-  if (!localDemoEnabled()) {
-    throw new Error("Local Demo is not enabled.");
-  }
-
-  if (!token || !token.trim()) {
-    throw new Error(
-      "Demo authentication token is missing.",
-    );
-  }
-
-  // Remove previous authentication values.
-  clearAuthenticationSession();
-
-  window.sessionStorage.setItem(sessionKey, "active");
-  window.sessionStorage.setItem(tokenKey, token);
-  window.sessionStorage.setItem(usernameKey, username);
-  window.sessionStorage.setItem(roleKey, "DEMO");
-}
-
-/**
- * Authenticate through the existing backend login function.
- *
- * Pass your existing backend authentication function as the third
- * argument. No credentials or tokens are hardcoded here.
- *
- * Returns false if:
- * - Local Demo is unavailable.
- * - Local Demo was not explicitly enabled.
- * - No authenticator was supplied.
- * - Backend authentication fails.
- * - The backend does not return a DEMO role and valid token.
- */
-export async function signInLocalDemo(
-  username: string,
-  password: string,
-  authenticate?: LocalDemoAuthenticator,
-): Promise<boolean> {
-  if (
-    !localDemoAvailable() ||
-    !localDemoEnabled()
-  ) {
-    return false;
-  }
-
-  if (
-    !username?.trim() ||
-    !password ||
-    !authenticate
-  ) {
-    return false;
-  }
-
-  try {
-    const result = await authenticate(
-      username.trim(),
-      password,
+  it("preserves a normal ADMIN session when clearing demo mode", () => {
+    window.sessionStorage.setItem(
+      "schoolCrmToken",
+      "admin-token",
     );
 
-    if (
-      !result ||
-      !result.token?.trim() ||
-      result.role !== "DEMO"
-    ) {
-      clearLocalDemo();
-      return false;
-    }
-
-    startLocalDemoSession(
-      result.token,
-      result.username || username.trim(),
+    window.sessionStorage.setItem(
+      "schoolCrmUsername",
+      "admin",
     );
 
-    return true;
-  } catch {
+    window.sessionStorage.setItem(
+      "schoolCrmRole",
+      "ADMIN",
+    );
+
     clearLocalDemo();
-    return false;
-  }
-}
 
-/**
- * Clear authentication values from session storage.
- */
-export function clearAuthenticationSession(): void {
-  if (typeof window === "undefined") return;
+    expect(
+      window.sessionStorage.getItem("schoolCrmToken"),
+    ).toBe("admin-token");
 
-  window.sessionStorage.removeItem(tokenKey);
-  window.sessionStorage.removeItem(usernameKey);
-  window.sessionStorage.removeItem(roleKey);
-  window.sessionStorage.removeItem(sessionKey);
-}
+    expect(
+      window.sessionStorage.getItem("schoolCrmRole"),
+    ).toBe("ADMIN");
+  });
 
-/**
- * Clear Local Demo mode.
- *
- * Normal ADMIN, TEACHER and OFFICE sessions are preserved.
- */
-export function clearLocalDemo(): void {
-  if (typeof window === "undefined") return;
+  it("clears previous authentication when enabling demo mode", () => {
+    window.sessionStorage.setItem(
+      "schoolCrmToken",
+      "old-token",
+    );
 
-  window.sessionStorage.removeItem(sessionKey);
-  window.sessionStorage.removeItem(enabledKey);
+    window.sessionStorage.setItem(
+      "schoolCrmRole",
+      "ADMIN",
+    );
 
-  if (
-    window.sessionStorage.getItem(roleKey) === "DEMO"
-  ) {
-    clearAuthenticationSession();
-  }
-}
+    enableLocalDemo(true);
+
+    expect(
+      window.sessionStorage.getItem("schoolCrmToken"),
+    ).toBeNull();
+
+    expect(localDemoEnabled()).toBe(true);
+  });
+});
