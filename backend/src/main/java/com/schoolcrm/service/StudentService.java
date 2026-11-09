@@ -50,6 +50,7 @@ public class StudentService {
 
     // Create student
     public StudentResponse createStudent(StudentRequest request) {
+        validateRequest(request);
 
         Student student = new Student();
 
@@ -65,6 +66,7 @@ public class StudentService {
             Long id,
             StudentRequest request
     ) {
+        validateRequest(request);
 
         Student student = findStudent(id);
 
@@ -77,9 +79,7 @@ public class StudentService {
 
     // Delete student
     public void deleteStudent(Long id) {
-
         Student student = findStudent(id);
-
         studentRepository.delete(student);
     }
 
@@ -97,14 +97,39 @@ public class StudentService {
                 .toList();
     }
 
-    // Find student or throw 404
+    // Find student or return 404
     private Student findStudent(Long id) {
-
         return studentRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Student not found: " + id
                 ));
+    }
+
+    // Basic request validation
+    private void validateRequest(StudentRequest request) {
+
+        if (request == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Student request cannot be empty"
+            );
+        }
+
+        if (request.getStudentName() == null
+                || request.getStudentName().isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Student name is required"
+            );
+        }
+
+        if (request.getParentId() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Parent ID is required"
+            );
+        }
     }
 
     // Update entity fields
@@ -145,17 +170,17 @@ public class StudentService {
                 request.getEmergencyContactName()
         );
 
-        // Boolean field mapped to database column: is_daycare
+        // Boolean maps to database column: is_daycare
         student.setIsDaycare(
                 request.isDaycare()
         );
 
-        // Activities JSON
+        // Activities
         student.setActivitiesJson(
                 toJson(request.getActivities())
         );
 
-        // Documents JSON
+        // Documents
         student.setDocumentsJson(
                 toJson(request.getDocuments())
         );
@@ -194,7 +219,6 @@ public class StudentService {
                 student.getParentId()
         );
 
-        // Parent details from existing Student entity fields
         response.setParentName(
                 student.getParentName()
         );
@@ -215,17 +239,14 @@ public class StudentService {
                 student.getEmergencyContactName()
         );
 
-        // Deserialize activities
         response.setActivities(
                 fromJson(student.getActivitiesJson())
         );
 
-        // Deserialize documents
         response.setDocuments(
                 fromJson(student.getDocumentsJson())
         );
 
-        // Boolean daycare response
         response.setDaycare(
                 Boolean.TRUE.equals(student.getIsDaycare())
         );
@@ -237,7 +258,6 @@ public class StudentService {
     private String toJson(List<String> values) {
 
         try {
-
             return objectMapper.writeValueAsString(
                     values == null
                             ? Collections.emptyList()
@@ -245,7 +265,6 @@ public class StudentService {
             );
 
         } catch (JsonProcessingException exception) {
-
             throw new IllegalStateException(
                     "Unable to serialize student data",
                     exception
@@ -257,7 +276,6 @@ public class StudentService {
     private List<String> fromJson(String json) {
 
         try {
-
             if (json == null || json.isBlank()) {
                 return Collections.emptyList();
             }
@@ -272,7 +290,6 @@ public class StudentService {
                     : values;
 
         } catch (JsonProcessingException exception) {
-
             throw new IllegalStateException(
                     "Unable to read student data",
                     exception
