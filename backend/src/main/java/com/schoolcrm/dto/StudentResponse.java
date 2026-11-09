@@ -2,21 +2,32 @@
 package com.schoolcrm.dto;
 
 import java.time.LocalDate;
+import java.util.List;
 
 public class StudentResponse {
 
     private Long id;
+
     private String studentName;
     private String className;
+
     private LocalDate dateOfBirth;
     private LocalDate joiningDate;
+
     private String status;
+
     private Long parentId;
     private String parentName;
     private String phone;
     private String whatsappNumber;
+
     private String emergencyContact;
     private String emergencyContactName;
+
+    private List<String> activities;
+    private List<String> documents;
+
+    private boolean daycare;
 
     public StudentResponse() {
     }
@@ -115,5 +126,29 @@ public class StudentResponse {
 
     public void setEmergencyContactName(String emergencyContactName) {
         this.emergencyContactName = emergencyContactName;
+    }
+
+    public List<String> getActivities() {
+        return activities;
+    }
+
+    public void setActivities(List<String> activities) {
+        this.activities = activities;
+    }
+
+    public List<String> getDocuments() {
+        return documents;
+    }
+
+    public void setDocuments(List<String> documents) {
+        this.documents = documents;
+    }
+
+    public boolean isDaycare() {
+        return daycare;
+    }
+
+    public void setDaycare(boolean daycare) {
+        this.daycare = daycare;
     }
 }
