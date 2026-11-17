@@ -1,5 +1,6 @@
 package com.schoolcrm.controller;
 
+import com.schoolcrm.dto.ClassAttendanceRequest;
 import com.schoolcrm.entity.Attendance;
 import com.schoolcrm.service.AttendanceService;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -19,14 +20,10 @@ public class AttendanceController {
     }
 
     @GetMapping
-    public List<Attendance> getAll() {
-        return service.getAll();
-    }
+    public List<Attendance> getAll() { return service.getAll(); }
 
     @GetMapping("/{id}")
-    public Attendance getById(@PathVariable Long id) {
-        return service.getById(id);
-    }
+    public Attendance getById(@PathVariable Long id) { return service.getById(id); }
 
     @GetMapping("/date/{date}")
     public List<Attendance> byDate(
@@ -37,6 +34,12 @@ public class AttendanceController {
     @GetMapping("/student/{studentId}")
     public List<Attendance> byStudent(@PathVariable Long studentId) {
         return service.byStudent(studentId);
+    }
+
+    @PostMapping("/class-register")
+    public ResponseEntity<List<Attendance>> saveClassRegister(
+            @RequestBody ClassAttendanceRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.saveClass(request));
     }
 
     @PostMapping

@@ -1,17 +1,27 @@
 package com.schoolcrm.service;
 
+import com.schoolcrm.dto.ClassAttendanceRequest;
 import com.schoolcrm.entity.Attendance;
 import com.schoolcrm.repository.AttendanceRepository;
+import com.schoolcrm.repository.StudentRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 @Service
 public class AttendanceService {
-    private final AttendanceRepository repository;
+    private static final Set<String> VALID_STATUSES = Set.of("PRESENT", "ABSENT", "LEAVE", "LATE");
 
-    public AttendanceService(AttendanceRepository repository) {
+    private final AttendanceRepository repository;
+    private final StudentRepository studentRepository;
+
+    public AttendanceService(AttendanceRepository repository, StudentRepository studentRepository) {
         this.repository = repository;
+        this.studentRepository = studentRepository;
     }
 
     public List<Attendance> getAll() {
@@ -27,7 +37,53 @@ public class AttendanceService {
     public Attendance save(Attendance attendance) {
         attendance.setId(null);
         validate(attendance);
+        if (!studentRepository.existsById(attendance.getStudentId())) {
+            throw new IllegalArgumentException("Student not found: " + attendance.getStudentId());
+        }
         return repository.save(attendance);
+    }
+
+    /** Saves/re-saves all marks in a class register without duplicating a student's date record. */
+    @Transactional
+    public List<Attendance> saveClass(ClassAttendanceRequest request) {
+        if (request == null || request.getDate() == null
+                || request.getClassName() == null || request.getClassName().isBlank()
+                || request.getRecords() == null) {
+            throw new IllegalArgumentException("Date, className and attendance records are required");
+        }
+
+        String className = request.getClassName().trim();
+        Set<Long> studentIds = new HashSet<>();
+        List<Attendance> saved = new ArrayList<>();
+
+        for (ClassAttendanceRequest.Mark mark : request.getRecords()) {
+            if (mark == null || mark.getStudentId() == null) {
+                throw new IllegalArgumentException("Every attendance mark must include a studentId");
+            }
+            if (!studentIds.add(mark.getStudentId())) {
+                throw new IllegalArgumentException("Duplicate student in attendance register: " + mark.getStudentId());
+            }
+            String status = mark.getStatus() == null ? "" : mark.getStatus().trim().toUpperCase(Locale.ROOT);
+            if (!VALID_STATUSES.contains(status)) {
+                throw new IllegalArgumentException("Attendance status must be Present, Absent, Leave or Late");
+            }
+            if (!studentRepository.existsById(mark.getStudentId())) {
+                throw new IllegalArgumentException("Student not found: " + mark.getStudentId());
+            }
+
+            Attendance attendance = repository
+                    .findByAttendanceDateAndClassNameAndStudentId(
+                            request.getDate(), className, mark.getStudentId())
+                    .orElseGet(Attendance::new);
+            attendance.setAttendanceDate(request.getDate());
+            attendance.setClassName(className);
+            attendance.setStudentId(mark.getStudentId());
+            attendance.setStatus(status);
+            attendance.setRemarks(mark.getRemarks() == null ? null : mark.getRemarks().trim());
+            saved.add(attendance);
+        }
+
+        return repository.saveAll(saved);
     }
 
     @Transactional
@@ -37,9 +93,13 @@ public class AttendanceService {
         current.setRemarks(data.getRemarks());
         current.setStatus(data.getStatus());
         current.setStudentId(data.getStudentId());
+        current.setClassName(data.getClassName());
         current.setCheckInTime(data.getCheckInTime());
         current.setCheckOutTime(data.getCheckOutTime());
         validate(current);
+        if (!studentRepository.existsById(current.getStudentId())) {
+            throw new IllegalArgumentException("Student not found: " + current.getStudentId());
+        }
         return repository.save(current);
     }
 
@@ -59,8 +119,10 @@ public class AttendanceService {
     private void validate(Attendance a) {
         if (a.getAttendanceDate() == null || a.getStudentId() == null
                 || a.getStatus() == null || a.getStatus().isBlank()) {
-            throw new IllegalArgumentException(
-                "Attendance date, studentId and status are required");
+            throw new IllegalArgumentException("Attendance date, studentId and status are required");
+        }
+        if (!VALID_STATUSES.contains(a.getStatus().trim().toUpperCase(Locale.ROOT))) {
+            throw new IllegalArgumentException("Attendance status must be Present, Absent, Leave or Late");
         }
     }
 }
