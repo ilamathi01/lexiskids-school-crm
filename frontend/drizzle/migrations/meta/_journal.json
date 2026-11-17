@@ -8,6 +8,34 @@
       "when": 1791909336660,
       "tag": "0000_create_user_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1793811523420,
+      "tag": "0001_expense_bills_storage_policies",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794590642474,
+      "tag": "0002_open_staff_module_to_signed_in_users",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1794591537229,
+      "tag": "0003_create_calendar_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1794673703718,
+      "tag": "0004_student_profiles_and_private_documents",
+      "breakpoints": true
     }
   ]
 }

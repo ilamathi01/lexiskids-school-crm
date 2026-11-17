@@ -54,7 +54,10 @@ public class SecurityConfig {
                     HttpMethod.POST,
                     "/api/auth/login",
                     "/api/auth/register",
-                    "/api/auth/verify-otp"
+                    "/api/auth/verify-otp",
+                    "/api/auth/forgot-password",
+                    "/api/auth/verify-reset-otp",
+                    "/api/auth/reset-password"
                 ).permitAll()
 
                 // Admin-only APIs

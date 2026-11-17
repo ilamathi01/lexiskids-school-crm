@@ -9,6 +9,8 @@ export const expenseCategories = [
 export type Expense = {
   id: string; date: string; category: string; amount: number; description: string; vendor: string;
   method: string; billName: string; notes: string;
+  /** Storage path of the uploaded bill in the expense-bills bucket (empty when no real file). */
+  billPath?: string;
 };
 
 const exp: [number, string, number, string, string, string][] = [

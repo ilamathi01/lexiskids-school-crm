@@ -1,32 +1,11 @@
-
+import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
 import {
-  createFileRoute,
-  useLocation,
-  useNavigate,
-} from "@tanstack/react-router";
-import { useEffect } from "react";
-
-import {
-  CountBadge,
-  DashboardHeader,
-  DashboardSection,
-  DateBadge,
-  ListRow,
-  NetIncomeCard,
-  SummaryCard,
-  type Tone,
-  type DashLink,
+  CountBadge, DashboardHeader, DashboardSection, DateBadge, ListRow, NetIncomeCard, SummaryCard, type Tone, type DashLink,
 } from "@/components/dashboard/Dashboard";
-
-import {
-  AppShell,
-  ModulePlaceholder,
-  modules,
-  type ModuleId,
-} from "@/components/shell/AppShell";
-
+import { AppShell, ModulePlaceholder, modules, type ModuleId } from "@/components/shell/AppShell";
 import { StudentsModule } from "@/components/students/Students";
 import { AdmissionsModule } from "@/components/admissions/Admissions";
+import { followUpsDueSummary } from "@/data/enquiries";
 import { ExpensesModule } from "@/components/expenses/Expenses";
 import { StaffModule } from "@/components/staff/Staff";
 import { CalendarModule } from "@/components/calendar/Calendar";
@@ -34,419 +13,87 @@ import { ReportsModule } from "@/components/reports/Reports";
 import { CommunicationModule } from "@/components/communication/Communication";
 import { FeesModule } from "@/components/fees/Fees";
 import { AttendanceModule } from "@/components/attendance/Attendance";
-
-import { followUpsDueSummary } from "@/data/enquiries";
 import { careTotals, useCareData } from "@/lib/daycare-store";
 import { inr } from "@/data/fees";
-
-type UserRole = "ADMIN" | "TEACHER" | "OFFICE";
-
-const ROLE_MODULES: Record<UserRole, string[]> = {
-  ADMIN: [
-    "dashboard",
-    "students",
-    "admissions",
-    "attendance",
-    "fees",
-    "expenses",
-    "staff",
-    "calendar",
-    "reports",
-    "messages",
-  ],
-
-  TEACHER: [
-    "dashboard",
-    "students",
-    "attendance",
-    "reports",
-    "calendar",
-  ],
-
-  OFFICE: [
-    "dashboard",
-    "admissions",
-    "fees",
-    "attendance",
-    "messages",
-    "calendar",
-  ],
-};
-
-function getStoredRole(): UserRole | null {
-  if (typeof window === "undefined") return null;
-
-  const role = sessionStorage
-    .getItem("schoolCrmRole")
-    ?.trim()
-    .toUpperCase()
-    .replace(/^ROLE_/, "");
-
-  if (role === "ADMIN" || role === "TEACHER" || role === "OFFICE") {
-    return role;
-  }
-
-  return null;
-}
-
-function getStoredUsername(): string {
-  if (typeof window === "undefined") return "";
-
-  return sessionStorage.getItem("schoolCrmUsername") ?? "";
-}
 
 export const Route = createFileRoute("/_authenticated/")({
   head: () => ({
     meta: [
       { title: "Dashboard · lexiskidsplayschool CRM" },
-      {
-        name: "description",
-        content:
-          "School and daycare dashboard for students, attendance, fees and admissions.",
-      },
-      {
-        property: "og:title",
-        content: "Dashboard · lexiskidsplayschool CRM",
-      },
-      {
-        property: "og:description",
-        content: "Students, attendance, fees and admissions.",
-      },
+      { name: "description", content: "School & daycare dashboard: fees, attendance, admissions and follow-ups at a glance." },
+      { property: "og:title", content: "Dashboard · lexiskidsplayschool CRM" },
+      { property: "og:description", content: "Fees, attendance, admissions and follow-ups at a glance." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
   }),
-
-  validateSearch: (
-    search: Record<string, unknown>,
-  ): { m?: string; tab?: string } => ({
-    m: typeof search.m === "string" ? search.m : undefined,
-    tab: typeof search.tab === "string" ? search.tab : undefined,
+  validateSearch: (s: Record<string, unknown>): { m?: string | undefined; tab?: string | undefined } => ({
+    m: typeof s["m"] === "string" ? s["m"] : undefined,
+    tab: typeof s["tab"] === "string" ? s["tab"] : undefined,
   }),
-
   component: Index,
 });
 
-const summary: {
-  label: string;
-  value: string;
-  tone: Tone;
-  to: DashLink;
-}[] = [
-  {
-    label: "Total students",
-    value: "86",
-    tone: "primary",
-    to: { m: "students" },
-  },
-  {
-    label: "New enquiries",
-    value: "12",
-    tone: "expense",
-    to: { m: "admissions", tab: "Pipeline" },
-  },
-  {
-    label: "Admissions",
-    value: "8",
-    tone: "income",
-    to: { m: "admissions" },
-  },
-  {
-    label: "Fees collected",
-    value: "₹1,43,600",
-    tone: "income",
-    to: { m: "fees", tab: "School" },
-  },
-  {
-    label: "Pending fees",
-    value: "₹42,500",
-    tone: "pending",
-    to: { m: "fees", tab: "School" },
-  },
-  {
-    label: "Daycare collection",
-    value: "₹18,200",
-    tone: "daycare",
-    to: { m: "fees", tab: "Daycare" },
-  },
-  {
-    label: "Extra-curricular",
-    value: "₹24,600",
-    tone: "activity",
-    to: { m: "fees", tab: "Extra" },
-  },
-  {
-    label: "Expenses",
-    value: "₹74,050",
-    tone: "pending",
-    to: { m: "expenses" },
-  },
-  {
-    label: "Net income",
-    value: "₹1,12,350",
-    tone: "income",
-    to: { m: "reports" },
-  },
-  {
-    label: "Today's attendance",
-    value: "78 / 86",
-    tone: "primary",
-    to: { m: "attendance" },
-  },
+const summary: { label: string; value: string; tone: Tone; to: DashLink }[] = [
+  { label: "Total students", value: "86", tone: "primary", to: { m: "students" } },
+  { label: "New enquiries", value: "12", tone: "expense", to: { m: "admissions", tab: "Pipeline" } },
+  { label: "Admissions", value: "8", tone: "income", to: { m: "admissions" } },
+  { label: "Fees collected", value: "₹1,43,600", tone: "income", to: { m: "fees", tab: "School" } },
+  { label: "Pending fees", value: "₹42,500", tone: "pending", to: { m: "fees", tab: "School" } },
+  { label: "Daycare collection", value: "₹18,200", tone: "daycare", to: { m: "fees", tab: "Daycare" } },
+  { label: "Extra-curricular", value: "₹24,600", tone: "activity", to: { m: "fees", tab: "Extra" } },
+  { label: "Expenses", value: "₹74,050", tone: "pending", to: { m: "expenses" } },
+  { label: "Net income", value: "₹1,12,350", tone: "income", to: { m: "reports" } },
+  { label: "Today's attendance", value: "78 / 86", tone: "primary", to: { m: "attendance" } },
 ];
 
+const moduleIds = modules.map((m) => m.id as string);
+
 function Index() {
-  const navigate = useNavigate();
-
-  useEffect(() => {
-    const token = sessionStorage.getItem("schoolCrmToken");
-
-    if (!token) {
-      void navigate({ to: "/auth", replace: true });
-    }
-  }, [navigate]);
-
-  if (
-    typeof window !== "undefined" &&
-    !sessionStorage.getItem("schoolCrmToken")
-  ) {
-    return null;
-  }
-
   return <CrmScreen {...Route.useSearch()} />;
 }
 
-export function CrmScreen({
-  m,
-  tab,
-}: {
-  m?: string;
-  tab?: string;
-}) {
+export function CrmScreen({ m, tab }: { m?: string | undefined; tab?: string | undefined }) {
   const navigate = useNavigate();
   const location = useLocation();
-
-  const role = getStoredRole();
-  const username = getStoredUsername();
-
-  const allowedModules = role ? ROLE_MODULES[role] : [];
-  const activeModule =
-    m && allowedModules.includes(m) ? m : "dashboard";
-
-  useEffect(() => {
-    if (!role) {
-      void navigate({ to: "/auth", replace: true });
-      return;
-    }
-
-    if (m && !allowedModules.includes(m)) {
-      void navigate({
-        to: "/",
-        search: {},
-        replace: true,
-      });
-    }
-  }, [m, navigate, role]);
-
-  if (!role) return null;
-
-  return (
-    <AppShell
-      active={activeModule as ModuleId}
-      onSelect={(id) => {
-        if (!allowedModules.includes(id)) return;
-
-        void navigate({
-          to: location.pathname === "/demo" ? "/demo" : "/",
-          search: id === "dashboard" ? {} : { m: id },
-        });
-      }}
-      render={(id) => {
-        if (!allowedModules.includes(id)) {
-          return <ModulePlaceholder id="dashboard" />;
-        }
-
-        return renderModule(id, tab, role, username);
-      }}
-    />
-  );
+  const active = (m && moduleIds.includes(m) ? m : "dashboard") as ModuleId;
+  return <AppShell active={active} onSelect={(id) => navigate({ to: location.pathname === "/demo" ? "/demo" : "/", search: id === "dashboard" ? {} : { m: id } })} render={(id) => renderModule(id, tab)} />;
 }
 
-function renderModule(
-  id: ModuleId,
-  tab: string | undefined,
-  role: UserRole,
-  username: string,
-) {
-  if (id === "dashboard") {
-    return <DashboardView role={role} username={username} />;
-  }
-
-  if (id === "students") {
-    return <StudentsModule />;
-  }
-
-  if (id === "attendance") {
-    return <AttendanceModule />;
-  }
-
-  if (id === "fees") {
-    return <FeesModule key={tab} initialTab={tab} />;
-  }
-
-  if (id === "admissions") {
-    return <AdmissionsModule key={tab} initialTab={tab} />;
-  }
-
-  if (id === "expenses") {
-    return <ExpensesModule />;
-  }
-
-  if (id === "staff") {
-    return <StaffModule />;
-  }
-
-  if (id === "calendar") {
-    return <CalendarModule />;
-  }
-
-  if (id === "reports") {
-    return <ReportsModule />;
-  }
-
-  if (id === "messages") {
-    return <CommunicationModule />;
-  }
-
+function renderModule(id: ModuleId, tab?: string) {
+  if (id === "dashboard") return <DashboardView />;
+  if (id === "students") return <StudentsModule />;
+  if (id === "attendance") return <AttendanceModule />;
+  if (id === "fees") return <FeesModule key={tab} initialTab={tab} />;
+  if (id === "admissions") return <AdmissionsModule key={tab} initialTab={tab} />;
+  if (id === "expenses") return <ExpensesModule />;
+  if (id === "staff") return <StaffModule />;
+  if (id === "calendar") return <CalendarModule />;
+  if (id === "reports") return <ReportsModule />;
+  if (id === "messages") return <CommunicationModule />;
   return <ModulePlaceholder id={id} />;
 }
 
-function DashboardView({
-  role,
-  username,
-}: {
-  role: UserRole;
-  username: string;
-}) {
+function DashboardView() {
   const fu = followUpsDueSummary();
   const { data } = useCareData();
   const totals = careTotals(data.visits);
-
-  const firstName =
-    username.split("@")[0]?.trim() || "Teacher";
-
-  const greeting =
-    role === "ADMIN"
-      ? "Good morning, Admin"
-      : role === "TEACHER"
-        ? `Welcome, ${firstName}`
-        : "Welcome, Office Team";
-
-  const visibleSummary =
-    role === "ADMIN"
-      ? summary
-      : role === "TEACHER"
-        ? summary.filter((item) =>
-            [
-              "Total students",
-              "Today's attendance",
-            ].includes(item.label),
-          )
-        : summary.filter((item) =>
-            [
-              "Total students",
-              "New enquiries",
-              "Admissions",
-              "Fees collected",
-              "Pending fees",
-              "Today's attendance",
-            ].includes(item.label),
-          );
-
   return (
     <>
-      <DashboardHeader
-        greeting={greeting}
-        school="lexiskidsplayschool"
-        present={78}
-        total={86}
-        initials={
-          role === "ADMIN"
-            ? "AD"
-            : role === "TEACHER"
-              ? firstName.slice(0, 2).toUpperCase()
-              : "OF"
-        }
-      />
-
-      {role === "ADMIN" && (
-        <NetIncomeCard
-          to={{ m: "reports" }}
-          month="Oct 2026"
-          net="₹1,12,350"
-          change="12% vs Sep"
-          income="₹1,86,400"
-          expenses="₹74,050"
-          trend={[40, 48, 45, 58, 68]}
-        />
-      )}
-
-      <main className="page-content space-y-3 pt-3">
-        <div className="stats-grid gap-3">
-          {visibleSummary.map((item) => {
-            let value = item.value;
-
-            if (item.label === "Daycare collection") {
-              value = inr(totals.collected);
-            } else if (item.label === "Pending fees") {
-              value = inr(42500 + totals.pending);
-            } else if (item.label === "Fees collected") {
-              value = inr(143600 + totals.collected);
-            }
-
-            return (
-              <SummaryCard
-                key={item.label}
-                {...item}
-                value={value}
-              />
-            );
-          })}
-        </div>
-
-        {role === "ADMIN" && (
+        <DashboardHeader greeting="Good morning, Admin" school="lexiskidsplayschool" present={78} total={86} initials="AD" />
+        <NetIncomeCard to={{ m: "reports" }} month="Oct 2026" net="₹1,12,350" change="12% vs Sep" income="₹1,86,400" expenses="₹74,050" trend={[40, 48, 45, 58, 68]} />
+        <main className="page-content space-y-3 pt-3">
+          <div className="stats-grid gap-3">
+            {summary.map((s) => <SummaryCard key={s.label} {...s} value={s.label === "Daycare collection" ? inr(totals.collected) : s.label === "Pending fees" ? inr(42500 + totals.pending) : s.label === "Fees collected" ? inr(143600 + totals.collected) : s.value} />)}
+          </div>
           <DashboardSection>
             <div className="record-grid gap-2.5">
-              <ListRow
-                leading={
-                  <CountBadge value={fu.count} tone="pending" />
-                }
-                to={{ m: "admissions", tab: "Follow-ups" }}
-                title="Follow-ups due"
-                subtitle={
-                  fu.next
-                    ? `Next: ${fu.next.parent} · ${fu.next.child}`
-                    : "All caught up"
-                }
-              />
-
-              <ListRow
-                leading={<DateBadge day="20" month="OCT" />}
-                to={{ m: "calendar" }}
-                title="Vijayadashami · Govt holiday"
-                subtitle="Upcoming · Tue, 20 Oct"
-              />
-
-              <ListRow
-                leading={<DateBadge day="31" month="OCT" />}
-                to={{ m: "calendar" }}
-                title="Annual Day rehearsal"
-                subtitle="Event · Sat, 31 Oct"
-              />
+              <ListRow leading={<CountBadge value={fu.count} tone="pending" />} to={{ m: "admissions", tab: "Follow-ups" }} title="Follow-ups due" subtitle={fu.next ? `Next: ${fu.next.parent} · ${fu.next.child}` : "All caught up"} />
+              <ListRow leading={<DateBadge day="20" month="OCT" />} to={{ m: "calendar" }} title="Vijayadashami · Govt holiday" subtitle="Upcoming · Tue, 20 Oct" />
+              <ListRow leading={<DateBadge day="31" month="OCT" />} to={{ m: "calendar" }} title="Annual Day rehearsal" subtitle="Event · Sat, 31 Oct" />
             </div>
           </DashboardSection>
-        )}
-      </main>
+        </main>
     </>
   );
 }

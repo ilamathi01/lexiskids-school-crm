@@ -83,7 +83,7 @@ public class RegistrationService {
 
         // Public registration cannot create ADMIN accounts.
         if (!role.equals("TEACHER")
-                && !role.equals("OFFICE") && !role.equals("ADMIN") ) {
+                && !role.equals("OFFICE")) {
             throw new IllegalArgumentException(
                     "Public registration is allowed for TEACHER and OFFICE only");
         }

@@ -60,14 +60,7 @@ public class AdminUserInitializer implements CommandLineRunner {
 
         if (existingUser.isPresent()) {
 
-            boolean matches = passwordEncoder.matches(
-                    adminPassword,
-                    existingUser.get().getPasswordHash());
-
-            System.out.println(
-                    "Configured admin password matches stored hash: "
-                            + matches);
-
+            // Do not log credentials or password verification results.
             return;
         }
 

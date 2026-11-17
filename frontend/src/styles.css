@@ -191,6 +191,9 @@
 .page-content, .page-header { padding-inline: var(--page-gutter); }
 .filter-strip { margin-inline: calc(-1 * var(--page-gutter)); padding-inline: var(--page-gutter); }
 .record-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); }
+.calendar-event-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
+@container content (min-width: 640px) { .calendar-event-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container content (min-width: 960px) { .calendar-event-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .record-grid > *, .stats-grid > *, .app-content input, .app-content select, [role="dialog"] input, [role="dialog"] select { min-width: 0; }
 .stats-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .dashboard-header { margin-inline: 0; padding-inline: var(--page-gutter); }

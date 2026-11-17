@@ -2,13 +2,15 @@ import { useEffect, useState } from "react";
 import { daycareBill, daycareRates, paymentMethods, type DayType } from "@/data/fees";
 import { inRange, reportToday, type DateRange } from "./report-period";
 
-export type CareSettings = { method: "Hourly" | "Daily" | "Monthly"; rates: typeof daycareRates; daily?: number; monthly?: number; chargeAbsent?: boolean };
+export type CareSettings = { method: "Hourly" | "Daily" | "Monthly"; rates: typeof daycareRates; daily?: number | undefined; monthly?: number | undefined; chargeAbsent?: boolean };
 export type CarePayment = { id: string; amount: number; paidAt: string; method: string };
 export type CareVisit = {
-  id: string; feeId?: string; studentId: string; studentName: string; date: string; checkIn: string; checkOut?: string;
+  // Manual daycare bills keep calculation details separate from attendance timestamps.
+  billingDetails?: { method: CareSettings["method"]; quantity: number; month: string; absent: boolean };
+  id: string; feeId?: string; studentId: string; studentName: string; date: string; checkIn: string; checkOut?: string | undefined;
   status?: "Present" | "Absent"; type: DayType; snacks: boolean; hours?: number; amount?: number; rate?: number; method?: CareSettings["method"];
   billingStatus: "Pending" | "Billed" | "Partially Paid" | "Paid"; billedAt?: string; paidAt?: string; paymentMethod?: string;
-  payments?: CarePayment[]; billedAmount?: number; adjustments?: { id: string; date: string; amount: number }[]; rateSettings?: CareSettings;
+  payments?: CarePayment[]; billedAmount?: number | undefined; adjustments?: { id: string; date: string; amount: number }[]; rateSettings?: CareSettings;
 };
 export type CareData = { settings: CareSettings; visits: CareVisit[] };
 const key = "playschool-daycare-register";
@@ -20,6 +22,7 @@ export function carePayments(v: CareVisit): CarePayment[] {
 export const carePaid = (v: CareVisit) => carePayments(v).reduce((n, p) => n + p.amount, 0);
 export const careBalance = (v: CareVisit) => Math.max(0, (v.amount ?? 0) - carePaid(v));
 export const careCredit = (v: CareVisit) => Math.max(0, carePaid(v) - (v.amount ?? 0));
+export const hasCareCharge = (v: CareVisit) => Boolean(v.checkOut || v.billingDetails);
 export function loadCareData(): CareData {
   if (typeof window === "undefined") return emptyCareData();
   try {
@@ -82,7 +85,7 @@ export function reconcileCare(data: CareData): CareData {
 }
 export function checkInCare(data: CareData, student: { id: string; name: string }, now = new Date(), type: DayType = "Weekday", snacks = false): CareData {
   if (!Number.isFinite(now.getTime()) || now.getTime() > Date.now()) throw new Error("Check-in must be a valid time, not in the future.");
-  if (data.visits.some((v) => v.studentId === student.id && !v.checkOut)) throw new Error("This child already has an active check-in.");
+  if (data.visits.some((v) => !v.billingDetails && v.studentId === student.id && v.status !== "Absent" && !v.checkOut)) throw new Error("This child already has an active check-in.");
   if (data.visits.some((v) => v.studentId === student.id && v.checkOut && Date.parse(v.checkOut) > now.getTime())) throw new Error("Check-in cannot overlap an earlier visit.");
   const visit: CareVisit = { id: `CARE-${crypto.randomUUID()}`, studentId: student.id, studentName: student.name, date: reportToday(now), checkIn: now.toISOString(), status: "Present", type, snacks, billingStatus: "Pending" };
   return { ...data, visits: [...data.visits, visit] };
@@ -100,20 +103,20 @@ export function correctCare(data: CareData, id: string, checkIn: string, checkOu
   if (Date.parse(checkIn) > Date.now() || !Number.isFinite(Date.parse(checkIn)) || (checkOut && (!Number.isFinite(Date.parse(checkOut)) || Date.parse(checkOut) > Date.now()))) throw new Error("Enter valid attendance times, not in the future.");
   if (v.checkOut && !checkOut) throw new Error("A completed visit needs a check-out time.");
   const end = checkOut ? Date.parse(checkOut) : Infinity;
-  if (data.visits.some((r) => r.id !== id && r.studentId === v.studentId && r.status !== "Absent" && status !== "Absent" && Date.parse(r.checkIn) < end && (r.checkOut ? Date.parse(r.checkOut) : Infinity) > Date.parse(checkIn))) throw new Error("This time overlaps another visit for the child.");
+  if (data.visits.some((r) => !r.billingDetails && r.id !== id && r.studentId === v.studentId && r.status !== "Absent" && status !== "Absent" && Date.parse(r.checkIn) < end && (r.checkOut ? Date.parse(r.checkOut) : Infinity) > Date.parse(checkIn))) throw new Error("This time overlaps another visit for the child.");
   // Capture old legacy receipts before recalculating their fee.
   const next: CareVisit = { ...v, payments: carePayments(v), checkIn, checkOut, status, date: reportToday(new Date(checkIn)) };
   return reconcileCare({ ...data, visits: data.visits.map((r) => r.id === id ? next : r) });
 }
 export function billCare(data: CareData, id: string, now = new Date()): CareData {
   const v = data.visits.find((r) => r.id === id);
-  if (!v?.checkOut || v.amount === undefined) throw new Error("Complete valid check-out before billing.");
+  if (!v || !hasCareCharge(v) || v.amount === undefined) throw new Error("Complete valid check-out before billing.");
   if (v.billedAt) return data;
   return { ...data, visits: data.visits.map((r) => r.id === id ? { ...r, billedAt: now.toISOString(), billedAmount: r.billedAmount ?? r.amount } : r) };
 }
 export function payCare(data: CareData, id: string, method: string, now = new Date(), amount?: number, paymentId = `RCPT-${crypto.randomUUID()}`): CareData {
   const v = data.visits.find((r) => r.id === id);
-  if (!v?.checkOut || v.amount === undefined) throw new Error("Complete valid check-out before recording payment.");
+  if (!v || !hasCareCharge(v) || v.amount === undefined) throw new Error("Complete valid check-out before recording payment.");
   if (carePayments(v).some((p) => p.id === paymentId)) return data;
   if (!paymentMethods.some((m) => m === method)) throw new Error("Select a valid payment method.");
   const balance = careBalance(v), received = amount ?? balance;
@@ -123,7 +126,7 @@ export function payCare(data: CareData, id: string, method: string, now = new Da
   return { ...data, visits: data.visits.map((r) => r.id === id ? { ...r, payments, paidAt: now.toISOString(), paymentMethod: method, billingStatus: received === balance ? "Paid" : "Partially Paid" } : r) };
 }
 export function careTotals(visits: CareVisit[], range?: DateRange) {
-  const rows = visits.filter((v) => v.checkOut && (!range || inRange(v.date, range)));
+  const rows = visits.filter((v) => hasCareCharge(v) && (!range || inRange(v.date, range)));
   const collected = visits.flatMap(carePayments).filter((p) => !range || inRange(reportToday(new Date(p.paidAt)), range)).reduce((n, p) => n + p.amount, 0);
   return { charges: rows.reduce((n, v) => n + (v.amount ?? 0), 0), pending: rows.reduce((n, v) => n + careBalance(v), 0), credit: rows.reduce((n, v) => n + careCredit(v), 0), collected };
 }

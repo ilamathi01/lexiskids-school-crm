@@ -2,8 +2,8 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Card, PageHeader } from "@/components/shell/ui";
 import { inr } from "@/data/fees";
 import { aggregateReports, reportSeries, reportSources } from "@/data/reports";
-import { useCareData } from "@/lib/daycare-store";
-import { periodLabel, reportToday, type ReportPeriod } from "@/lib/report-period";
+import { hasCareCharge, useCareData } from "@/lib/daycare-store";
+import { inRange, periodLabel, reportToday, type ReportPeriod } from "@/lib/report-period";
 import { ReportPeriodControls } from "./ReportPeriodControls";
 
 type Tone = "primary" | "income" | "pending" | "expense" | "daycare" | "activity";
@@ -49,6 +49,9 @@ export function ReportsModule() {
   const sources = useMemo(() => ({ ...reportSources, careVisits: data.visits }), [data.visits]);
   const report = useMemo(() => aggregateReports(period, sources, today), [period, today, sources]);
   const series = useMemo(() => reportSeries(period, sources), [period, sources]);
+  // Include saved manual daycare bills in financial totals, not attendance counts.
+  const careRows = data.visits.filter((v) => hasCareCharge(v) && inRange(v.date, report.range));
+  const careByStudent = Object.entries(careRows.reduce<Record<string, number>>((n, v) => { const label = `${v.studentName} · ${v.studentId}`; n[label] = (n[label] ?? 0) + (v.amount ?? 0); return n; }, {}));
   const label = periodLabel(period);
   const future = report.range.start > today;
   return (
@@ -109,9 +112,9 @@ export function ReportsModule() {
           </ReportCard>
           <ReportCard title={`Daycare billing · ${label}`}>
             <Stats items={[["Saved charges", inr(report.care.charges), "daycare"], ["Collected", inr(report.care.collected), "income"], ["Pending", inr(report.care.pending), "pending"]]} />
-            <Stats items={[["Total billed", inr(report.daycareTotal), "daycare"], ["Children", String(report.daycare.length), "primary"]]} />
-            <Bars tone="daycare" money rows={report.daycare.map((row) => [row.name, row.total])} />
-            <p className="text-[11px] text-muted-foreground">Calculated from dated care logs at existing rates; billed amounts are not collected income.</p>
+            <Stats items={[["Total billed", inr(report.care.charges), "daycare"], ["Children", String(new Set(careRows.map((v) => v.studentId)).size), "primary"]]} />
+            <Bars tone="daycare" money rows={careByStudent} />
+            <p className="text-[11px] text-muted-foreground">Saved attendance charges only; sample logs are excluded. Collected amounts use payment dates.</p>
           </ReportCard>
           <ReportCard title={`Extra-curricular revenue share · ${label}`}>
             <Stats items={[["Collected", report.activityTotal === null ? "—" : inr(report.activityTotal), "primary"], ["Teacher share", "—", "activity"], ["School share", "—", "income"]]} />
@@ -125,7 +128,7 @@ export function ReportsModule() {
           <div className="overflow-x-auto rounded-[14px] border border-border bg-card">
             <table className="w-full min-w-[1100px] text-left text-[11px]">
               <thead className="bg-muted text-muted-foreground"><tr>{["Month", "Income", "Expenses", "Net income", "Fees collected", "Pending fees", "Admissions", "Attendance", "Students joined", "Enquiries", "Follow-ups", "Daycare billed", "Activities", "Salary"].map((name) => <th key={name} scope="col" className="whitespace-nowrap px-3 py-3">{name}</th>)}</tr></thead>
-              <tbody>{[...series, { label: "Year Total", ...report }].map((row) => <tr key={row.label} className="border-t border-border last:font-bold"><th scope="row" className="whitespace-nowrap px-3 py-3">{row.label}</th>{["—", inr(row.expenseTotal), "—", "—", "—", row.admissions.length, "—", row.students.length, row.enquiries.length, row.followUps.length, inr(row.daycareTotal), inr(row.activityTotal ?? 0), "—"].map((value, index) => <td key={index} className="whitespace-nowrap px-3 py-3">{value}</td>)}</tr>)}</tbody>
+              <tbody>{[...series, { label: "Year Total", ...report }].map((row) => <tr key={row.label} className="border-t border-border last:font-bold"><th scope="row" className="whitespace-nowrap px-3 py-3">{row.label}</th>{["—", inr(row.expenseTotal), "—", "—", "—", row.admissions.length, "—", row.students.length, row.enquiries.length, row.followUps.length, inr(row.care.charges), inr(row.activityTotal ?? 0), "—"].map((value, index) => <td key={index} className="whitespace-nowrap px-3 py-3">{value}</td>)}</tr>)}</tbody>
             </table>
           </div>
         </section>}

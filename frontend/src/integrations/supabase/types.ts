@@ -14,6 +14,45 @@ export type Database = {
   }
   public: {
     Tables: {
+      calendar_events: {
+        Row: {
+          category: string
+          created_at: string
+          created_by: string
+          description: string
+          end_date: string | null
+          id: string
+          location: string
+          start_date: string
+          time: string
+          title: string
+        }
+        Insert: {
+          category: string
+          created_at?: string
+          created_by?: string
+          description?: string
+          end_date?: string | null
+          id?: string
+          location?: string
+          start_date: string
+          time?: string
+          title: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          created_by?: string
+          description?: string
+          end_date?: string | null
+          id?: string
+          location?: string
+          start_date?: string
+          time?: string
+          title?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           avatar_url: string | null
@@ -35,12 +74,159 @@ export type Database = {
         }
         Relationships: []
       }
+      staff_payslips: {
+        Row: {
+          correction_reason: string
+          created_at: string
+          created_by: string
+          id: string
+          month: string
+          revision: number
+          snapshot: Json
+          staff_id: string
+        }
+        Insert: {
+          correction_reason?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          month: string
+          revision?: number
+          snapshot: Json
+          staff_id: string
+        }
+        Update: {
+          correction_reason?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          month?: string
+          revision?: number
+          snapshot?: Json
+          staff_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "staff_payslips_staff_id_fkey"
+            columns: ["staff_id"]
+            isOneToOne: false
+            referencedRelation: "staff_records"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      staff_records: {
+        Row: {
+          details: Json
+          id: string
+          updated_at: string
+        }
+        Insert: {
+          details: Json
+          id: string
+          updated_at?: string
+        }
+        Update: {
+          details?: Json
+          id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      student_documents: {
+        Row: {
+          content_type: string
+          file_name: string
+          file_path: string
+          file_size: number
+          kind: string
+          owner_id: string
+          student_id: string
+          uploaded_at: string
+        }
+        Insert: {
+          content_type: string
+          file_name: string
+          file_path: string
+          file_size: number
+          kind: string
+          owner_id?: string
+          student_id: string
+          uploaded_at?: string
+        }
+        Update: {
+          content_type?: string
+          file_name?: string
+          file_path?: string
+          file_size?: number
+          kind?: string
+          owner_id?: string
+          student_id?: string
+          uploaded_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "student_documents_owner_id_student_id_fkey"
+            columns: ["owner_id", "student_id"]
+            isOneToOne: false
+            referencedRelation: "student_profiles"
+            referencedColumns: ["owner_id", "student_id"]
+          },
+        ]
+      }
+      student_profiles: {
+        Row: {
+          details: Json
+          owner_id: string
+          student_id: string
+          updated_at: string
+        }
+        Insert: {
+          details: Json
+          owner_id?: string
+          student_id: string
+          updated_at?: string
+        }
+        Update: {
+          details?: Json
+          owner_id?: string
+          student_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          id: string
+          role: string
+          user_id: string
+        }
+        Insert: {
+          id?: string
+          role: string
+          user_id: string
+        }
+        Update: {
+          id?: string
+          role?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      can_manage_staff: { Args: never; Returns: boolean }
+      can_view_staff: { Args: never; Returns: boolean }
+      staff_directory: {
+        Args: never
+        Returns: {
+          details: Json
+          id: string
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never

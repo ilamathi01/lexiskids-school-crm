@@ -1,0 +1,2 @@
+CREATE OR REPLACE FUNCTION public.can_manage_staff() RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$ SELECT auth.uid() IS NOT NULL $$;
+CREATE OR REPLACE FUNCTION public.can_view_staff() RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$ SELECT auth.uid() IS NOT NULL $$;

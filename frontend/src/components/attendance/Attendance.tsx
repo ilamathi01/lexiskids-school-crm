@@ -5,6 +5,7 @@ import { Card, PageHeader, PrimaryButton } from "@/components/shell/ui";
 import { reportToday } from "@/lib/report-period";
 import { saveClassAttendance } from "@/lib/attendance-store";
 import { ClassAttendanceReport, MonthlyAttendanceReport } from "./AttendanceReports";
+import { DaycareMonthlyReport } from "./DaycareMonthlyReport";
 import { DaycareAttendance } from "./DaycareAttendance";
 import { loadStudents } from "@/lib/student-store";
 
@@ -25,7 +26,8 @@ export function AttendanceModule() {
   useEffect(() => setStudents(loadStudents()), []);
   const [tab, setTab] = useState<"Class" | "Daycare">("Class");
   const [cls, setCls] = useState<ClassName | null>(null);
-  const [report, setReport] = useState<"monthly" | "class" | null>(null);
+  const [report, setReport] = useState<"monthly" | "class" | "daycare" | null>(null);
+  if (report === "daycare") return <DaycareMonthlyReport onBack={() => setReport(null)} />;
   if (report === "monthly") return <MonthlyAttendanceReport onBack={() => setReport(null)} />;
   if (report === "class") return <ClassAttendanceReport onBack={() => setReport(null)} />;
 
@@ -60,7 +62,7 @@ export function AttendanceModule() {
         ) : <><input type="date" aria-label="Daycare attendance date" max={todayIso()} value={careDate} onChange={(e) => setCareDate(e.target.value)} className="h-9 rounded-lg border border-border bg-card px-3 text-[12px]" /><DaycareAttendance students={students} date={careDate} /></>}
         <p className="px-1 pt-2 text-[13px] font-bold text-ink">Reports</p>
         <div className="record-grid gap-2.5">
-          {([["monthly", "Monthly Report", "Month-wise attendance for all classes"], ["class", "Class-wise Report", "Per-student totals for one class"]] as const).map(([id, r, sub]) => (
+          {(tab === "Class" ? [["monthly", "Monthly Report", "Month-wise attendance for all classes"], ["class", "Class-wise Report", "Per-student totals for one class"]] as const : [["daycare", "Daycare Monthly Report", "Month-wise daycare sessions, hours and fees"]] as const).map(([id, r, sub]) => (
             <button key={id} onClick={() => setReport(id)} className="block w-full cursor-pointer rounded-[14px] text-left transition-shadow hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><Card className="flex min-h-[60px] items-center gap-3 px-3.5 py-2.5">
               <span className="grid h-10 w-10 place-items-center rounded-[10px] bg-primary-soft text-primary"><BarChart3 className="h-[18px] w-[18px]" /></span>
               <div className="flex-1"><p className="text-[13px] font-bold text-ink">{r}</p><p className="text-[11px] text-muted-foreground">{sub}</p></div>

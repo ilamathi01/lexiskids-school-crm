@@ -1,110 +1,543 @@
 import { initialStudents } from "./students";
 
-export const terms = ["Term 1", "Term 2", "Term 3", "Annual"] as const;
+/* =====================================================
+   FEE TYPES
+===================================================== */
+
+export const feeTypes = [
+  "Application",
+  "Term 1",
+  "Term 2",
+  "Term 3",
+  "Annual",
+] as const;
+
+export type FeeType = (typeof feeTypes)[number];
+
+export const terms = [
+  "Term 1",
+  "Term 2",
+  "Term 3",
+  "Annual",
+] as const;
+
 export type Term = (typeof terms)[number];
-export const paymentMethods = ["Cash", "UPI", "Bank transfer", "Cheque", "Card"] as const;
 
-export type FeeRecord = {
-  id: string; studentId: string; studentName: string; className: string;
-  term: Term; dueDate: string; total: number; paid: number; discount: number;
+
+/* =====================================================
+   MASTER FEE STRUCTURE
+
+   Each program has its own fixed fee amount.
+===================================================== */
+
+export type FeeStructure = {
+  id: string;
+  category: string;
+  program: string;
+  feeType: FeeType;
+  amount: number;
 };
-export type Payment = {
-  id: string; feeId: string; studentName: string; term: Term; amount: number;
-  date: string; method: string; discount: number; notes: string;
-};
 
-export const balanceOf = (f: Pick<FeeRecord, "total" | "paid" | "discount">) => Math.max(0, f.total - f.discount - f.paid);
-export const statusOf = (f: FeeRecord): "Paid" | "Pending" | "Partial" =>
-  balanceOf(f) === 0 ? "Paid" : f.paid > 0 ? "Partial" : "Pending";
+export const feeStructure: FeeStructure[] = [
+  
+  {
+    id: "playgroup-application",
+    category: "School",
+    program: "Play Group",
+    feeType: "Application",
+    amount: 4000,
+  },
+  {
+    id: "playgroup-term-1",
+    category: "School",
+    program: "Play Group",
+    feeType: "Term 1",
+    amount: 20000,
+  },
+  {
+    id: "playgroup-term-2",
+    category: "School",
+    program: "Play Group",
+    feeType: "Term 2",
+    amount: 10000,
+  },
+  {
+    id: "playgroup-term-3",
+    category: "School",
+    program: "Play Group",
+    feeType: "Term 3",
+    amount: 7000,
+  },
+  {
+    id: "playgroup-annual",
+    category: "School",
+    program: "Play Group",
+    feeType: "Annual",
+    amount: 41000,
+  },
 
-// TODO: 
-const dues: Record<Term, string> = {
+  // =====================================================
+  // PRE-KG
+  // =====================================================
+  {
+    id: "prekg-application",
+    category: "School",
+    program: "Pre-KG",
+    feeType: "Application",
+    amount: 4000,
+  },
+  {
+    id: "prekg-term-1",
+    category: "School",
+    program: "Pre-KG",
+    feeType: "Term 1",
+    amount: 21000,
+  },
+  {
+    id: "prekg-term-2",
+    category: "School",
+    program: "Pre-KG",
+    feeType: "Term 2",
+    amount: 10000,
+  },
+  {
+    id: "prekg-term-3",
+    category: "School",
+    program: "Pre-KG",
+    feeType: "Term 3",
+    amount: 10000,
+  },
+  {
+    id: "prekg-annual",
+    category: "School",
+    program: "Pre-KG",
+    feeType: "Annual",
+    amount: 45000,
+  },
+
+  // =====================================================
+  // LKG
+  // =====================================================
+  {
+    id: "lkg-application",
+    category: "School",
+    program: "LKG",
+    feeType: "Application",
+    amount: 4000,
+  },
+  {
+    id: "lkg-term-1",
+    category: "School",
+    program: "LKG",
+    feeType: "Term 1",
+    amount: 24000,
+  },
+  {
+    id: "lkg-term-2",
+    category: "School",
+    program: "LKG",
+    feeType: "Term 2",
+    amount: 10000,
+  },
+  {
+    id: "lkg-term-3",
+    category: "School",
+    program: "LKG",
+    feeType: "Term 3",
+    amount: 10000,
+  },
+  {
+    id: "lkg-annual",
+    category: "School",
+    program: "LKG",
+    feeType: "Annual",
+    amount: 48000,
+  },
+
+  // =====================================================
+  // UKG
+  // =====================================================
+  {
+    id: "ukg-application",
+    category: "School",
+    program: "UKG",
+    feeType: "Application",
+    amount: 4000,
+  },
+  {
+    id: "ukg-term-1",
+    category: "School",
+    program: "UKG",
+    feeType: "Term 1",
+    amount: 24000,
+  },
+  {
+    id: "ukg-term-2",
+    category: "School",
+    program: "UKG",
+    feeType: "Term 2",
+    amount: 12000,
+  },
+  {
+    id: "ukg-term-3",
+    category: "School",
+    program: "UKG",
+    feeType: "Term 3",
+    amount: 12000,
+  },
+  {
+    id: "ukg-annual",
+    category: "School",
+    program: "UKG",
+    feeType: "Annual",
+    amount: 52000,
+  },
+];
+
+
+/* =====================================================
+   DUE DATES
+===================================================== */
+
+export const dueDates: Partial<Record<FeeType, string>> = {
+  Application: "At admission",
   "Term 1": "10/06/2026",
   "Term 2": "10/10/2026",
   "Term 3": "10/01/2027",
-  "Annual": "10/06/2026",
-};
-const active = initialStudents.filter((s) => s.status === "Active");
-
-// ---------------------------------------------------------------
-// Client sheet row -> FeeRecord
-//   total    = Base Fee + Application Fee
-//   discount = Discount
-//   
-// ---------------------------------------------------------------
-const fee = (
-  no: number, studentId: string, term: Term,
-  base: number, appFee: number, discount: number, isPaid: boolean,
-): FeeRecord => {
-  const s = initialStudents.find((x) => x.id === studentId);
-  if (!s) throw new Error(`fees.ts: student ${studentId} `);
-  const total = base + appFee;
-  return {
-    id: String(no), studentId, studentName: s.name, className: s.className,
-    term, dueDate: dues[term], total, discount,
-    paid: isPaid ? total - discount : 0,
-  };
 };
 
-//   sheet no,  studentId,  term,     base,  app,  disc, paid?
-export const initialFees: FeeRecord[] = [
-  fee(202601, "S202603", "Term 1", 24000, 4000, 2500, true),  // Monika S
-  fee(202602, "S202602", "Term 1", 21000, 0,    1000, true),  // T.A Dhruvesh Aadhiv
-  fee(202603, "S202610", "Term 1", 21000, 4000, 0,    true),  // Tulasi
-  fee(202604, "S202601", "Term 1", 20000, 4000, 0,    true),  // Dev
-  fee(202605, "S202607", "Term 1", 21000, 4000, 0,    true),  // Jhanvi
-  fee(202606, "S202607", "Term 2", 10000, 0,    0,    true),  // Jhanvi
-  fee(202607, "S202608", "Term 1", 21000, 0,    8500, true),  // Manjunadh
-  fee(202608, "S202609", "Term 2", 10000, 1000, 0,    true),  // Diyazhini K
-  fee(202609, "S202601", "Term 2", 10000, 0,    0,    true),  // Dev
-  fee(202610, "S202606", "Annual", 41000, 0,    1000, true),  // Aadhiran
-  fee(202611, "S202605", "Annual", 41000, 0,    1000, true),  // Aadhira
-  fee(202612, "S202603", "Term 2", 12000, 0,    0,    false), // Monika S (Overdue)
-  fee(202613, "S202602", "Term 2", 10000, 0,    0,    false), // T.A Dhruvesh Aadhiv (Pending)
-];
 
-// Daycare
-export const daycareRates = { hourly: 100, saturday: 200, holiday: 300, snacks: 50 };
-export type DayType = "Weekday" | "Saturday" | "Holiday";
-export type DaycareDay = { date: string; checkIn: string; checkOut: string; type: DayType; snacks: boolean };
+/* =====================================================
+   STUDENT FEE RECORD
+===================================================== */
 
-export const toMinutes = (t: string) => { const [h, m] = t.split(":").map(Number); return (h ?? 0) * 60 + (m ?? 0); };
-export const hoursBetween = (a: string, b: string) => Math.max(0, (toMinutes(b) - toMinutes(a)) / 60);
-export const fmtTime = (t: string) => { const [h = 0, m = 0] = t.split(":").map(Number); return `${String(((h + 11) % 12) + 1).padStart(2, "0")}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
+export type FeeRecord = {
+  id: string;
+  studentId: string;
+  studentName: string;
+  className: string;
 
-const daycareKids = active.filter((s) => s.daycare).slice(0, 6);
-const times = [["08:30", "17:30"], ["09:00", "16:00"], ["08:15", "18:00"], ["10:00", "14:30"]];
-// NOTE: 
-export const daycareLogs = daycareKids.map((s, k) => ({
-  studentId: s.id,
-  name: s.name,
-  days: Array.from({ length: 22 }, (_, d): DaycareDay => {
-    const [ci, co] = times[(d + k) % times.length] as [string, string];
-    return { date: `${String(d + 1).padStart(2, "0")} Oct`, checkIn: ci, checkOut: co, type: d % 7 === 5 ? "Saturday" : d === 19 ? "Holiday" : "Weekday", snacks: (d + k) % 3 !== 0 };
-  }),
-}));
+  feeStructureId: string;
+  feeType: FeeType;
 
-export function daycareBill(days: DaycareDay[], r = daycareRates) {
-  const hours = days.reduce((a, d) => a + hoursBetween(d.checkIn, d.checkOut), 0);
-  const sat = days.filter((d) => d.type === "Saturday").length;
-  const hol = days.filter((d) => d.type === "Holiday").length;
-  const snacks = days.filter((d) => d.snacks).length;
-  const lines = [
-    { label: `Care hours · ${hours.toFixed(1)} h × ₹${r.hourly}`, amount: Math.round(hours * r.hourly) },
-    { label: `Saturday care · ${sat} × ₹${r.saturday}`, amount: sat * r.saturday },
-    { label: `Holiday care · ${hol} × ₹${r.holiday}`, amount: hol * r.holiday },
-    { label: `Snacks · ${snacks} × ₹${r.snacks}`, amount: snacks * r.snacks },
-  ];
-  return { hours, lines, total: lines.reduce((a, l) => a + l.amount, 0) };
-}
+  dueDate: string;
+  total: number;
+  paid: number;
+  discount: number;
+};
 
-// Extra-curricular
-// 
-export const activities = ["Chess", "Keyboard/Piano", "Drawing", "Tuition", "Other"] as const;
-export type ActivityPayment = { id: string; studentName: string; activity: string; month: string; amount: number };
-export const months = ["Aug 2026", "Sep 2026", "Oct 2026"];
-export const initialActivityPayments: ActivityPayment[] = active.slice(0, 12).flatMap((s, i) =>
-  months.map((m, mi) => ({ id: `${s.id}-a${mi}`, studentName: s.name, activity: activities[i % activities.length] as string, month: m, amount: [2000, 1500, 1200, 2500, 1000][i % 5] as number })),
+
+/* =====================================================
+   PAYMENT
+===================================================== */
+
+export const paymentMethods = [
+  "Cash",
+  "UPI",
+  "Bank Transfer",
+  "Cheque",
+  "Card",
+] as const;
+
+export type PaymentMethod =
+  (typeof paymentMethods)[number];
+
+export type Payment = {
+  id: string;
+  feeId: string;
+  studentId: string;
+  studentName: string;
+  feeType: FeeType;
+  amount: number;
+  date: string;
+  method: PaymentMethod;
+  discount: number;
+  notes: string;
+};
+
+
+/* =====================================================
+   AUTO CALCULATIONS
+===================================================== */
+
+export const balanceOf = (
+  fee: Pick<FeeRecord, "total" | "paid" | "discount">
+) =>
+  Math.max(0, fee.total - fee.discount - fee.paid);
+
+export const statusOf = (
+  fee: FeeRecord
+): "Paid" | "Pending" | "Partial" => {
+  const balance = balanceOf(fee);
+
+  if (balance === 0) return "Paid";
+  if (fee.paid > 0) return "Partial";
+
+  return "Pending";
+};
+
+
+/* =====================================================
+   CREATE STUDENT FEES AUTOMATICALLY
+
+   Student className → matching fee structure
+===================================================== */
+
+const activeStudents = initialStudents.filter(
+  (student) => student.status === "Active"
 );
 
-export const inr = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
+export const initialFees: FeeRecord[] =
+  activeStudents.flatMap((student) => {
+
+    const studentFees = feeStructure.filter(
+      (fee) => fee.program === student.className
+    );
+
+    return studentFees.map((fee) => ({
+      id: `${student.id}-${fee.id}`,
+
+      studentId: student.id,
+      studentName: student.name,
+      className: student.className,
+
+      feeStructureId: fee.id,
+      feeType: fee.feeType,
+
+      total: fee.amount,
+      paid: 0,
+      discount: 0,
+
+      dueDate: dueDates[fee.feeType] ?? "",
+    }));
+  });
+
+
+/* =====================================================
+   HELPER FUNCTIONS
+===================================================== */
+
+export function getStudentFees(studentId: string) {
+  return initialFees.filter(
+    (fee) => fee.studentId === studentId
+  );
+}
+
+export function getProgramFees(program: string) {
+  return feeStructure.filter(
+    (fee) => fee.program === program
+  );
+}
+
+export const inr = (amount: number) =>
+  "₹" + Math.round(amount).toLocaleString("en-IN");
+
+
+/* =====================================================
+   DAYCARE
+===================================================== */
+
+export const daycareRates = {
+  hourly: 100,
+  saturday: 200,
+  holiday: 300,
+  snacks: 50,
+};
+
+export type DayType =
+  | "Weekday"
+  | "Saturday"
+  | "Holiday";
+
+export type DaycareDay = {
+  date: string;
+  checkIn: string;
+  checkOut: string;
+  type: DayType;
+  snacks: boolean;
+};
+
+export const toMinutes = (time: string) => {
+  const [hours, minutes] = time.split(":").map(Number);
+
+  return (hours ?? 0) * 60 + (minutes ?? 0);
+};
+
+export const hoursBetween = (
+  checkIn: string,
+  checkOut: string
+) =>
+  Math.max(
+    0,
+    (toMinutes(checkOut) - toMinutes(checkIn)) / 60
+  );
+
+export const fmtTime = (time: string) => {
+  const [hours = 0, minutes = 0] =
+    time.split(":").map(Number);
+
+  const displayHour =
+    ((hours + 11) % 12) + 1;
+
+  return `${String(displayHour).padStart(
+    2,
+    "0"
+  )}:${String(minutes).padStart(
+    2,
+    "0"
+  )} ${hours < 12 ? "AM" : "PM"}`;
+};
+
+const daycareKids = activeStudents
+  .filter((student) => student.daycare)
+  .slice(0, 6);
+
+const times = [
+  ["08:30", "17:30"],
+  ["09:00", "16:00"],
+  ["08:15", "18:00"],
+  ["10:00", "14:30"],
+] as const;
+
+export const daycareLogs = daycareKids.map(
+  (student, index) => ({
+    studentId: student.id,
+    name: student.name,
+
+    days: Array.from(
+      { length: 22 },
+      (_, day): DaycareDay => {
+        const [checkIn, checkOut] =
+          times[(day + index) % times.length];
+
+        return {
+          date: `${String(day + 1).padStart(
+            2,
+            "0"
+          )} Oct`,
+
+          checkIn,
+          checkOut,
+
+          type:
+            day % 7 === 5
+              ? "Saturday"
+              : day === 19
+              ? "Holiday"
+              : "Weekday",
+
+          snacks:
+            (day + index) % 3 !== 0,
+        };
+      }
+    ),
+  })
+);
+
+
+/* =====================================================
+   DAYCARE BILL
+===================================================== */
+
+export function daycareBill(
+  days: DaycareDay[],
+  rates = daycareRates
+) {
+  const hours = days.reduce(
+    (total, day) =>
+      total +
+      hoursBetween(day.checkIn, day.checkOut),
+    0
+  );
+
+  const saturdayDays = days.filter(
+    (day) => day.type === "Saturday"
+  ).length;
+
+  const holidayDays = days.filter(
+    (day) => day.type === "Holiday"
+  ).length;
+
+  const snackDays = days.filter(
+    (day) => day.snacks
+  ).length;
+
+  const lines = [
+    {
+      label: `Care hours · ${hours.toFixed(
+        1
+      )} h × ₹${rates.hourly}`,
+      amount: Math.round(hours * rates.hourly),
+    },
+    {
+      label: `Saturday care · ${saturdayDays} × ₹${rates.saturday}`,
+      amount: saturdayDays * rates.saturday,
+    },
+    {
+      label: `Holiday care · ${holidayDays} × ₹${rates.holiday}`,
+      amount: holidayDays * rates.holiday,
+    },
+    {
+      label: `Snacks · ${snackDays} × ₹${rates.snacks}`,
+      amount: snackDays * rates.snacks,
+    },
+  ];
+
+  return {
+    hours,
+    lines,
+    total: lines.reduce(
+      (total, line) => total + line.amount,
+      0
+    ),
+  };
+}
+
+
+/* =====================================================
+   EXTRA-CURRICULAR
+===================================================== */
+
+export const activities = [
+  "Chess",
+  "Keyboard/Piano",
+  "Drawing",
+  "Tuition",
+  "Other",
+] as const;
+
+export type ActivityPayment = {
+  id: string;
+  studentName: string;
+  activity: string;
+  month: string;
+  amount: number;
+};
+
+export const months = [
+  "Aug 2026",
+  "Sep 2026",
+  "Oct 2026",
+];
+
+export const initialActivityPayments:
+  ActivityPayment[] =
+  activeStudents
+    .slice(0, 12)
+    .flatMap((student, index) =>
+      months.map(
+        (month, monthIndex) => ({
+          id: `${student.id}-a${monthIndex}`,
+          studentName: student.name,
+          activity:
+            activities[
+              index % activities.length
+            ],
+          month,
+          amount:
+            [2000, 1500, 1200, 2500, 1000][
+              index % 5
+            ],
+        })
+      )
+    );

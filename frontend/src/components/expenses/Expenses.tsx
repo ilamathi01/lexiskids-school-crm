@@ -1,13 +1,16 @@
-import { useState } from "react";
-import { Paperclip, Upload } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Download, Paperclip, Upload } from "lucide-react";
 import { Card, Chip, Field, PageHeader, PrimaryButton, Sheet, inputCls } from "@/components/shell/ui";
-import { expenseCategories, initialExpenses, type Expense } from "@/data/staff";
+import { expenseCategories, type Expense } from "@/data/staff";
 import { paymentMethods, inr } from "@/data/fees";
 import { fmtDate, todayIso } from "@/data/enquiries";
+import { loadExpenses, saveExpenses } from "@/lib/expense-store";
+import { billKind, getExpenseBillUrl, uploadExpenseBill } from "@/lib/expense-attachments";
 
 export function ExpensesModule() {
-  const [list, setList] = useState(initialExpenses);
+  const [list, setList] = useState<Expense[]>(loadExpenses);
   const [adding, setAdding] = useState(false);
+  const [viewing, setViewing] = useState<Expense | null>(null);
   const [cat, setCat] = useState("All");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -15,6 +18,13 @@ export function ExpensesModule() {
     .filter((e) => (cat === "All" || e.category === cat) && (!from || e.date >= from) && (!to || e.date <= to))
     .sort((a, b) => b.date.localeCompare(a.date));
   const total = shown.reduce((a, e) => a + e.amount, 0);
+
+  const addExpense = (e: Expense) => {
+    const next = [e, ...list];
+    setList(next);
+    saveExpenses(next);
+    setAdding(false);
+  };
 
   return (
     <>
@@ -44,22 +54,101 @@ export function ExpensesModule() {
               </div>
               <div className="shrink-0 text-right">
                 <p className="text-[13px] font-bold text-ink">{inr(e.amount)}</p>
-                {e.billName && <Paperclip className="ml-auto mt-0.5 h-3.5 w-3.5 text-muted-foreground" aria-label="Bill attached" />}
+                {e.billPath && (
+                  <button
+                    type="button"
+                    onClick={() => setViewing(e)}
+                    aria-label={`Open attached bill for ${e.description || e.category}`}
+                    className="ml-auto mt-0.5 grid h-7 w-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-primary-soft hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
+                  >
+                    <Paperclip className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             </Card>
           ))}
           {shown.length === 0 && <p className="py-6 text-center text-[13px] text-muted-foreground">No expenses for this filter.</p>}
         </div>
       </div>
-      {adding && <ExpenseForm onClose={() => setAdding(false)} onSave={(e) => { setList([e, ...list]); setAdding(false); }} />}
+      {adding && <ExpenseForm onClose={() => setAdding(false)} onSave={addExpense} />}
+      {viewing && <BillPreview expense={viewing} onClose={() => setViewing(null)} />}
     </>
   );
 }
 
+function BillPreview({ expense, onClose }: { expense: Expense; onClose: () => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    getExpenseBillUrl(expense.billPath!)
+      .then((u) => { if (!cancelled) { setUrl(u); setLoading(false); } })
+      .catch((err) => { if (!cancelled) { setError(err instanceof Error ? err.message : "Could not open the attached file."); setLoading(false); } });
+    return () => { cancelled = true; };
+  }, [expense.billPath]);
+
+  const kind = billKind(expense.billName || expense.billPath || "");
+
+  return (
+    <Sheet title={`Bill — ${expense.description || expense.category}`} onClose={onClose}>
+      {loading && <p className="py-10 text-center text-[13px] text-muted-foreground">Loading attachment…</p>}
+      {error && <p className="rounded-[12px] bg-pending-soft px-3 py-2 text-[12px] font-semibold text-pending">{error}</p>}
+      {url && kind === "image" && (
+        <img src={url} alt={`Bill for ${expense.description || expense.category}`} className="max-h-[55vh] w-full rounded-[12px] border border-border object-contain" />
+      )}
+      {url && kind === "pdf" && (
+        <iframe src={url} title={`Bill PDF for ${expense.description || expense.category}`} className="h-[55vh] w-full rounded-[12px] border border-border bg-card" />
+      )}
+      {url && kind === "other" && (
+        <p className="rounded-[12px] border border-border px-3 py-3 text-[12px] text-muted-foreground">
+          This file type cannot be previewed here. Use Download to open it.
+        </p>
+      )}
+      {url && (
+        <a
+          href={url}
+          download={expense.billName || "bill"}
+          target="_blank"
+          rel="noreferrer"
+          className="flex h-11 items-center justify-center gap-2 rounded-[12px] bg-primary text-[13px] font-bold text-primary-foreground"
+        >
+          <Download className="h-4 w-4" /> Download
+        </a>
+      )}
+      <PrimaryButton variant="ghost" className="w-full" onClick={onClose}>Close</PrimaryButton>
+    </Sheet>
+  );
+}
+
 function ExpenseForm({ onClose, onSave }: { onClose: () => void; onSave: (e: Expense) => void }) {
-  const [f, setF] = useState({ date: todayIso(), category: "Stationery", amount: "", description: "", vendor: "", method: "UPI", billName: "", notes: "" });
+  const [f, setF] = useState({ date: todayIso(), category: "Stationery", amount: "", description: "", vendor: "", method: "UPI", notes: "" });
+  const [bill, setBill] = useState<File | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   const set = (k: keyof typeof f) => (ev: { target: { value: string } }) => setF({ ...f, [k]: ev.target.value });
   const amt = Number(f.amount) || 0;
+
+  const save = async () => {
+    if (!amt || saving) return;
+    setSaving(true);
+    setError("");
+    const id = `X${Date.now() % 100000}`;
+    try {
+      let billPath = "";
+      let billName = "";
+      if (bill) {
+        billPath = await uploadExpenseBill(id, bill);
+        billName = bill.name;
+      }
+      onSave({ ...f, amount: amt, id, billPath, billName });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not upload the bill. Please try again.");
+      setSaving(false);
+    }
+  };
+
   return (
     <Sheet title="Add Expense" onClose={onClose}>
       <div className="grid grid-cols-2 gap-2">
@@ -72,12 +161,15 @@ function ExpenseForm({ onClose, onSave }: { onClose: () => void; onSave: (e: Exp
       <Field t="Vendor"><input className={inputCls} value={f.vendor} onChange={set("vendor")} /></Field>
       <Field t="Bill">
         <label className="flex h-11 cursor-pointer items-center gap-2 rounded-[12px] border border-dashed border-border px-3 text-[13px] text-muted-foreground">
-          <Upload className="h-4 w-4" /><span className="truncate">{f.billName || "Upload bill photo / PDF"}</span>
-          <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => setF({ ...f, billName: e.target.files?.[0]?.name ?? "" })} />
+          <Upload className="h-4 w-4" /><span className="truncate">{bill ? bill.name : "Upload bill photo / PDF"}</span>
+          <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => setBill(e.target.files?.[0] ?? null)} />
         </label>
       </Field>
       <Field t="Notes"><input className={inputCls} value={f.notes} onChange={set("notes")} placeholder="Optional" /></Field>
-      <PrimaryButton className={`w-full ${amt ? "" : "opacity-50"}`} onClick={() => amt && onSave({ ...f, amount: amt, id: `X${Date.now() % 100000}` })}>Save Expense</PrimaryButton>
+      {error && <p className="rounded-[12px] bg-pending-soft px-3 py-2 text-[12px] font-semibold text-pending">{error}</p>}
+      <PrimaryButton className={`w-full ${amt && !saving ? "" : "opacity-50"}`} onClick={save}>
+        {saving ? "Saving…" : "Save Expense"}
+      </PrimaryButton>
     </Sheet>
   );
 }
