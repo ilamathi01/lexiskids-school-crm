@@ -1,4 +1,3 @@
-
 package com.schoolcrm.service;
 
 import com.schoolcrm.dto.OtpRequest;
@@ -10,6 +9,7 @@ import com.schoolcrm.repository.OtpVerificationRepository;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mail.MailException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -39,6 +39,13 @@ public class RegistrationService {
     private final OtpVerificationRepository otpRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
+
+    /**
+     * Set this only during initial deployment to bootstrap the first ADMIN.
+     * The account still has to verify ownership of this email address.
+     */
+    @Value("${app.registration.bootstrap-admin-email:}")
+    private String bootstrapAdminEmail;
 
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -243,8 +250,15 @@ public class RegistrationService {
                 verification.getPendingPasswordHash());
         user.setRole(role);
 
-        // All roles become active after successful OTP verification.
-        user.setActive(true);
+        // Anyone may request any advertised staff role. Publicly requested
+        // ADMIN accounts must not grant themselves administrative access.
+        // Bootstrap is restricted to the configured email and only while no
+        // active ADMIN exists; all later ADMIN requests need admin approval.
+        boolean bootstrapAdmin = "ADMIN".equals(role)
+                && StringUtils.hasText(bootstrapAdminEmail)
+                && email.equalsIgnoreCase(bootstrapAdminEmail.trim())
+                && !userRepository.existsByRoleAndActiveTrue("ADMIN");
+        user.setActive(!"ADMIN".equals(role) || bootstrapAdmin);
 
         try {
             userRepository.saveAndFlush(user);
@@ -259,9 +273,12 @@ public class RegistrationService {
 
         otpRepository.delete(verification);
 
-        logger.info(
-                "Registration completed successfully for role {}.",
-                role);
+        logger.info("Registration completed for role {} (active: {}).",
+                role, user.isActive());
+
+        if ("ADMIN".equals(role) && !user.isActive()) {
+            return "Email verified. Your administrator account is pending approval by an existing administrator.";
+        }
 
         return "Email verified and account created successfully. You can now log in.";
     }
