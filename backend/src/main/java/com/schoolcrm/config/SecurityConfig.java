@@ -21,121 +21,59 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain securityFilterChain(
-            HttpSecurity http,
-            JwtAuthenticationConverter jwtAuthenticationConverter)
-            throws Exception {
-
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthenticationConverter jwtAuthenticationConverter) throws Exception {
         http
-            .cors(cors ->
-                cors.configurationSource(corsConfigurationSource())
-            )
+            .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .csrf(csrf -> csrf.disable())
-            .sessionManagement(session ->
-                session.sessionCreationPolicy(
-                    SessionCreationPolicy.STATELESS)
-            )
+            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
+                .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/", "/api/public/health").permitAll()
+                .requestMatchers(HttpMethod.POST,
+                    "/api/auth/login", "/api/auth/demo-login", "/api/auth/register",
+                    "/api/auth/verify-otp", "/api/auth/forgot-password",
+                    "/api/auth/verify-reset-otp", "/api/auth/reset-password").permitAll()
 
-                .dispatcherTypeMatchers(DispatcherType.ERROR)
-                    .permitAll()
-
-                .requestMatchers(HttpMethod.OPTIONS, "/**")
-                    .permitAll()
-
-                .requestMatchers(
-                    HttpMethod.GET,
-                    "/",
-                    "/api/public/health"
-                ).permitAll()
-
-                // Public authentication and registration endpoints.
-                // These endpoints validate user input before generating JWTs.
-                .requestMatchers(
-                    HttpMethod.POST,
-                    "/api/auth/login",
-                    "/api/auth/demo-login",
-                    "/api/auth/register",
-                    "/api/auth/verify-otp",
-                    "/api/auth/forgot-password",
-                    "/api/auth/verify-reset-otp",
-                    "/api/auth/reset-password"
-                ).permitAll()
-
-                // ADMIN-only endpoints.
-                .requestMatchers("/api/admin/**")
-                    .hasRole("ADMIN")
-
-                // TEACHER and ADMIN endpoints.
-                .requestMatchers("/api/teacher/**")
-                    .hasAnyRole("ADMIN", "TEACHER")
-
-                // OFFICE and ADMIN endpoints.
-                .requestMatchers("/api/office/**")
-                    .hasAnyRole("ADMIN", "OFFICE")
-
-                // Tuition program endpoints.
-                .requestMatchers(
-                    HttpMethod.GET,
-                    "/api/tuition/programs"
-                ).hasAnyRole("ADMIN", "OFFICE", "TEACHER")
-
-                // All remaining protected endpoints.
-                // DEMO is intentionally excluded.
-                .anyRequest()
-                    .hasAnyRole("ADMIN", "TEACHER", "OFFICE")
+                // Role-specific API access. UI navigation is only a convenience;
+                // all sensitive access is enforced here by the JWT role.
+                .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                .requestMatchers("/api/teacher/**").hasAnyRole("ADMIN", "TEACHER")
+                .requestMatchers("/api/office/**").hasAnyRole("ADMIN", "OFFICE")
+                .requestMatchers(HttpMethod.GET, "/api/dashboard/summary").hasAnyRole("ADMIN", "TEACHER", "OFFICE")
+                .requestMatchers(HttpMethod.GET, "/api/students/**", "/api/attendance/**").hasAnyRole("ADMIN", "TEACHER", "OFFICE")
+                .requestMatchers(HttpMethod.POST, "/api/attendance/class-register").hasAnyRole("ADMIN", "TEACHER", "OFFICE")
+                .requestMatchers(HttpMethod.POST, "/api/students/**").hasAnyRole("ADMIN", "OFFICE")
+                .requestMatchers(HttpMethod.PUT, "/api/students/**").hasAnyRole("ADMIN", "OFFICE")
+                .requestMatchers(HttpMethod.DELETE, "/api/students/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.PUT, "/api/attendance/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/api/attendance/**").hasRole("ADMIN")
+                .requestMatchers("/api/parents/**").hasAnyRole("ADMIN", "OFFICE")
+                .requestMatchers("/api/fees/**", "/api/fee-payments/**", "/api/daycare/**").hasAnyRole("ADMIN", "OFFICE")
+                .requestMatchers("/api/expenses/**", "/api/staff/**", "/api/salary/**").hasRole("ADMIN")
+                .requestMatchers("/api/enquiries/**", "/api/messages/**").hasAnyRole("ADMIN", "OFFICE")
+                .requestMatchers(HttpMethod.GET, "/api/calendar/**", "/api/reports/**").hasAnyRole("ADMIN", "TEACHER", "OFFICE")
+                .requestMatchers(HttpMethod.POST, "/api/calendar/**").hasAnyRole("ADMIN", "OFFICE")
+                .requestMatchers(HttpMethod.PUT, "/api/calendar/**").hasAnyRole("ADMIN", "OFFICE")
+                .requestMatchers(HttpMethod.DELETE, "/api/calendar/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/tuition/programs").hasAnyRole("ADMIN", "OFFICE", "TEACHER")
+                .anyRequest().hasAnyRole("ADMIN", "TEACHER", "OFFICE")
             )
-            .oauth2ResourceServer(oauth2 ->
-                oauth2.jwt(jwt ->
-                    jwt.jwtAuthenticationConverter(
-                        jwtAuthenticationConverter)
-                )
-            )
+            .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)))
             .httpBasic(basic -> basic.disable())
             .formLogin(form -> form.disable());
-
         return http.build();
     }
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
-
         CorsConfiguration configuration = new CorsConfiguration();
-
-        configuration.setAllowedOriginPatterns(
-            List.of(
-                "http://localhost:*",
-                "http://127.0.0.1:*",
-                "https://*.duckdns.org",
-                "https://lexiskidscrm.duckdns.org"
-            )
-        );
-
-        configuration.setAllowedMethods(
-            List.of(
-                "GET",
-                "POST",
-                "PUT",
-                "PATCH",
-                "DELETE",
-                "OPTIONS"
-            )
-        );
-
-        configuration.setAllowedHeaders(
-            List.of(
-                "Authorization",
-                "Content-Type"
-            )
-        );
-
+        configuration.setAllowedOriginPatterns(List.of("http://localhost:*", "http://127.0.0.1:*", "https://*.duckdns.org", "https://lexiskidscrm.duckdns.org"));
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type"));
         configuration.setAllowCredentials(false);
-
-        UrlBasedCorsConfigurationSource source =
-            new UrlBasedCorsConfigurationSource();
-
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
-
         return source;
     }
 }
