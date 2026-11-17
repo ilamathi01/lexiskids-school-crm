@@ -1,148 +1,129 @@
 import { useEffect, useState } from "react";
-import { BarChart3, ChevronRight, Check } from "lucide-react";
-import { classes, initialStudents, type ClassName } from "@/data/students";
+import { BarChart3, Check, ChevronRight } from "lucide-react";
+import { classes, type ClassName, type Student } from "@/data/students";
 import { Card, PageHeader, PrimaryButton } from "@/components/shell/ui";
 import { reportToday } from "@/lib/report-period";
-import { saveClassAttendance } from "@/lib/attendance-store";
+import { loadAttendance, saveClassAttendance, type AttendanceStatus, type AttendanceRecord } from "@/lib/attendance-store";
 import { ClassAttendanceReport, MonthlyAttendanceReport } from "./AttendanceReports";
 import { DaycareAttendance } from "./DaycareAttendance";
 import { loadStudents } from "@/lib/student-store";
 
 const statuses = ["Present", "Absent", "Leave", "Late"] as const;
 type Status = (typeof statuses)[number];
-const styles: Record<Status, { on: string; text: string; soft: string }> = {
-  Present: { on: "bg-income text-primary-foreground", text: "text-income", soft: "bg-income-soft" },
-  Absent: { on: "bg-pending text-primary-foreground", text: "text-pending", soft: "bg-pending-soft" },
-  Leave: { on: "bg-expense text-primary-foreground", text: "text-expense", soft: "bg-expense-soft" },
-  Late: { on: "bg-activity text-primary-foreground", text: "text-activity", soft: "bg-activity-soft" },
+const styles: Record<Status, { text: string; soft: string }> = {
+  Present: { text: "text-income", soft: "bg-income-soft" },
+  Absent: { text: "text-pending", soft: "bg-pending-soft" },
+  Leave: { text: "text-expense", soft: "bg-expense-soft" },
+  Late: { text: "text-activity", soft: "bg-activity-soft" },
 };
-const active = initialStudents.filter((s) => s.status === "Active");
 const todayIso = () => reportToday();
 
 export function AttendanceModule() {
-  const [students, setStudents] = useState(initialStudents);
+  const [students, setStudents] = useState<Student[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [careDate, setCareDate] = useState(todayIso());
-  useEffect(() => setStudents(loadStudents()), []);
   const [tab, setTab] = useState<"Class" | "Daycare">("Class");
   const [cls, setCls] = useState<ClassName | null>(null);
   const [report, setReport] = useState<"monthly" | "class" | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    loadStudents()
+      .then((rows) => { if (active) setStudents(rows); })
+      .catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : "Unable to load students."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
   if (report === "monthly") return <MonthlyAttendanceReport onBack={() => setReport(null)} />;
   if (report === "class") return <ClassAttendanceReport onBack={() => setReport(null)} />;
+  if (cls) return <MarkAttendance cls={cls} students={students.filter((student) => student.status === "Active" && student.className === cls)} onBack={() => setCls(null)} />;
 
-  if (cls) return <MarkAttendance cls={cls} onBack={() => setCls(null)} />;
-
-  return (
-    <>
-      <PageHeader title="Attendance" />
-      <div className="page-content space-y-3 pt-3">
-        <div className="grid grid-cols-2 rounded-[12px] bg-muted p-1">
-          {(["Class", "Daycare"] as const).map((t) => (
-            <button key={t} onClick={() => setTab(t)} className={`h-10 rounded-[10px] text-[13px] font-bold ${tab === t ? "bg-card text-primary shadow-card" : "text-muted-foreground"}`}>{t === "Class" ? "Class attendance" : "Daycare"}</button>
-          ))}
-        </div>
-        {tab === "Class" ? (
-          <>
-            <p className="px-1 text-[13px] font-bold text-ink">Select class</p>
-            <div className="class-grid gap-2.5">
-              {classes.map((c) => {
-                const n = active.filter((s) => s.className === c).length;
-                return (
-                  <button key={c} onClick={() => setCls(c)} className="text-left">
-                    <Card className="flex min-h-[62px] items-center justify-between px-3.5 py-3">
-                      <div><p className="text-[13px] font-bold text-ink">{c}</p><p className="text-[11px] text-muted-foreground">{n} students</p></div>
-                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                    </Card>
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        ) : <><input type="date" aria-label="Daycare attendance date" max={todayIso()} value={careDate} onChange={(e) => setCareDate(e.target.value)} className="h-9 rounded-lg border border-border bg-card px-3 text-[12px]" /><DaycareAttendance students={students} date={careDate} /></>}
-        <p className="px-1 pt-2 text-[13px] font-bold text-ink">Reports</p>
-        <div className="record-grid gap-2.5">
-          {([["monthly", "Monthly Report", "Month-wise attendance for all classes"], ["class", "Class-wise Report", "Per-student totals for one class"]] as const).map(([id, r, sub]) => (
-            <button key={id} onClick={() => setReport(id)} className="block w-full cursor-pointer rounded-[14px] text-left transition-shadow hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><Card className="flex min-h-[60px] items-center gap-3 px-3.5 py-2.5">
-              <span className="grid h-10 w-10 place-items-center rounded-[10px] bg-primary-soft text-primary"><BarChart3 className="h-[18px] w-[18px]" /></span>
-              <div className="flex-1"><p className="text-[13px] font-bold text-ink">{r}</p><p className="text-[11px] text-muted-foreground">{sub}</p></div>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-            </Card></button>
-          ))}
-        </div>
+  return <>
+    <PageHeader title="Attendance" />
+    <div className="page-content space-y-3 pt-3">
+      {error && <p role="alert" className="rounded-lg bg-pending-soft p-3 text-sm text-pending">{error}</p>}
+      <div className="grid grid-cols-2 rounded-[12px] bg-muted p-1">
+        {(["Class", "Daycare"] as const).map((item) => <button key={item} type="button" onClick={() => setTab(item)} className={`h-11 rounded-[10px] text-[13px] font-bold ${tab === item ? "bg-card text-primary shadow-card" : "text-muted-foreground"}`}>{item}</button>)}
       </div>
-    </>
-  );
+      {tab === "Class" ? <>
+        <p className="px-1 text-[13px] font-bold text-ink">Select class</p>
+        {loading ? <p className="p-4 text-sm text-muted-foreground">Loading students…</p> : <div className="class-grid gap-2.5">
+          {classes.map((className) => {
+            const count = students.filter((student) => student.status === "Active" && student.className === className).length;
+            return <button key={className} type="button" onClick={() => setCls(className)} className="text-left"><Card className="flex min-h-[62px] items-center justify-between px-3.5 py-3"><div><p className="text-[13px] font-bold text-ink">{className}</p><p className="text-[11px] text-muted-foreground">{count} students</p></div><ChevronRight className="h-4 w-4 text-muted-foreground" /></Card></button>;
+          })}
+        </div>}
+      </> : <>
+        <input type="date" aria-label="Daycare attendance date" max={todayIso()} value={careDate} onChange={(event) => setCareDate(event.target.value)} className="h-11 rounded-lg border border-border px-3" />
+        <DaycareAttendance students={students} date={careDate} />
+      </>}
+      <p className="px-1 pt-2 text-[13px] font-bold text-ink">Reports</p>
+      <div className="record-grid gap-2.5">{([ ["monthly", "Monthly Report", "Month-wise attendance for all classes"], ["class", "Class-wise Report", "Per-student totals for one class"] ] as const).map(([id, title, subtitle]) => <button key={id} type="button" onClick={() => setReport(id)} className="block w-full text-left"><Card className="flex items-center gap-3 p-3"><span className="grid h-10 w-10 place-items-center rounded-[10px] bg-primary-soft text-primary"><BarChart3 className="h-[18px] w-[18px]" /></span><span className="flex-1"><span className="block text-[13px] font-bold">{title}</span><span className="text-[11px] text-muted-foreground">{subtitle}</span></span><ChevronRight className="h-4 w-4 text-muted-foreground" /></Card></button>)}</div>
+    </div>
+  </>;
 }
 
-function MarkAttendance({ cls, onBack }: { cls: ClassName; onBack: () => void }) {
-  const list = active.filter((s) => s.className === cls);
-  const allPresent = () => Object.fromEntries(list.map((s) => [s.id, "Present"])) as Record<string, Status>;
+function MarkAttendance({ cls, students, onBack }: { cls: ClassName; students: Student[]; onBack: () => void }) {
   const [date, setDate] = useState(todayIso());
-  const [marks, setMarks] = useState<Record<string, Status>>(allPresent);
+  const [marks, setMarks] = useState<Record<string, Status>>({});
   const [remarks, setRemarks] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState(false);
-  const set = (id: string, st: Status) => { setMarks({ ...marks, [id]: st }); setSaved(false); };
-  const totals = statuses.map((st) => [st, Object.values(marks).filter((m) => m === st).length] as const);
-  const btn = "flex h-10 items-center justify-center gap-2 rounded-[10px] px-4 text-[13px] font-bold";
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
 
-  return (
-    <>
-      <PageHeader title={`${cls} · Attendance sheet`} onBack={onBack}
-        action={<input type="date" value={date} onChange={(e) => { setDate(e.target.value); setSaved(false); }} aria-label="Attendance date" className="h-9 rounded-full bg-primary-soft px-3 text-[11px] font-semibold text-primary outline-none" />} />
-      <div className="page-content space-y-3 pt-3">
-        <div className="grid grid-cols-4 gap-2">
-          {totals.map(([st, n]) => (
-            <div key={st} className={`rounded-[12px] py-2 text-center ${styles[st].soft}`}>
-              <p className={`text-lg font-bold ${styles[st].text}`}>{n}</p>
-              <p className={`text-[10px] font-semibold ${styles[st].text}`}>{st}</p>
-            </div>
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button onClick={() => { setMarks(allPresent()); setSaved(false); }} className={`${btn} border border-income bg-income-soft text-income`}><Check className="h-4 w-4" /> Mark All Present</button>
-          <button onClick={() => { setMarks(allPresent()); setRemarks({}); setSaved(false); }} className={`${btn} border border-border bg-card text-ink`}>Reset</button>
-          <PrimaryButton onClick={() => { saveClassAttendance(date, cls, list.map((s) => ({ date, studentId: s.id, studentName: s.name, className: cls, status: marks[s.id] ?? "Present", remarks: remarks[s.id] ?? "" }))); setSaved(true); }} className="ml-auto">
-            {saved ? "✓ Attendance saved" : "Save Attendance"}
-          </PrimaryButton>
-        </div>
-        <Card className="overflow-x-auto p-0">
-          <table className="w-full min-w-[640px] border-collapse text-[12.5px]">
-            <thead>
-              <tr className="bg-muted text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-                <th className="px-3 py-2.5">Student Name</th><th className="px-3 py-2.5">Student ID</th><th className="px-3 py-2.5">Class</th>
-                {statuses.map((st) => <th key={st} className={`px-2 py-2.5 text-center ${styles[st].text}`}>{st}</th>)}
-                <th className="px-3 py-2.5">Remarks</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((s) => (
-                <tr key={s.id} className="border-t border-border hover:bg-muted/50">
-                  <td className="px-3 py-2 font-bold text-ink">{s.name}</td>
-                  <td className="px-3 py-2 text-muted-foreground">{s.id}</td>
-                  <td className="px-3 py-2 text-muted-foreground">{s.className}</td>
-                  {statuses.map((st) => {
-                    const on = marks[s.id] === st;
-                    return (
-                      <td key={st} className="px-2 py-2 text-center">
-                        <label className="inline-grid cursor-pointer place-items-center">
-                          <input type="checkbox" checked={on} onChange={() => set(s.id, st)} aria-label={`${s.name} ${st}`} className="peer sr-only" />
-                          <span className={`grid h-[18px] w-[18px] place-items-center rounded-[4px] border-2 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-1 ${on ? `${styles[st].on} border-transparent` : "border-border bg-card"}`}>
-                            {on && <Check className="h-3 w-3" strokeWidth={3.5} />}
-                          </span>
-                        </label>
-                      </td>
-                    );
-                  })}
-                  <td className="px-3 py-2">
-                    <input value={remarks[s.id] ?? ""} onChange={(e) => { setRemarks({ ...remarks, [s.id]: e.target.value }); setSaved(false); }} placeholder="Add remark" aria-label={`${s.name} remarks`} className="h-8 w-full min-w-[120px] rounded-[8px] border border-border bg-card px-2 text-[12px] outline-none focus:border-primary" />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {list.length === 0 && <p className="py-8 text-center text-[13px] text-muted-foreground">No active students in this class.</p>}
-        </Card>
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    loadAttendance().then((rows) => {
+      if (!active) return;
+      const existing = rows.filter((row) => row.date === date && row.className === cls);
+      const nextMarks: Record<string, Status> = Object.fromEntries(students.map((student) => [student.id, "Present"]));
+      const nextRemarks: Record<string, string> = {};
+      existing.forEach((row) => {
+        if (students.some((student) => student.id === row.studentId)) {
+          nextMarks[row.studentId] = row.status;
+          if (row.remarks) nextRemarks[row.studentId] = row.remarks;
+        }
+      });
+      setMarks(nextMarks);
+      setRemarks(nextRemarks);
+      setError("");
+    }).catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : "Unable to load saved attendance."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [date, cls, students]);
+
+  const totals = statuses.map((status) => [status, Object.values(marks).filter((mark) => mark === status).length] as const);
+  const updateMark = (id: string, status: Status) => { setMarks((previous) => ({ ...previous, [id]: status })); setSaved(false); };
+  const save = async () => {
+    setSaving(true); setError("");
+    try {
+      const records: AttendanceRecord[] = students.map((student) => ({ date, studentId: student.id, studentName: student.name, className: cls, status: marks[student.id] ?? "Present", remarks: remarks[student.id] ?? "" }));
+      await saveClassAttendance(date, cls, records);
+      setSaved(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to save attendance.");
+    } finally { setSaving(false); }
+  };
+
+  return <>
+    <PageHeader title={`${cls} · Attendance`} onBack={onBack} action={<input type="date" value={date} onChange={(event) => { setDate(event.target.value); setSaved(false); }} aria-label="Attendance date" className="h-10 max-w-36 rounded-full bg-primary-soft px-2 text-xs" />} />
+    <div className="page-content space-y-3 pt-3">
+      {error && <p role="alert" className="rounded-lg bg-pending-soft p-3 text-sm text-pending">{error}</p>}
+      <div className="grid grid-cols-4 gap-2">{totals.map(([status, count]) => <div key={status} className={`rounded-[12px] py-2 text-center ${styles[status].soft}`}><p className={`text-lg font-bold ${styles[status].text}`}>{count}</p><p className={`text-[10px] font-semibold ${styles[status].text}`}>{status}</p></div>)}</div>
+      <div className="sticky top-14 z-[1] flex flex-wrap gap-2 rounded-xl bg-background/95 py-2">
+        <PrimaryButton onClick={() => { setMarks(Object.fromEntries(students.map((student) => [student.id, "Present"]))); setSaved(false); }}>Mark all present</PrimaryButton>
+        <PrimaryButton variant="ghost" className="border border-border bg-card" onClick={() => { setMarks(Object.fromEntries(students.map((student) => [student.id, "Present"]))); setRemarks({}); setSaved(false); }}>Reset</PrimaryButton>
+        <PrimaryButton disabled={saving || loading || students.length === 0} onClick={() => void save()}>{saving ? "Saving…" : saved ? "✓ Attendance saved" : "Save attendance"}</PrimaryButton>
       </div>
-    </>
-  );
+      {loading && <p className="text-sm text-muted-foreground">Loading saved register…</p>}
+      <div className="space-y-2">{students.map((student) => <Card key={student.id} className="space-y-3 p-3"><div className="flex items-center justify-between gap-2"><div className="min-w-0"><p className="truncate text-sm font-bold text-ink">{student.name}</p><p className="text-xs text-muted-foreground">{student.id} · {cls}</p></div><select aria-label={`${student.name} attendance`} value={marks[student.id] ?? "Present"} onChange={(event) => updateMark(student.id, event.target.value as AttendanceStatus)} className="h-11 min-w-32 rounded-lg border border-border bg-card px-2 text-sm">{statuses.map((status) => <option key={status}>{status}</option>)}</select></div><input value={remarks[student.id] ?? ""} onChange={(event) => { setRemarks((previous) => ({ ...previous, [student.id]: event.target.value })); setSaved(false); }} placeholder="Add note (optional)" aria-label={`${student.name} note`} className="h-11 w-full rounded-lg border border-border px-3 text-sm" /></Card>)}
+        {!students.length && !loading && <Card className="p-6 text-center text-sm text-muted-foreground">No active students in this class.</Card>}
+      </div>
+      {students.length > 0 && <button type="button" onClick={() => void save()} disabled={saving || loading} className="fixed bottom-20 right-4 z-10 inline-flex h-12 items-center gap-2 rounded-full bg-primary px-5 font-bold text-primary-foreground shadow-lg md:static"><Check className="h-4 w-4" />{saving ? "Saving…" : "Save register"}</button>}
+    </div>
+  </>;
 }
-
