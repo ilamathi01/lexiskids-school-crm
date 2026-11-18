@@ -1,4 +1,3 @@
-
 package com.schoolcrm.controller;
 
 import com.schoolcrm.dto.OtpRequest;
@@ -69,6 +68,20 @@ public class RegistrationController {
                         "message",
                         exception.getMessage() == null
                                 ? "Invalid request"
+                                : exception.getMessage()
+                ));
+    }
+
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<Map<String, String>> handleServiceIssue(
+            IllegalStateException exception) {
+
+        return ResponseEntity
+                .status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Map.of(
+                        "message",
+                        exception.getMessage() == null
+                                ? "Service unavailable"
                                 : exception.getMessage()
                 ));
     }

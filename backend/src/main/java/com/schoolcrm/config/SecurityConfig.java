@@ -1,4 +1,3 @@
-
 package com.schoolcrm.config;
 
 import java.util.List;
@@ -50,8 +49,8 @@ public class SecurityConfig {
                     "/api/public/health"
                 ).permitAll()
 
-                // Public authentication endpoints.
-                // These endpoints must perform their own validation.
+                // Public authentication and registration endpoints.
+                // These endpoints validate user input before generating JWTs.
                 .requestMatchers(
                     HttpMethod.POST,
                     "/api/auth/login",
