@@ -108,16 +108,13 @@ public class RegistrationService {
                         .trim()
                         .toUpperCase(Locale.ROOT);
 
-<<<<<<< HEAD
-        // Public registration cannot create ADMIN accounts.
-        if (!role.equals("TEACHER")
-                && !role.equals("OFFICE")) {
-=======
+        if ("OFFICE_ADMIN".equals(role)) {
+            role = "OFFICE";
+        }
+
         if (!role.equals("ADMIN")
                 && !role.equals("TEACHER")
                 && !role.equals("OFFICE")) {
-
->>>>>>> origin/master
             throw new IllegalArgumentException(
                     "Invalid registration role");
         }
@@ -222,6 +219,9 @@ public class RegistrationService {
         }
 
         String role = verification.getPendingRole();
+        if ("OFFICE_ADMIN".equals(role)) {
+            role = "OFFICE";
+        }
 
         if (!StringUtils.hasText(verification.getPendingFullName())
                 || !StringUtils.hasText(

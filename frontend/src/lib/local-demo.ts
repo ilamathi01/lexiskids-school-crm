@@ -1,4 +1,3 @@
-
 const enabledKey = "playschool-local-demo-enabled";
 const sessionKey = "playschool-local-demo-session";
 
@@ -7,25 +6,21 @@ const usernameKey = "schoolCrmUsername";
 const roleKey = "schoolCrmRole";
 
 /**
- * Local Demo checkbox is available in the browser,
- * including on the deployed website.
- *
- * Actual demo authentication is validated by the backend.
+ * Local Demo checkbox is available in development environments.
  */
 export function localDemoAvailable(): boolean {
-  return typeof window !== "undefined";
+  return Boolean(import.meta.env?.DEV) && typeof window !== "undefined";
 }
 
 /**
  * Enable or disable Local Demo mode.
  */
 export function enableLocalDemo(enabled: boolean): void {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || !localDemoAvailable()) return;
 
   if (enabled) {
     // Clear any previous session before switching login modes.
     clearAuthenticationSession();
-
     window.sessionStorage.setItem(enabledKey, "true");
     return;
   }
@@ -37,7 +32,7 @@ export function enableLocalDemo(enabled: boolean): void {
  * Check whether the Local Demo checkbox is enabled.
  */
 export function localDemoEnabled(): boolean {
-  if (typeof window === "undefined") return false;
+  if (typeof window === "undefined" || !localDemoAvailable()) return false;
 
   return window.sessionStorage.getItem(enabledKey) === "true";
 }
@@ -85,6 +80,32 @@ export function startLocalDemoSession(
   window.sessionStorage.setItem(tokenKey, token);
   window.sessionStorage.setItem(usernameKey, username);
   window.sessionStorage.setItem(roleKey, "DEMO");
+}
+
+/**
+ * Sign in using demo credentials with an optional authenticator function.
+ */
+export async function signInLocalDemo(
+  username: string,
+  password: string,
+  authenticate?: (
+    username: string,
+    password: string,
+  ) => Promise<{ token?: string; username?: string; role?: string } | null>,
+): Promise<boolean> {
+  if (!localDemoEnabled()) return false;
+  if (!authenticate) return false;
+
+  try {
+    const result = await authenticate(username, password);
+    if (!result || !result.token || !result.token.trim() || result.role !== "DEMO") {
+      return false;
+    }
+    startLocalDemoSession(result.token, result.username || username);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**

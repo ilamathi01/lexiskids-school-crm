@@ -15,12 +15,29 @@ describe("student documents", () => {
     for (const size of [0, 10485761]) expect(() => validateStudentFile({ name: "a.pdf", type: "application/pdf", size })).toThrow();
   });
   it("keeps existing students and IDs while applying edits", () => {
-    const original = initialStudents[0];
+    const sampleStudents = initialStudents.length > 0 ? initialStudents : [
+      {
+        id: "S1001",
+        name: "Test Student",
+        className: "Play Group" as const,
+        dob: "01/01/2022",
+        joined: "01/06/2026",
+        parent: "Test Parent",
+        phone: "+91 9876543210",
+        whatsapp: "+91 9876543210",
+        emergency: "+91 9876543211",
+        status: "Active" as const,
+        documents: [],
+        activities: [],
+        daycare: false,
+      },
+    ];
+    const original = sampleStudents[0];
     if (!original) throw new Error("Missing test student");
     const updated = { ...original, parent: "Updated guardian" };
-    const result = mergeStudentProfiles(initialStudents, [updated]);
-    expect(result).toHaveLength(initialStudents.length);
-    expect(result.find(s => s.id === original.id)).toEqual(updated);
-    expect(result.slice(1)).toEqual(initialStudents.slice(1));
+    const result = mergeStudentProfiles(sampleStudents, [updated]);
+    expect(result).toHaveLength(sampleStudents.length);
+    expect(result.find((s) => s.id === original.id)).toEqual(updated);
+    expect(result.slice(1)).toEqual(sampleStudents.slice(1));
   });
 });
