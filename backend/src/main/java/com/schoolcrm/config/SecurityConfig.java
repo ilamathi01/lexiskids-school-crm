@@ -1,3 +1,4 @@
+
 package com.schoolcrm.config;
 
 import java.util.List;
@@ -37,22 +38,24 @@ public class SecurityConfig {
             )
             .authorizeHttpRequests(auth -> auth
 
-                // Allow Spring error dispatches
                 .dispatcherTypeMatchers(DispatcherType.ERROR)
                     .permitAll()
 
-                // Allow CORS preflight requests
                 .requestMatchers(HttpMethod.OPTIONS, "/**")
                     .permitAll()
 
-                // Public backend root and health check endpoints
-                .requestMatchers(HttpMethod.GET, "/", "/api/public/health")
-                    .permitAll()
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/",
+                    "/api/public/health"
+                ).permitAll()
 
-                // Public login and OTP registration endpoints
+                // Public authentication endpoints.
+                // These endpoints must perform their own validation.
                 .requestMatchers(
                     HttpMethod.POST,
                     "/api/auth/login",
+                    "/api/auth/demo-login",
                     "/api/auth/register",
                     "/api/auth/verify-otp",
                     "/api/auth/forgot-password",
@@ -60,24 +63,28 @@ public class SecurityConfig {
                     "/api/auth/reset-password"
                 ).permitAll()
 
-                // Admin-only APIs
+                // ADMIN-only endpoints.
                 .requestMatchers("/api/admin/**")
                     .hasRole("ADMIN")
 
-                // Teacher APIs
+                // TEACHER and ADMIN endpoints.
                 .requestMatchers("/api/teacher/**")
                     .hasAnyRole("ADMIN", "TEACHER")
 
-                // Office APIs
+                // OFFICE and ADMIN endpoints.
                 .requestMatchers("/api/office/**")
                     .hasAnyRole("ADMIN", "OFFICE")
 
-                // Tuition programs
-                .requestMatchers("/api/tuition/programs")
-                    .hasAnyRole("ADMIN", "OFFICE", "TEACHER")
+                // Tuition program endpoints.
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/tuition/programs"
+                ).hasAnyRole("ADMIN", "OFFICE", "TEACHER")
 
-                // All remaining endpoints require authentication
-                .anyRequest().authenticated()
+                // All remaining protected endpoints.
+                // DEMO is intentionally excluded.
+                .anyRequest()
+                    .hasAnyRole("ADMIN", "TEACHER", "OFFICE")
             )
             .oauth2ResourceServer(oauth2 ->
                 oauth2.jwt(jwt ->
@@ -96,7 +103,6 @@ public class SecurityConfig {
 
         CorsConfiguration configuration = new CorsConfiguration();
 
-        // Local React / Vite development origins and Production DuckDNS domain
         configuration.setAllowedOriginPatterns(
             List.of(
                 "http://localhost:*",

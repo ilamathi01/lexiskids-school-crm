@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { clearLocalDemo, hasLocalDemoSession } from "@/lib/local-demo";
 
+import { clearLocalDemo } from "@/lib/local-demo";
+
 export function useLogout() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -13,6 +15,7 @@ export function useLogout() {
   async function logout() {
     if (pending) return;
     setPending(true);
+<<<<<<< HEAD
     await queryClient.cancelQueries();
     queryClient.clear();
     if (hasLocalDemoSession()) {
@@ -21,6 +24,24 @@ export function useLogout() {
       router.clearCache();
       await router.invalidate();
       toast.success("Logged out successfully");
+=======
+
+    try {
+      // Clear demo session and demo authentication if applicable.
+      clearLocalDemo();
+
+      // Clear all application authentication values.
+      sessionStorage.removeItem("schoolCrmToken");
+      sessionStorage.removeItem("schoolCrmUsername");
+      sessionStorage.removeItem("schoolCrmRole");
+
+      // Return to the login page.
+      await navigate({
+        to: "/auth",
+        replace: true,
+      });
+    } finally {
+>>>>>>> origin/master
       setPending(false);
       return;
     }

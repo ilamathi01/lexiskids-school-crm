@@ -1,10 +1,11 @@
+
 package com.schoolcrm.entity;
 
 import jakarta.persistence.*;
 import java.time.LocalDate;
 
 @Entity
-@Table(name = "CRM_STUDENTS")
+@Table(name = "crm_students")
 public class Student {
 
     @Id
@@ -14,35 +15,62 @@ public class Student {
     )
     @SequenceGenerator(
         name = "student_seq_generator",
-        sequenceName = "CRM_STUDENT_SEQ",
+        sequenceName = "crm_student_seq",
         allocationSize = 1
     )
-    @Column(name = "ID")
+    @Column(name = "id")
     private Long id;
 
-    @Column(name = "NAME", nullable = false)
+    @Column(name = "name")
     private String studentName;
 
-    @Column(name = "CLASS_NAME")
+    @Column(name = "class_name")
     private String className;
 
-    @Column(name = "DATE_OF_BIRTH")
+    @Column(name = "date_of_birth")
     private LocalDate dateOfBirth;
 
-    @Column(name = "JOINING_DATE")
+    @Column(name = "joining_date")
     private LocalDate joiningDate;
 
-    @Column(name = "STATUS", nullable = false)
+    @Column(name = "status")
     private String status;
 
-    @Column(name = "PARENT_ID", nullable = false)
+    @Column(name = "parent_id")
     private Long parentId;
 
-    @Column(name = "EMERGENCY_CONTACT")
+    @Column(name = "parent_name")
+    private String parentName;
+
+    @Column(name = "phone")
+    private String phone;
+
+    @Column(name = "whatsapp")
+    private String whatsapp;
+
+    @Column(name = "emergency_contact")
     private String emergencyContact;
 
-    @Column(name = "EMERGENCY_CONTACT_NAME")
+    @Column(name = "emergency_contact_name")
     private String emergencyContactName;
+
+    @Column(name = "activities")
+    private String activities;
+
+    @Column(name = "documents")
+    private String documents;
+
+    @Column(name = "daycare")
+    private Short daycare;
+
+    @Column(name = "activities_json")
+    private String activitiesJson;
+
+    @Column(name = "documents_json")
+    private String documentsJson;
+
+    @Column(name = "is_daycare")
+    private Boolean isDaycare;
 
     public Student() {
     }
@@ -99,6 +127,30 @@ public class Student {
         this.parentId = parentId;
     }
 
+    public String getParentName() {
+        return parentName;
+    }
+
+    public void setParentName(String parentName) {
+        this.parentName = parentName;
+    }
+
+    public String getPhone() {
+        return phone;
+    }
+
+    public void setPhone(String phone) {
+        this.phone = phone;
+    }
+
+    public String getWhatsapp() {
+        return whatsapp;
+    }
+
+    public void setWhatsapp(String whatsapp) {
+        this.whatsapp = whatsapp;
+    }
+
     public String getEmergencyContact() {
         return emergencyContact;
     }
@@ -113,5 +165,53 @@ public class Student {
 
     public void setEmergencyContactName(String emergencyContactName) {
         this.emergencyContactName = emergencyContactName;
+    }
+
+    public String getActivities() {
+        return activities;
+    }
+
+    public void setActivities(String activities) {
+        this.activities = activities;
+    }
+
+    public String getDocuments() {
+        return documents;
+    }
+
+    public void setDocuments(String documents) {
+        this.documents = documents;
+    }
+
+    public Short getDaycare() {
+        return daycare;
+    }
+
+    public void setDaycare(Short daycare) {
+        this.daycare = daycare;
+    }
+
+    public String getActivitiesJson() {
+        return activitiesJson;
+    }
+
+    public void setActivitiesJson(String activitiesJson) {
+        this.activitiesJson = activitiesJson;
+    }
+
+    public String getDocumentsJson() {
+        return documentsJson;
+    }
+
+    public void setDocumentsJson(String documentsJson) {
+        this.documentsJson = documentsJson;
+    }
+
+    public Boolean getIsDaycare() {
+        return isDaycare;
+    }
+
+    public void setIsDaycare(Boolean isDaycare) {
+        this.isDaycare = isDaycare;
     }
 }

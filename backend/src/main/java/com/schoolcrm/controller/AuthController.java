@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.*;
 import com.schoolcrm.dto.LoginRequest;
 import com.schoolcrm.dto.LoginResponse;
 import com.schoolcrm.service.AuthService;
+import com.schoolcrm.service.DemoAuthService;
 
 import jakarta.validation.Valid;
 
@@ -17,18 +18,30 @@ import jakarta.validation.Valid;
 public class AuthController {
 
     private final AuthService authService;
+    private final DemoAuthService demoAuthService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(
+            AuthService authService,
+            DemoAuthService demoAuthService) {
+
         this.authService = authService;
+        this.demoAuthService = demoAuthService;
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(
+    public ResponseEntity<LoginResponse> login(
             @Valid @RequestBody LoginRequest request) {
 
-        LoginResponse response = authService.login(request);
+        return ResponseEntity.ok(
+                authService.login(request));
+    }
 
-        return ResponseEntity.ok(response);
+    @PostMapping("/demo-login")
+    public ResponseEntity<LoginResponse> demoLogin(
+            @Valid @RequestBody LoginRequest request) {
+
+        return ResponseEntity.ok(
+                demoAuthService.login(request));
     }
 
     @ExceptionHandler(BadCredentialsException.class)
@@ -41,5 +54,6 @@ public class AuthController {
                         "Invalid username or password"));
     }
 
-    public record ErrorResponse(String message) {}
+    public record ErrorResponse(String message) {
+    }
 }

@@ -9,7 +9,19 @@ export type ModuleId =
   | "dashboard" | "students" | "attendance" | "fees" | "admissions"
   | "expenses" | "staff" | "calendar" | "reports" | "messages" | "more";
 
+<<<<<<< HEAD
 export const modules: { id: ModuleId; label: string; icon: LucideIcon }[] = [
+=======
+type UserRole = "ADMIN" | "TEACHER" | "OFFICE" | "DEMO";
+
+type ModuleItem = {
+  id: ModuleId;
+  label: string;
+  icon: LucideIcon;
+};
+
+export const modules: ModuleItem[] = [
+>>>>>>> origin/master
   { id: "dashboard", label: "Dashboard", icon: Home },
   { id: "students", label: "Students", icon: Users },
   { id: "attendance", label: "Attendance", icon: CalendarCheck },
@@ -25,7 +37,116 @@ export const modules: { id: ModuleId; label: string; icon: LucideIcon }[] = [
 const bottomIds: ModuleId[] = ["dashboard", "attendance", "fees", "admissions"];
 const moreModules = modules.filter((m) => !bottomIds.includes(m.id));
 
+<<<<<<< HEAD
 export function Sidebar({ active, onSelect, expanded, onToggle }: { active: ModuleId; onSelect: (id: ModuleId) => void; expanded: boolean; onToggle: () => void }) {
+=======
+  TEACHER: [
+    "dashboard",
+    "students",
+    "attendance",
+    "calendar",
+    "reports",
+  ],
+
+  OFFICE: [
+    "dashboard",
+    "admissions",
+    "fees",
+    "attendance",
+    "messages",
+    "calendar",
+  ],
+
+  // Local Demo can explore all CRM modules.
+  // Demo data isolation must be enforced separately.
+  DEMO: [
+    "dashboard",
+    "students",
+    "attendance",
+    "fees",
+    "admissions",
+    "expenses",
+    "staff",
+    "calendar",
+    "reports",
+    "messages",
+  ],
+};
+
+/**
+ * Read and validate the role stored after authentication.
+ */
+function getUserRole(): UserRole | null {
+  if (typeof window === "undefined") return null;
+
+  const role = window.sessionStorage
+    .getItem("schoolCrmRole")
+    ?.trim()
+    .toUpperCase()
+    .replace(/^ROLE_/, "");
+
+  if (
+    role === "ADMIN" ||
+    role === "TEACHER" ||
+    role === "OFFICE" ||
+    role === "DEMO"
+  ) {
+    return role;
+  }
+
+  return null;
+}
+
+/**
+ * Return the navigation items permitted for the current role.
+ */
+function getAllowedModules(): ModuleItem[] {
+  const role = getUserRole();
+
+  if (!role) return [];
+
+  const allowedIds = ROLE_MODULES[role];
+
+  return modules.filter((module) =>
+    allowedIds.includes(module.id),
+  );
+}
+
+const bottomIds: ModuleId[] = [
+  "dashboard",
+  "attendance",
+  "fees",
+  "admissions",
+];
+
+function getBottomModules(allowedModules: ModuleItem[]) {
+  return allowedModules.filter((module) =>
+    bottomIds.includes(module.id),
+  );
+}
+
+function getMoreModules(allowedModules: ModuleItem[]) {
+  return allowedModules.filter(
+    (module) => !bottomIds.includes(module.id),
+  );
+}
+
+type SidebarProps = {
+  active: ModuleId;
+  onSelect: (id: ModuleId) => void;
+  expanded: boolean;
+  onToggle: () => void;
+  allowedModules: ModuleItem[];
+};
+
+export function Sidebar({
+  active,
+  onSelect,
+  expanded,
+  onToggle,
+  allowedModules,
+}: SidebarProps) {
+>>>>>>> origin/master
   const { logout, pending } = useLogout();
   return (
     <aside className={`app-sidebar fixed inset-y-0 left-0 z-20 hidden flex-col overflow-y-auto border-r border-border bg-card md:flex ${expanded ? "is-expanded" : ""}`}>
@@ -62,8 +183,22 @@ export function MoreMenu({ open, onClose, onSelect, active }: { open: boolean; o
       <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-ink/40" />
       <div className="absolute inset-x-0 bottom-0 rounded-t-[20px] bg-card p-4 pb-6">
         <div className="mb-3 flex items-center justify-between">
+<<<<<<< HEAD
           <h2 className="text-[15px] font-bold text-ink">More</h2>
           <button onClick={onClose} aria-label="Close" className="grid h-11 w-11 place-items-center rounded-full text-muted-foreground"><X className="h-5 w-5" /></button>
+=======
+          <h2 className="text-[15px] font-bold text-ink">
+            More
+          </h2>
+
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            className="grid h-11 w-11 place-items-center rounded-full text-muted-foreground"
+          >
+            <X className="h-5 w-5" />
+          </button>
+>>>>>>> origin/master
         </div>
         <div className="grid grid-cols-3 gap-2.5">
           {moreModules.map(({ id, label, icon: Icon }) => (
@@ -106,14 +241,66 @@ export function BottomNavigation({ active, onSelect, onMore }: { active: ModuleI
 export function AppShell({ render, active, onSelect: setActive }: { render: (active: ModuleId) => ReactNode; active: ModuleId; onSelect: (id: ModuleId) => void }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
+<<<<<<< HEAD
   return (
     <div className="app-shell min-h-screen w-full bg-background">
       <Sidebar active={active} onSelect={(id) => { setActive(id); setSidebarExpanded(false); }} expanded={sidebarExpanded} onToggle={() => setSidebarExpanded(!sidebarExpanded)} />
+=======
+
+  const allowedModules = getAllowedModules();
+
+  // Do not render a module outside the current role's allowlist.
+  const safeActive = allowedModules.some(
+    (module) => module.id === active,
+  )
+    ? active
+    : "dashboard";
+
+  function selectAllowedModule(id: ModuleId) {
+    if (!allowedModules.some((module) => module.id === id)) {
+      return;
+    }
+
+    setActive(id);
+  }
+
+  return (
+    <div className="app-shell min-h-screen w-full bg-background">
+      <Sidebar
+        active={safeActive}
+        onSelect={(id) => {
+          selectAllowedModule(id);
+          setSidebarExpanded(false);
+        }}
+        expanded={sidebarExpanded}
+        onToggle={() => setSidebarExpanded((value) => !value)}
+        allowedModules={allowedModules}
+      />
+
+>>>>>>> origin/master
       <div className="app-main min-w-0 pb-24 md:pb-8">
         <div className="app-content min-w-0 w-full">{render(active)}</div>
       </div>
+<<<<<<< HEAD
       <BottomNavigation active={active} onSelect={setActive} onMore={() => setMoreOpen(true)} />
       <MoreMenu open={moreOpen} onClose={() => setMoreOpen(false)} onSelect={setActive} active={active} />
+=======
+
+      <BottomNavigation
+        active={safeActive}
+        onSelect={selectAllowedModule}
+        onMore={() => setMoreOpen(true)}
+        allowedModules={allowedModules}
+      />
+
+      <MoreMenu
+        open={moreOpen}
+        onClose={() => setMoreOpen(false)}
+        onSelect={selectAllowedModule}
+        active={safeActive}
+        allowedModules={allowedModules}
+      />
+>>>>>>> origin/master
     </div>
   );
 }

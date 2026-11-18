@@ -1,9 +1,13 @@
 
 package com.schoolcrm.service;
 
-import com.schoolcrm.entity.Parent;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import com.schoolcrm.dto.StudentRequest;
+import com.schoolcrm.dto.StudentResponse;
 import com.schoolcrm.entity.Student;
-import com.schoolcrm.repository.ParentRepository;
 import com.schoolcrm.repository.StudentRepository;
 
 import org.springframework.http.HttpStatus;
@@ -11,205 +15,285 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.LocalDate;
+import java.util.Collections;
 import java.util.List;
 
 @Service
+@Transactional
 public class StudentService {
 
     private final StudentRepository studentRepository;
-    private final ParentRepository parentRepository;
+    private final ObjectMapper objectMapper;
 
     public StudentService(
             StudentRepository studentRepository,
-            ParentRepository parentRepository) {
+            ObjectMapper objectMapper
+    ) {
         this.studentRepository = studentRepository;
-        this.parentRepository = parentRepository;
+        this.objectMapper = objectMapper;
     }
 
-    // CREATE: Add a new student
-    @Transactional
-    public Student addStudent(Student student, Parent parent) {
-
-        validateStudent(student);
-        validateParent(parent);
-
-        student.setStatus("ACTIVE");
-        student.setJoiningDate(LocalDate.now());
-
-        Parent savedParent = parentRepository.save(parent);
-        student.setParentId(savedParent.getId());
-
-        return studentRepository.save(student);
-    }
-
-    // READ: Get all students
+    // Get all students
     @Transactional(readOnly = true)
-    public List<Student> getAllStudents() {
-        return studentRepository.findAll();
+    public List<StudentResponse> getAllStudents() {
+        return studentRepository.findAll()
+                .stream()
+                .map(this::toResponse)
+                .toList();
     }
 
-    // READ: Get student by ID
+    // Get student by ID
     @Transactional(readOnly = true)
-    public Student getStudentById(Long id) {
-        validateId(id);
-
-        return studentRepository.findById(id)
-                .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "Student not found: " + id));
+    public StudentResponse getStudentById(Long id) {
+        return toResponse(findStudent(id));
     }
 
-    // UPDATE: Update existing student
-    @Transactional
-    public Student updateStudent(
+    // Create student
+    public StudentResponse createStudent(StudentRequest request) {
+        validateRequest(request);
+
+        Student student = new Student();
+
+        updateStudentFields(student, request);
+
+        Student savedStudent = studentRepository.save(student);
+
+        return toResponse(savedStudent);
+    }
+
+    // Update student
+    public StudentResponse updateStudent(
             Long id,
-            Student updatedStudent,
-            Parent updatedParent) {
+            StudentRequest request
+    ) {
+        validateRequest(request);
 
-        validateId(id);
-        validateStudent(updatedStudent);
-        validateParent(updatedParent);
+        Student student = findStudent(id);
 
-        Student existingStudent = getStudentById(id);
+        updateStudentFields(student, request);
 
-        existingStudent.setStudentName(
-                updatedStudent.getStudentName().trim());
+        Student updatedStudent = studentRepository.save(student);
 
-        existingStudent.setClassName(
-                updatedStudent.getClassName());
-
-        existingStudent.setDateOfBirth(
-                updatedStudent.getDateOfBirth());
-
-        // Update the existing parent record when it exists
-        Long parentId = existingStudent.getParentId();
-
-        if (parentId != null) {
-            Parent existingParent = parentRepository.findById(parentId)
-                    .orElseThrow(() ->
-                            new ResponseStatusException(
-                                    HttpStatus.NOT_FOUND,
-                                    "Parent not found: " + parentId));
-
-            existingParent.setName(updatedParent.getName().trim());
-            existingParent.setPhone(updatedParent.getPhone());
-
-            parentRepository.save(existingParent);
-        } else {
-            Parent savedParent = parentRepository.save(updatedParent);
-            existingStudent.setParentId(savedParent.getId());
-        }
-
-        return studentRepository.save(existingStudent);
+        return toResponse(updatedStudent);
     }
 
-    // DELETE: Delete student by ID
-    @Transactional
+    // Delete student
     public void deleteStudent(Long id) {
-        validateId(id);
-
-        Student student = getStudentById(id);
-
+        Student student = findStudent(id);
         studentRepository.delete(student);
     }
 
-    // READ: Get students by parent ID
+    // Search students
     @Transactional(readOnly = true)
-    public List<Student> getStudentsByParentId(Long parentId) {
-        validateId(parentId);
+    public List<StudentResponse> searchStudents(String keyword) {
 
-        if (!parentRepository.existsById(parentId)) {
+        if (keyword == null || keyword.isBlank()) {
+            return getAllStudents();
+        }
+
+        return studentRepository.searchStudents(keyword.trim())
+                .stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    // Find student or return 404
+    private Student findStudent(Long id) {
+        return studentRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Student not found: " + id
+                ));
+    }
+
+    // Basic request validation
+    private void validateRequest(StudentRequest request) {
+
+        if (request == null) {
             throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Parent not found: " + parentId);
+                    HttpStatus.BAD_REQUEST,
+                    "Student request cannot be empty"
+            );
         }
 
-        return studentRepository.findByParentId(parentId);
-    }
-
-    // SEARCH: Search students by name
-    @Transactional(readOnly = true)
-    public List<Student> searchStudentsByName(String name) {
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException(
-                    "Student name search value is required");
+        if (request.getStudentName() == null
+                || request.getStudentName().isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Student name is required"
+            );
         }
 
-        return studentRepository
-                .findByStudentNameContainingIgnoreCase(name.trim());
-    }
-
-    // READ: Get students by class
-    @Transactional(readOnly = true)
-    public List<Student> getStudentsByClass(String className) {
-        if (className == null || className.isBlank()) {
-            throw new IllegalArgumentException(
-                    "Class name is required");
-        }
-
-        return studentRepository.findByClassNameIgnoreCase(
-                className.trim());
-    }
-
-    // READ: Get students by status
-    @Transactional(readOnly = true)
-    public List<Student> getStudentsByStatus(String status) {
-        if (status == null || status.isBlank()) {
-            throw new IllegalArgumentException(
-                    "Student status is required");
-        }
-
-        return studentRepository.findByStatusIgnoreCase(
-                status.trim());
-    }
-
-    // Validate student fields
-    private void validateStudent(Student student) {
-        if (student == null) {
-            throw new IllegalArgumentException(
-                    "Student details are required");
-        }
-
-        if (student.getStudentName() == null
-                || student.getStudentName().isBlank()) {
-            throw new IllegalArgumentException(
-                    "Student name is required");
-        }
-
-        if (student.getClassName() == null
-                || student.getClassName().isBlank()) {
-            throw new IllegalArgumentException(
-                    "Class name is required");
+        if (request.getParentId() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Parent ID is required"
+            );
         }
     }
 
-    // Validate parent fields
-    private void validateParent(Parent parent) {
-        if (parent == null) {
-            throw new IllegalArgumentException(
-                    "Parent details are required");
-        }
+    // Update entity fields
+    private void updateStudentFields(
+            Student student,
+            StudentRequest request
+    ) {
 
-        if (parent.getName() == null
-                || parent.getName().isBlank()) {
-            throw new IllegalArgumentException(
-                    "Parent name is required");
-        }
+        student.setStudentName(
+                request.getStudentName().trim()
+        );
 
-        if (parent.getPhone() == null
-                || parent.getPhone().isBlank()) {
-            throw new IllegalArgumentException(
-                    "Parent phone is required");
+        student.setClassName(
+                request.getClassName()
+        );
+
+        student.setDateOfBirth(
+                request.getDateOfBirth()
+        );
+
+        student.setJoiningDate(
+                request.getJoiningDate()
+        );
+
+        student.setStatus(
+                request.getStatus()
+        );
+
+        student.setParentId(
+                request.getParentId()
+        );
+
+        student.setEmergencyContact(
+                request.getEmergencyContact()
+        );
+
+        student.setEmergencyContactName(
+                request.getEmergencyContactName()
+        );
+
+        // Boolean maps to database column: is_daycare
+        student.setIsDaycare(
+                request.isDaycare()
+        );
+
+        // Activities
+        student.setActivitiesJson(
+                toJson(request.getActivities())
+        );
+
+        // Documents
+        student.setDocumentsJson(
+                toJson(request.getDocuments())
+        );
+    }
+
+    // Convert Student entity to API response
+    private StudentResponse toResponse(Student student) {
+
+        StudentResponse response = new StudentResponse();
+
+        response.setId(
+                student.getId()
+        );
+
+        response.setStudentName(
+                student.getStudentName()
+        );
+
+        response.setClassName(
+                student.getClassName()
+        );
+
+        response.setDateOfBirth(
+                student.getDateOfBirth()
+        );
+
+        response.setJoiningDate(
+                student.getJoiningDate()
+        );
+
+        response.setStatus(
+                student.getStatus()
+        );
+
+        response.setParentId(
+                student.getParentId()
+        );
+
+        response.setParentName(
+                student.getParentName()
+        );
+
+        response.setPhone(
+                student.getPhone()
+        );
+
+        response.setWhatsappNumber(
+                student.getWhatsapp()
+        );
+
+        response.setEmergencyContact(
+                student.getEmergencyContact()
+        );
+
+        response.setEmergencyContactName(
+                student.getEmergencyContactName()
+        );
+
+        response.setActivities(
+                fromJson(student.getActivitiesJson())
+        );
+
+        response.setDocuments(
+                fromJson(student.getDocumentsJson())
+        );
+
+        response.setDaycare(
+                Boolean.TRUE.equals(student.getIsDaycare())
+        );
+
+        return response;
+    }
+
+    // Convert List<String> to JSON
+    private String toJson(List<String> values) {
+
+        try {
+            return objectMapper.writeValueAsString(
+                    values == null
+                            ? Collections.emptyList()
+                            : values
+            );
+
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException(
+                    "Unable to serialize student data",
+                    exception
+            );
         }
     }
 
-    // Validate ID
-    private void validateId(Long id) {
-        if (id == null || id <= 0) {
-            throw new IllegalArgumentException(
-                    "ID must be a positive number");
+    // Convert JSON to List<String>
+    private List<String> fromJson(String json) {
+
+        try {
+            if (json == null || json.isBlank()) {
+                return Collections.emptyList();
+            }
+
+            List<String> values = objectMapper.readValue(
+                    json,
+                    new TypeReference<List<String>>() {}
+            );
+
+            return values == null
+                    ? Collections.emptyList()
+                    : values;
+
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException(
+                    "Unable to read student data",
+                    exception
+            );
         }
     }
 }

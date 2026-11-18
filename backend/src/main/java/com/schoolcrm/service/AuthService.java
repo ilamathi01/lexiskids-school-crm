@@ -3,6 +3,7 @@ package com.schoolcrm.service;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,6 +18,7 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import com.schoolcrm.dto.LoginRequest;
 import com.schoolcrm.dto.LoginResponse;
@@ -35,7 +37,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtEncoder jwtEncoder;
 
-    @Value("${app.jwt.expiration-ms}")
+    @Value("${app.jwt.expiration-ms:3600000}")
     private long expirationMs;
 
     public AuthService(
@@ -51,34 +53,48 @@ public class AuthService {
     @Transactional(readOnly = true)
     public LoginResponse login(LoginRequest request) {
 
-        String username = request.getUsername() == null
-                ? ""
-                : request.getUsername().trim();
+        if (request == null
+                || !StringUtils.hasText(request.getUsername())
+                || !StringUtils.hasText(request.getPassword())) {
 
-        AuthUser user = userRepository.findByUsername(username)
+            throw new BadCredentialsException(
+                    "Invalid username or password");
+        }
+
+        if (expirationMs <= 0) {
+            throw new IllegalStateException(
+                    "JWT expiration must be greater than zero");
+        }
+
+        String username = request.getUsername()
+                .trim()
+                .toLowerCase(Locale.ROOT);
+
+        AuthUser user = userRepository
+                .findByUsernameIgnoreCase(username)
                 .filter(AuthUser::isActive)
-                .orElseThrow(() -> {
-                    logger.warn(
-                            "Login rejected: user not found or inactive");
-                    return new BadCredentialsException(
-                            "Invalid username or password");
-                });
+                .orElseThrow(() ->
+                        new BadCredentialsException(
+                                "Invalid username or password"));
 
-        logger.info("Login user found: {}", user.getUsername());
-        logger.info("Login account active: {}", user.isActive());
+        String storedHash = user.getPasswordHash();
 
-        logger.info("Stored password hash exists: {}",
-                user.getPasswordHash() != null);
+        if (!StringUtils.hasText(storedHash)
+                || !passwordEncoder.matches(
+                        request.getPassword(),
+                        storedHash)) {
 
-        boolean passwordMatches = passwordEncoder.matches(
-                request.getPassword(),
-                user.getPasswordHash());
+            throw new BadCredentialsException(
+                    "Invalid username or password");
+        }
 
-        logger.info(
-                "Password verification result: {}",
-                passwordMatches);
+        String role = user.getRole();
 
-        if (!passwordMatches) {
+        if (!StringUtils.hasText(role)
+                || (!"ADMIN".equals(role)
+                && !"TEACHER".equals(role)
+                && !"OFFICE".equals(role))) {
+
             throw new BadCredentialsException(
                     "Invalid username or password");
         }
@@ -90,7 +106,8 @@ public class AuthService {
                 .subject(user.getUsername())
                 .issuedAt(now)
                 .expiresAt(now.plusMillis(expirationMs))
-                .claim("roles", List.of(user.getRole()))
+                .claim("roles", List.of(role))
+                .claim("login_type", "NORMAL")
                 .build();
 
         JwsHeader header = JwsHeader
@@ -102,30 +119,35 @@ public class AuthService {
                 .encode(JwtEncoderParameters.from(header, claims))
                 .getTokenValue();
 
-        logger.info(
-                "JWT generated successfully for user: {}",
-                user.getUsername());
+        logger.info("Normal authentication successful.");
 
         return new LoginResponse(
                 token,
                 user.getUsername(),
-                user.getRole());
+                role);
     }
 
     @Transactional
     public String approveAdmin(Long userId, String approvedBy) {
 
+        if (!StringUtils.hasText(approvedBy)) {
+            throw new AccessDeniedException(
+                    "Approving administrator identity is required");
+        }
+
         AuthUser user = userRepository.findById(userId)
                 .orElseThrow(() ->
                         new IllegalArgumentException(
-                                "User not found: " + userId));
+                                "User not found"));
 
         if (!"ADMIN".equalsIgnoreCase(user.getRole())) {
             throw new IllegalArgumentException(
                     "The selected user does not have the ADMIN role");
         }
 
-        if (user.getUsername().equalsIgnoreCase(approvedBy)) {
+        if (user.getUsername().equalsIgnoreCase(
+                approvedBy.trim())) {
+
             throw new AccessDeniedException(
                     "An administrator cannot approve their own account");
         }
@@ -137,10 +159,7 @@ public class AuthService {
         user.setActive(true);
         userRepository.save(user);
 
-        logger.info(
-                "Admin account {} approved by {}",
-                user.getUsername(),
-                approvedBy);
+        logger.info("An admin account was approved.");
 
         return "Admin account approved successfully";
     }

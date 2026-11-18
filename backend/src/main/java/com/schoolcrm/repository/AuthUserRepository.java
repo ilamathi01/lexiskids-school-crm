@@ -12,4 +12,9 @@ public interface AuthUserRepository
     Optional<AuthUser> findByUsername(String username);
 
     Optional<AuthUser> findByUsernameIgnoreCase(String username);
+<<<<<<< HEAD
+=======
+
+    boolean existsByUsernameIgnoreCase(String username);
+>>>>>>> origin/master
 }

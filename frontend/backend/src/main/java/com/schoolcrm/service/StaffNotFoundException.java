@@ -1,0 +1,8 @@
+package com.schoolcrm.exception;
+
+public class StaffNotFoundException extends RuntimeException {
+
+    public StaffNotFoundException(Long id) {
+        super("Staff not found with ID: " + id);
+    }
+}

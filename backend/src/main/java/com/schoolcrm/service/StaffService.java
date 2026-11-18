@@ -2,12 +2,13 @@
 package com.schoolcrm.service;
 
 import com.schoolcrm.entity.Staff;
+import com.schoolcrm.exception.StaffNotFoundException;
+import com.schoolcrm.exception.DuplicateEmailException;
 import com.schoolcrm.repository.StaffRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -28,36 +29,56 @@ public class StaffService {
     @Transactional(readOnly = true)
     public Staff getStaffById(Long id) {
         return staffRepository.findById(id)
-                .orElseThrow(() ->
-                    new RuntimeException("Staff not found: " + id));
+                .orElseThrow(() -> new StaffNotFoundException(id));
     }
 
     @Transactional(readOnly = true)
     public List<Staff> searchByName(String name) {
+
         if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("Name is required");
+            throw new IllegalArgumentException(
+                    "Search name is required");
         }
-        return staffRepository.findByNameContainingIgnoreCase(name.trim());
+
+        return staffRepository
+                .findByNameContainingIgnoreCase(name.trim());
     }
 
     @Transactional(readOnly = true)
     public List<Staff> getByRole(String role) {
-        return staffRepository.findByRoleIgnoreCase(role);
+
+        if (role == null || role.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Role is required");
+        }
+
+        return staffRepository.findByRoleIgnoreCase(role.trim());
     }
 
     @Transactional(readOnly = true)
     public List<Staff> getByActiveStatus(Integer active) {
-        if (active == null || (active != 0 && active != 1)) {
-            throw new IllegalArgumentException(
-                    "Active must be 1 or 0");
-        }
+
+        validateActive(active);
+
         return staffRepository.findByActive(active);
     }
 
     @Transactional
     public Staff createStaff(Staff staff) {
-        validate(staff);
+
         staff.setId(null);
+
+        staff.setStaffCode(
+                staff.getStaffCode().trim().toUpperCase()
+        );
+
+        staff.setName(staff.getName().trim());
+
+        normalizeEmail(staff);
+
+        validateDuplicateStaffCode(staff.getStaffCode());
+
+        validateDuplicateEmail(staff.getEmail());
 
         if (staff.getActive() == null) {
             staff.setActive(1);
@@ -72,54 +93,103 @@ public class StaffService {
 
     @Transactional
     public Staff updateStaff(Long id, Staff updated) {
-        Staff existing = getStaffById(id);
-        validate(updated);
 
-        existing.setName(updated.getName().trim());
+        Staff existing = getStaffById(id);
+
+        updated.setName(updated.getName().trim());
+
+        normalizeEmail(updated);
+
+        if (staffRepository.existsByStaffCodeIgnoreCaseAndIdNot(
+                updated.getStaffCode(), id)) {
+
+            throw new IllegalArgumentException(
+                    "Staff code already exists");
+        }
+
+        if (updated.getEmail() != null &&
+                staffRepository.existsByEmailIgnoreCaseAndIdNot(
+                        updated.getEmail(), id)) {
+
+            throw new DuplicateEmailException(
+                    updated.getEmail());
+        }
+
+        existing.setStaffCode(
+                updated.getStaffCode().trim().toUpperCase()
+        );
+
+        existing.setName(updated.getName());
         existing.setEmail(updated.getEmail());
         existing.setPhone(updated.getPhone());
         existing.setRole(updated.getRole());
-        existing.setSalary(updated.getSalary());
+        existing.setDesignation(updated.getDesignation());
+        existing.setDepartment(updated.getDepartment());
+        existing.setAddress(updated.getAddress());
+        existing.setEmergencyContact(
+                updated.getEmergencyContact());
+        existing.setDateOfBirth(updated.getDateOfBirth());
         existing.setJoinDate(updated.getJoinDate());
+        existing.setEmploymentType(updated.getEmploymentType());
+        existing.setMonthlySalary(updated.getMonthlySalary());
         existing.setActive(updated.getActive());
 
-        return staffRepository.save(existing);
+        return existing;
     }
 
     @Transactional
     public Staff changeActiveStatus(Long id, Integer active) {
-        if (active == null || (active != 0 && active != 1)) {
-            throw new IllegalArgumentException(
-                    "Active must be 1 or 0");
-        }
+
+        validateActive(active);
 
         Staff existing = getStaffById(id);
+
         existing.setActive(active);
-        return staffRepository.save(existing);
+
+        return existing;
     }
 
     @Transactional
     public void deleteStaff(Long id) {
+
         Staff existing = getStaffById(id);
-        staffRepository.delete(existing);
+
+        // Soft delete
+        existing.setActive(0);
     }
 
-    private void validate(Staff staff) {
-        if (staff.getName() == null || staff.getName().isBlank()) {
-            throw new IllegalArgumentException("Staff name is required");
-        }
+    private void normalizeEmail(Staff staff) {
 
-        if (staff.getSalary() != null
-                && staff.getSalary().compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalArgumentException(
-                    "Salary cannot be negative");
+        if (staff.getEmail() != null) {
+            staff.setEmail(
+                    staff.getEmail().trim().toLowerCase()
+            );
         }
+    }
 
-        if (staff.getActive() != null
-                && staff.getActive() != 0
-                && staff.getActive() != 1) {
+    private void validateDuplicateEmail(String email) {
+
+        if (email != null &&
+                staffRepository.existsByEmailIgnoreCase(email)) {
+
+            throw new DuplicateEmailException(email);
+        }
+    }
+
+    private void validateDuplicateStaffCode(String code) {
+
+        if (staffRepository.existsByStaffCodeIgnoreCase(code)) {
+
             throw new IllegalArgumentException(
-                    "Active must be 1 or 0");
+                    "Staff code already exists");
+        }
+    }
+
+    private void validateActive(Integer active) {
+
+        if (active == null || (active != 0 && active != 1)) {
+            throw new IllegalArgumentException(
+                    "Active status must be 0 or 1");
         }
     }
 }
