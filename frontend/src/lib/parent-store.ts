@@ -1,3 +1,5 @@
+import { apiRequest } from "@/api";
+import { hasLocalDemoSession } from "@/lib/local-demo";
 
 export interface Parent {
   id: number;
@@ -8,63 +10,94 @@ export interface Parent {
   whatsappNumber: string;
 }
 
-const API_URL = import.meta.env.VITE_API_URL || "/api";
-const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === "true";
+export type ParentInput = Omit<Parent, "id">;
 
 const DEMO_PARENT_KEY = "demo_parents";
+const isDemoMode = () => typeof window !== "undefined" && hasLocalDemoSession();
+const getToken = () => typeof window === "undefined" ? undefined : sessionStorage.getItem("schoolCrmToken") ?? undefined;
 
-export async function loadParents(): Promise<Parent[]> {
-  if (DEMO_MODE) {
-    try {
-      return JSON.parse(
-        localStorage.getItem(DEMO_PARENT_KEY) || "[]"
-      );
-    } catch {
-      return [];
-    }
+function readDemoParents(): Parent[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(DEMO_PARENT_KEY) ?? "[]");
+    return Array.isArray(value) ? value as Parent[] : [];
+  } catch {
+    return [];
   }
-
-  const response = await fetch(`${API_URL}/parents`);
-
-  if (!response.ok) {
-    throw new Error("Unable to load parents");
-  }
-
-  return response.json();
 }
 
-export async function createParent(
-  parent: Omit<Parent, "id">
-): Promise<Parent> {
-  if (DEMO_MODE) {
-    const parents = JSON.parse(
-      localStorage.getItem(DEMO_PARENT_KEY) || "[]"
-    );
+function writeDemoParents(parents: Parent[]) {
+  localStorage.setItem(DEMO_PARENT_KEY, JSON.stringify(parents));
+}
 
-    const created = {
-      ...parent,
-      id: Date.now(),
-    };
+export async function loadParents(): Promise<Parent[]> {
+  if (isDemoMode()) return readDemoParents();
+  return apiRequest<Parent[]>("/parents", { token: getToken() });
+}
 
-    localStorage.setItem(
-      DEMO_PARENT_KEY,
-      JSON.stringify([...parents, created])
-    );
+export async function getParent(id: number): Promise<Parent> {
+  if (isDemoMode()) {
+    const parent = readDemoParents().find((item) => item.id === id);
+    if (!parent) throw new Error("Parent not found.");
+    return parent;
+  }
+  return apiRequest<Parent>(`/parents/${id}`, { token: getToken() });
+}
 
+export async function createParent(parent: ParentInput): Promise<Parent> {
+  if (!parent.name.trim()) throw new Error("Parent name is required.");
+  const normalized = {
+    name: parent.name.trim(),
+    phone: parent.phone.trim(),
+    email: parent.email.trim(),
+    address: parent.address.trim(),
+    whatsappNumber: parent.whatsappNumber.trim(),
+  };
+  if (isDemoMode()) {
+    const parents = readDemoParents();
+    const created = { ...normalized, id: Date.now() };
+    writeDemoParents([...parents, created]);
     return created;
   }
-
-  const response = await fetch(`${API_URL}/parents`, {
+  return apiRequest<Parent>("/parents", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(parent),
+    token: getToken(),
+    body: JSON.stringify(normalized),
   });
+}
 
-  if (!response.ok) {
-    throw new Error("Unable to create parent");
+export async function updateParent(id: number, parent: ParentInput): Promise<Parent> {
+  if (!parent.name.trim()) throw new Error("Parent name is required.");
+  const normalized = {
+    name: parent.name.trim(),
+    phone: parent.phone.trim(),
+    email: parent.email.trim(),
+    address: parent.address.trim(),
+    whatsappNumber: parent.whatsappNumber.trim(),
+  };
+  if (isDemoMode()) {
+    const parents = readDemoParents();
+    const index = parents.findIndex((item) => item.id === id);
+    if (index < 0) throw new Error("Parent not found.");
+    const updated = { ...normalized, id };
+    parents[index] = updated;
+    writeDemoParents(parents);
+    return updated;
   }
+  return apiRequest<Parent>(`/parents/${id}`, {
+    method: "PUT",
+    token: getToken(),
+    body: JSON.stringify(normalized),
+  });
+}
 
-  return response.json();
+export async function deleteParent(id: number): Promise<void> {
+  if (isDemoMode()) {
+    writeDemoParents(readDemoParents().filter((parent) => parent.id !== id));
+    return;
+  }
+  await apiRequest<void>(`/parents/${id}`, {
+    method: "DELETE",
+    token: getToken(),
+  });
 }
