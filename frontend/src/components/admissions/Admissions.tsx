@@ -2,7 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 import { Check, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Avatar, Card, Chip, Field, PageHeader, PrimaryButton, Sheet, inputCls } from "@/components/shell/ui";
 import { classes } from "@/data/students";
-import { buildMessage, followUpStatus, sources, stages, templates, todayIso, type Enquiry, type Stage } from "@/data/enquiries";
+import {
+  buildMessage,
+  followUpStatus,
+  sources,
+  stages,
+  templates,
+  todayIso,
+  type Enquiry,
+  type Stage,
+} from "@/data/enquiries";
 import { createEnquiry, deleteEnquiry, loadEnquiries, updateEnquiry } from "@/lib/enquiry-store";
 
 const stageCls: Record<Stage, string> = {
