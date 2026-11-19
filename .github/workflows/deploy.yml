@@ -45,18 +45,9 @@ jobs:
             echo "No lint script configured in frontend/package.json; skipping."
           fi
 
-      - name: Run frontend type-check (when configured)
+      - name: Run frontend TypeScript check
         working-directory: frontend
-        shell: bash
-        run: |
-          set -euo pipefail
-          if node -e "process.exit(require('./package.json').scripts?.typecheck ? 0 : 1)"; then
-            npm run typecheck
-          elif node -e "process.exit(require('./package.json').scripts?.['type-check'] ? 0 : 1)"; then
-            npm run type-check
-          else
-            echo "No type-check script configured in frontend/package.json; skipping."
-          fi
+        run: npx tsc --noEmit
 
       - name: Run frontend unit tests
         working-directory: frontend
