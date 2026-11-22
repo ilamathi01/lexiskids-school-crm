@@ -53,15 +53,19 @@ public class StudentService {
 
     public StudentResponse createStudent(StudentRequest request) {
         validateRequest(request);
+
         Student student = new Student();
         updateStudentFields(student, request);
+
         return toResponse(studentRepository.save(student));
     }
 
     public StudentResponse updateStudent(Long id, StudentRequest request) {
         validateRequest(request);
+
         Student student = findStudent(id);
         updateStudentFields(student, request);
+
         return toResponse(studentRepository.save(student));
     }
 
@@ -74,6 +78,7 @@ public class StudentService {
         if (keyword == null || keyword.isBlank()) {
             return getAllStudents();
         }
+
         return studentRepository.searchStudents(keyword.trim())
                 .stream()
                 .map(this::toResponse)
@@ -90,20 +95,39 @@ public class StudentService {
 
     private void validateRequest(StudentRequest request) {
         if (request == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Student request cannot be empty");
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Student request cannot be empty"
+            );
         }
-        if (request.getStudentName() == null || request.getStudentName().isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Student name is required");
+
+        if (request.getStudentName() == null
+                || request.getStudentName().isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Student name is required"
+            );
         }
+
         if (request.getParentId() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Parent ID is required");
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Parent ID is required"
+            );
         }
+
         if (!parentRepository.existsById(request.getParentId())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selected parent or guardian does not exist");
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Selected parent or guardian does not exist"
+            );
         }
     }
 
-    private void updateStudentFields(Student student, StudentRequest request) {
+    private void updateStudentFields(
+            Student student,
+            StudentRequest request
+    ) {
         Parent parent = parentRepository.findById(request.getParentId())
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
@@ -115,22 +139,31 @@ public class StudentService {
         student.setDateOfBirth(request.getDateOfBirth());
         student.setJoiningDate(request.getJoiningDate());
         student.setStatus(request.getStatus());
+
         student.setParentId(parent.getId());
-        // Keep the denormalized contact fields on the student row in sync with
-        // the canonical parent record; the API response and student profile
-        // otherwise showed blank contact information after a database reload.
         student.setParentName(parent.getName());
         student.setPhone(parent.getPhone());
         student.setWhatsapp(parent.getWhatsappNumber());
+
         student.setEmergencyContact(request.getEmergencyContact());
-        student.setEmergencyContactName(request.getEmergencyContactName());
+        student.setEmergencyContactName(
+                request.getEmergencyContactName()
+        );
+
         student.setIsDaycare(request.isDaycare());
-        student.setActivitiesJson(toJson(request.getActivities()));
-        student.setDocumentsJson(toJson(request.getDocuments()));
+
+        student.setActivitiesJson(
+                toJson(request.getActivities())
+        );
+
+        student.setDocumentsJson(
+                toJson(request.getDocuments())
+        );
     }
 
     private StudentResponse toResponse(Student student) {
         StudentResponse response = new StudentResponse();
+
         response.setId(student.getId());
         response.setStudentName(student.getStudentName());
         response.setClassName(student.getClassName());
@@ -139,27 +172,50 @@ public class StudentService {
         response.setStatus(student.getStatus());
         response.setParentId(student.getParentId());
 
-        // Read contact data from the parent record so edits to a guardian's
-        // phone or WhatsApp are reflected on all linked student profiles.
-        parentRepository.findById(student.getParentId()).ifPresent(parent -> {
-            response.setParentName(parent.getName());
-            response.setPhone(parent.getPhone());
-            response.setWhatsappNumber(parent.getWhatsappNumber());
-        });
+        parentRepository.findById(student.getParentId())
+                .ifPresent(parent -> {
+                    response.setParentName(parent.getName());
+                    response.setPhone(parent.getPhone());
+                    response.setWhatsappNumber(
+                            parent.getWhatsappNumber()
+                    );
+                });
 
-        response.setEmergencyContact(student.getEmergencyContact());
-        response.setEmergencyContactName(student.getEmergencyContactName());
-        response.setActivities(fromJson(student.getActivitiesJson()));
-        response.setDocuments(fromJson(student.getDocumentsJson()));
-        response.setDaycare(Boolean.TRUE.equals(student.getIsDaycare()));
+        response.setEmergencyContact(
+                student.getEmergencyContact()
+        );
+
+        response.setEmergencyContactName(
+                student.getEmergencyContactName()
+        );
+
+        response.setActivities(
+                fromJson(student.getActivitiesJson())
+        );
+
+        response.setDocuments(
+                fromJson(student.getDocumentsJson())
+        );
+
+        response.setDaycare(
+                Boolean.TRUE.equals(student.getIsDaycare())
+        );
+
         return response;
     }
 
     private String toJson(List<String> values) {
         try {
-            return objectMapper.writeValueAsString(values == null ? Collections.emptyList() : values);
+            return objectMapper.writeValueAsString(
+                    values == null
+                            ? Collections.emptyList()
+                            : values
+            );
         } catch (JsonProcessingException exception) {
-            throw new IllegalStateException("Unable to serialize student data", exception);
+            throw new IllegalStateException(
+                    "Unable to serialize student data",
+                    exception
+            );
         }
     }
 
@@ -168,10 +224,21 @@ public class StudentService {
             if (json == null || json.isBlank()) {
                 return Collections.emptyList();
             }
-            List<String> values = objectMapper.readValue(json, new TypeReference<List<String>>() {});
-            return values == null ? Collections.emptyList() : values;
+
+            List<String> values = objectMapper.readValue(
+                    json,
+                    new TypeReference<List<String>>() {}
+            );
+
+            return values == null
+                    ? Collections.emptyList()
+                    : values;
+
         } catch (JsonProcessingException exception) {
-            throw new IllegalStateException("Unable to read student data", exception);
+            throw new IllegalStateException(
+                    "Unable to read student data",
+                    exception
+            );
         }
     }
 }
