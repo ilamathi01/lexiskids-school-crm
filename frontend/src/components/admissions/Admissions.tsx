@@ -1,3 +1,35 @@
+import { useEffect, useMemo, useState } from "react";
+import { Check, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Avatar, Card, Chip, Field, PageHeader, PrimaryButton, Sheet, inputCls } from "@/components/shell/ui";
+import { classes } from "@/data/students";
+import {
+  buildMessage,
+  followUpStatus,
+  sources,
+  stages,
+  templates,
+  todayIso,
+  type Enquiry,
+  type Stage,
+} from "@/data/enquiries";
+import { createEnquiry, deleteEnquiry, loadEnquiries, updateEnquiry } from "@/lib/enquiry-store";
+
+const stageCls: Record<Stage, string> = {
+  "New Enquiry": "bg-primary-soft text-primary", Contacted: "bg-daycare-soft text-daycare", Visit: "bg-activity-soft text-activity",
+  Trial: "bg-expense-soft text-expense", "Follow-up": "bg-expense-soft text-expense", Admission: "bg-income-soft text-income", Lost: "bg-muted text-muted-foreground",
+};
+const followUpCls = { Due: "bg-expense-soft text-expense", Completed: "bg-income-soft text-income", Overdue: "bg-pending-soft text-pending" };
+const dateLabel = (value: string) => value ? new Date(`${value}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
+const blankEnquiry = (): Omit<Enquiry, "id"> => ({
+  parent: "", child: "", dob: "", phone: "", whatsapp: "", area: "", interestedClass: "Nursery",
+  enquiryDate: todayIso(), expectedJoining: "", source: "Instagram", notes: "", nextFollowUp: todayIso(),
+  followUpDone: false, stage: "New Enquiry",
+});
+
+export function AdmissionsModule({ initialTab }: { initialTab?: string | undefined } = {}) {
+  const [list, setList] = useState<Enquiry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [tab, setTab] = useState<"Pipeline" | "Follow-ups" | "Messages">(initialTab === "Follow-ups" ? "Follow-ups" : "Pipeline");
   const [editing, setEditing] = useState<Enquiry | null>(null);
   const [adding, setAdding] = useState(false);
