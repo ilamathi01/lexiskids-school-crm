@@ -16,6 +16,8 @@ import java.util.List;
 @Service
 public class FeePaymentService {
 
+    private static final BigDecimal ZERO = BigDecimal.ZERO;
+
     private final FeePaymentRepository paymentRepository;
     private final FeeStructureRepository structureRepository;
 
@@ -46,23 +48,20 @@ public class FeePaymentService {
 
     @Transactional
     public FeePayment create(FeePayment payment) {
+
         payment.setId(null);
         validate(payment);
 
-        FeeStructure structure = getStructure(payment.getFeeStructureId());
+        FeeStructure structure =
+            getStructure(payment.getFeeStructureId());
 
-        if (!structure.getStudentId().equals(payment.getStudentId())) {
-            throw new IllegalArgumentException(
-                "Fee structure does not belong to this student");
-        }
+        validateStudentOwnership(structure, payment.getStudentId());
 
-        BigDecimal alreadyPaid =
-            paymentRepository.getTotalPaidByFeeStructureId(
-                payment.getFeeStructureId());
+        BigDecimal alreadyPaid = getTotalPaid(
+            payment.getFeeStructureId());
 
-        BigDecimal balance = structure.getAmount()
-            .subtract(zeroIfNull(structure.getDiscount()))
-            .subtract(alreadyPaid);
+        BigDecimal balance =
+            calculateRemainingBalance(structure, alreadyPaid);
 
         if (payment.getAmount().compareTo(balance) > 0) {
             throw new IllegalArgumentException(
@@ -78,53 +77,52 @@ public class FeePaymentService {
 
     @Transactional
     public FeePayment update(Long id, FeePayment input) {
+
         FeePayment current = getById(id);
+
         validate(input);
 
-        FeeStructure structure = getStructure(input.getFeeStructureId());
+        FeeStructure structure =
+            getStructure(input.getFeeStructureId());
 
-        if (!structure.getStudentId().equals(input.getStudentId())) {
-            throw new IllegalArgumentException(
-                "Fee structure does not belong to this student");
+        validateStudentOwnership(structure, input.getStudentId());
+
+        BigDecimal alreadyPaid;
+
+        if (current.getFeeStructureId()
+                .equals(input.getFeeStructureId())) {
+
+            BigDecimal totalPaid =
+                getTotalPaid(current.getFeeStructureId());
+
+            alreadyPaid = totalPaid.subtract(current.getAmount());
+
+        } else {
+
+            alreadyPaid = getTotalPaid(input.getFeeStructureId());
         }
 
-        BigDecimal totalPaid =
-            paymentRepository.getTotalPaidByFeeStructureId(
-                current.getFeeStructureId());
+        BigDecimal balance =
+            calculateRemainingBalance(structure, alreadyPaid);
 
-        BigDecimal paidExcludingCurrent = totalPaid.subtract(current.getAmount());
-
-        if (current.getFeeStructureId().equals(input.getFeeStructureId())) {
-            BigDecimal balance = structure.getAmount()
-                .subtract(zeroIfNull(structure.getDiscount()))
-                .subtract(paidExcludingCurrent);
-
-            if (input.getAmount().compareTo(balance) > 0) {
-                throw new IllegalArgumentException(
-                    "Payment exceeds remaining balance: " + balance);
-            }
-        } else {
-            BigDecimal targetPaid =
-                paymentRepository.getTotalPaidByFeeStructureId(
-                    input.getFeeStructureId());
-
-            BigDecimal targetBalance = structure.getAmount()
-                .subtract(zeroIfNull(structure.getDiscount()))
-                .subtract(targetPaid);
-
-            if (input.getAmount().compareTo(targetBalance) > 0) {
-                throw new IllegalArgumentException(
-                    "Payment exceeds remaining balance: " + targetBalance);
-            }
+        if (input.getAmount().compareTo(balance) > 0) {
+            throw new IllegalArgumentException(
+                "Payment exceeds remaining balance: " + balance);
         }
 
         current.setAmount(input.getAmount());
         current.setNotes(input.getNotes());
-        current.setPaymentDate(input.getPaymentDate() == null
-            ? LocalDateTime.now() : input.getPaymentDate());
+
+        current.setPaymentDate(
+            input.getPaymentDate() == null
+                ? LocalDateTime.now()
+                : input.getPaymentDate());
+
         current.setPaymentMethod(input.getPaymentMethod());
         current.setReceiptNumber(input.getReceiptNumber());
-        current.setTransactionReference(input.getTransactionReference());
+        current.setTransactionReference(
+            input.getTransactionReference());
+
         current.setFeeStructureId(input.getFeeStructureId());
         current.setStudentId(input.getStudentId());
 
@@ -138,39 +136,93 @@ public class FeePaymentService {
 
     public BigDecimal getPaidAmount(Long feeStructureId) {
         getStructure(feeStructureId);
-        return paymentRepository.getTotalPaidByFeeStructureId(feeStructureId);
+        return getTotalPaid(feeStructureId);
     }
 
     public BigDecimal getBalance(Long feeStructureId) {
-        FeeStructure structure = getStructure(feeStructureId);
-        BigDecimal paid =
-            paymentRepository.getTotalPaidByFeeStructureId(feeStructureId);
 
-        return structure.getAmount()
-            .subtract(zeroIfNull(structure.getDiscount()))
-            .subtract(paid);
+        FeeStructure structure = getStructure(feeStructureId);
+
+        BigDecimal paid = getTotalPaid(feeStructureId);
+
+        return calculateRemainingBalance(structure, paid);
+    }
+
+    private BigDecimal calculateRemainingBalance(
+            FeeStructure structure,
+            BigDecimal alreadyPaid) {
+
+        BigDecimal totalFee = structure.getAmount();
+        BigDecimal discount = zeroIfNull(structure.getDiscount());
+        BigDecimal paid = zeroIfNull(alreadyPaid);
+
+        if (totalFee == null || totalFee.compareTo(ZERO) < 0) {
+            throw new IllegalStateException(
+                "Invalid fee structure amount");
+        }
+
+        if (discount.compareTo(ZERO) < 0
+                || discount.compareTo(totalFee) > 0) {
+            throw new IllegalStateException(
+                "Invalid fee structure discount");
+        }
+
+        if (paid.compareTo(ZERO) < 0) {
+            throw new IllegalStateException(
+                "Invalid total paid amount");
+        }
+
+        BigDecimal payableAmount = totalFee.subtract(discount);
+
+        BigDecimal balance = payableAmount.subtract(paid);
+
+        return balance.max(ZERO);
+    }
+
+    private BigDecimal getTotalPaid(Long feeStructureId) {
+        return zeroIfNull(
+            paymentRepository.getTotalPaidByFeeStructureId(
+                feeStructureId));
+    }
+
+    private void validateStudentOwnership(
+            FeeStructure structure,
+            Long studentId) {
+
+        if (!structure.getStudentId().equals(studentId)) {
+            throw new IllegalArgumentException(
+                "Fee structure does not belong to this student");
+        }
     }
 
     private FeeStructure getStructure(Long id) {
         return structureRepository.findById(id)
             .orElseThrow(() ->
-                new IllegalArgumentException("Fee structure not found: " + id));
+                new IllegalArgumentException(
+                    "Fee structure not found: " + id));
     }
 
     private BigDecimal zeroIfNull(BigDecimal value) {
-        return value == null ? BigDecimal.ZERO : value;
+        return value == null ? ZERO : value;
     }
 
     private void validate(FeePayment payment) {
+
+        if (payment == null) {
+            throw new IllegalArgumentException(
+                "Payment details are required");
+        }
+
         if (payment.getAmount() == null
-                || payment.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
+                || payment.getAmount().compareTo(ZERO) <= 0) {
             throw new IllegalArgumentException(
                 "Payment amount must be greater than zero");
         }
 
         if (payment.getPaymentMethod() == null
                 || payment.getPaymentMethod().isBlank()) {
-            throw new IllegalArgumentException("Payment method is required");
+            throw new IllegalArgumentException(
+                "Payment method is required");
         }
 
         if (payment.getStudentId() == null
