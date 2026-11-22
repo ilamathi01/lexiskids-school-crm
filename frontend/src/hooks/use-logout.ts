@@ -1,59 +1,109 @@
-import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useRouter } from "@tanstack/react-router";
-import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
-import { clearLocalDemo, hasLocalDemoSession } from "@/lib/local-demo";
 
-import { clearLocalDemo } from "@/lib/local-demo";
+import { useState } from "react";
+
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  useNavigate,
+  useRouter,
+} from "@tanstack/react-router";
+
+import { toast } from "sonner";
+
+import { supabase } from "@/integrations/supabase/client";
+
+import {
+  clearAuthenticationSession,
+  clearLocalDemo,
+  hasLocalDemoSession,
+} from "@/lib/local-demo";
 
 export function useLogout() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const router = useRouter();
+
   const [pending, setPending] = useState(false);
+
   async function logout() {
-    if (pending) return;
+    if (pending) {
+      return;
+    }
+
     setPending(true);
-<<<<<<< HEAD
-    await queryClient.cancelQueries();
-    queryClient.clear();
-    if (hasLocalDemoSession()) {
-      clearLocalDemo();
-      await navigate({ to: "/auth", replace: true });
-      router.clearCache();
-      await router.invalidate();
-      toast.success("Logged out successfully");
-=======
+
+    let logoutError: unknown = null;
 
     try {
-      // Clear demo session and demo authentication if applicable.
-      clearLocalDemo();
+      await queryClient.cancelQueries();
 
-      // Clear all application authentication values.
-      sessionStorage.removeItem("schoolCrmToken");
-      sessionStorage.removeItem("schoolCrmUsername");
-      sessionStorage.removeItem("schoolCrmRole");
+      const isDemoSession =
+        hasLocalDemoSession() ||
+        (
+          typeof window !== "undefined" &&
+          window.sessionStorage.getItem("schoolCrmRole") === "DEMO"
+        );
 
-      // Return to the login page.
-      await navigate({
-        to: "/auth",
-        replace: true,
-      });
+      // Local Demo uses backend-issued demo credentials.
+      // It does not require a Supabase sign-out.
+      if (!isDemoSession) {
+        const {
+          data,
+          error: sessionError,
+        } = await supabase.auth.getSession();
+
+        if (sessionError) {
+          throw sessionError;
+        }
+
+        // Only sign out from Supabase when a Supabase
+        // session actually exists.
+        if (data.session) {
+          const { error: signOutError } =
+            await supabase.auth.signOut();
+
+          if (signOutError) {
+            throw signOutError;
+          }
+        }
+      }
+    } catch (cause: unknown) {
+      logoutError = cause;
     } finally {
->>>>>>> origin/master
+      // Clear both Local Demo and API authentication state.
+      clearLocalDemo();
+      clearAuthenticationSession();
+
+      // Remove cached user-specific application data.
+      queryClient.clear();
+
+      // Clear TanStack Router's cached route data.
+      router.clearCache();
+
+      try {
+        await navigate({
+          to: "/auth",
+          replace: true,
+        });
+
+        await router.invalidate();
+      } catch (cause: unknown) {
+        logoutError ??= cause;
+      }
+
       setPending(false);
-      return;
     }
-    const { error } = await supabase.auth.signOut();
-    if (error) {
-      toast.error("Unable to log out. Please try again.");
-      setPending(false);
-      return;
+
+    if (logoutError) {
+      toast.error(
+        "Local session cleared, but server sign-out could not be confirmed.",
+      );
+    } else {
+      toast.success("Logged out successfully");
     }
-    await navigate({ to: "/auth", replace: true });
-    toast.success("Logged out successfully");
-    setPending(false);
   }
-  return { logout, pending };
+
+  return {
+    logout,
+    pending,
+  };
 }
