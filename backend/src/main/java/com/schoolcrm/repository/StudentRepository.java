@@ -18,6 +18,8 @@ public interface StudentRepository extends JpaRepository<Student, Long> {
 
     List<Student> findByParentId(Long parentId);
 
+    boolean existsByParentId(Long parentId);
+
     List<Student> findByDaycareTrue();
 
     @Query("""
