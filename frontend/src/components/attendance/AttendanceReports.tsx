@@ -137,7 +137,7 @@ export function MonthlyAttendanceReport({ onBack }: { onBack: () => void }) {
   const [search, setSearch] = useState("");
   const years = Array.from({ length: Math.max(year, Number(today.slice(0, 4)) + 1, 2027) - 2023 + 1 }, (_, index) => 2023 + index);
   const period: ReportPeriod = { mode: "month", date: today, month, year };
-  const rows = useMemo(() => filterAttendance(records, { range: periodRange(period), className: cls, search }), [records, month, year, cls, search]);
+  const rows = useMemo(() => filterAttendance(records, { range: periodRange(period), className: cls, search }), [records, today, month, year, cls, search]);
   const summary = summarize(rows);
   const stats: [string, string][] = [
     ["Students", String(summary.students)],
