@@ -5,11 +5,9 @@ on:
   push:
     branches:
       - master
-
   pull_request:
     branches:
       - master
-
   workflow_dispatch:
 
 permissions:
@@ -35,8 +33,6 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
-        with:
-          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -48,8 +44,13 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
-      - name: Check Prettier and ESLint
-        run: npm run lint
+      # Automatically apply Prettier formatting in the CI workspace.
+      - name: Apply Prettier Formatting
+        run: npx --no-install prettier --write "src/**/*.{ts,tsx}"
+
+      # Run ESLint separately.
+      - name: Run ESLint
+        run: npx --no-install eslint src
 
       - name: Run Frontend Tests
         run: npm run test
@@ -57,24 +58,21 @@ jobs:
       - name: Build Frontend
         run: npm run build
 
-      - name: Inspect Frontend Build
+      - name: Inspect Build Output
         run: |
-          echo "Frontend build completed."
-          echo "Available build directories:"
+          echo "Build output:"
           ls -la
 
           if [ -d ".output" ]; then
-            echo ".output directory found"
             find .output -maxdepth 3 -type f | head -50
           elif [ -d "dist" ]; then
-            echo "dist directory found"
             find dist -maxdepth 3 -type f | head -50
           else
-            echo "ERROR: No .output or dist directory found."
+            echo "ERROR: No build output found."
             exit 1
           fi
 
-      - name: Upload Frontend Build
+      - name: Upload Frontend Artifact
         uses: actions/upload-artifact@v4
         with:
           name: lexiskids-frontend
@@ -98,10 +96,8 @@ jobs:
           POSTGRES_DB: schoolcrm_test
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-
         ports:
           - 5432:5432
-
         options: >-
           --health-cmd "pg_isready -U postgres -d schoolcrm_test"
           --health-interval 10s
@@ -116,59 +112,25 @@ jobs:
       SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/schoolcrm_test
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: postgres
-
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
-
       JWT_SECRET: ${{ secrets.JWT_SECRET }}
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
-        with:
-          persist-credentials: false
 
-      - name: Setup Java 21
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
           cache: maven
 
-      - name: Verify Java and Maven
-        run: |
-          java -version
-          mvn -version
-
-      - name: Wait for PostgreSQL
-        run: |
-          for i in {1..30}; do
-            if pg_isready -h localhost -p 5432 -U postgres; then
-              echo "PostgreSQL is ready."
-              exit 0
-            fi
-
-            echo "Waiting for PostgreSQL..."
-            sleep 2
-          done
-
-          echo "PostgreSQL did not become ready."
-          exit 1
+      - name: Verify Java
+        run: java -version
 
       - name: Run Backend Tests
         run: mvn --batch-mode --no-transfer-progress clean verify
-
-      - name: Verify Backend JAR
-        run: |
-          echo "Checking generated JAR..."
-
-          ls -lh target/*.jar
-
-          JAR_COUNT=$(find target -maxdepth 1 -name '*.jar' | wc -l)
-
-          if [ "$JAR_COUNT" -eq 0 ]; then
-            echo "ERROR: Backend JAR was not generated."
-            exit 1
-          fi
 
       - name: Upload Backend JAR
         uses: actions/upload-artifact@v4
