@@ -17,7 +17,7 @@ concurrency:
 jobs:
 
   # ==========================================================
-  # 1. FRONTEND VALIDATION
+  # 1. FRONTEND CI
   # ==========================================================
 
   frontend-ci:
@@ -39,7 +39,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Validate Node Environment
+      - name: Validate Node
         run: |
           set -Eeuo pipefail
           node --version
@@ -49,21 +49,33 @@ jobs:
         working-directory: frontend
         run: npm ci
 
-      - name: Run Frontend Unit Tests
+      - name: Run ESLint
         working-directory: frontend
-        run: npm run test -- --run
+        run: npm run lint
+
+      - name: Run Vitest
+        working-directory: frontend
+        run: npm run test
 
       - name: Build Frontend
         working-directory: frontend
+        env:
+          NITRO_PRESET: node-server
         run: |
           set -Eeuo pipefail
+
           npm run build
 
-          if [ ! -s .output/server/index.mjs ]; then
-            echo "ERROR: Nuxt server build output not found."
-            find . -maxdepth 3 -type d | sort
-            exit 1
-          fi
+          echo "========== BUILD OUTPUT =========="
+
+          ls -la
+
+          find .output -maxdepth 3 -type f | head -100
+
+          test -s .output/server/index.mjs
+          test -d .output/public
+
+          echo "Frontend build successful."
 
       - name: Upload Frontend Artifact
         uses: actions/upload-artifact@v4
@@ -75,11 +87,11 @@ jobs:
           compression-level: 6
 
   # ==========================================================
-  # 2. BACKEND VALIDATION - POSTGRESQL
+  # 2. BACKEND CI - POSTGRESQL
   # ==========================================================
 
   backend-ci:
-    name: Backend Tests & PostgreSQL Verification
+    name: Backend Tests & PostgreSQL
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -125,20 +137,19 @@ jobs:
           java -version
           javac -version
 
-      - name: Validate PostgreSQL
+      - name: Wait for PostgreSQL
         run: |
           set -Eeuo pipefail
 
           for i in {1..30}; do
-            if bash -c 'echo > /dev/tcp/localhost/5432' 2>/dev/null; then
-              echo "PostgreSQL port is available."
+            if bash -c 'echo > /dev/tcp/127.0.0.1/5432' 2>/dev/null; then
+              echo "PostgreSQL is ready."
               exit 0
             fi
-
             sleep 2
           done
 
-          echo "ERROR: PostgreSQL is not available."
+          echo "PostgreSQL is unavailable."
           exit 1
 
       - name: Validate Maven Wrapper
@@ -167,21 +178,17 @@ jobs:
         if: failure()
         working-directory: backend
         run: |
-          echo "========== BACKEND FAILURE DIAGNOSTICS =========="
+          echo "========== BACKEND FAILURE REPORTS =========="
 
           if [ -d target/surefire-reports ]; then
             find target/surefire-reports \
-              -type f \
               -name "*.txt" \
               -exec cat {} \; || true
 
             find target/surefire-reports \
-              -type f \
               -name "*.xml" \
               -exec grep -n -A 10 -B 3 \
               -E "failure|error|Caused by:" {} \; || true
-          else
-            echo "Surefire reports not generated."
           fi
 
       - name: Upload Backend Test Reports
@@ -224,6 +231,7 @@ jobs:
       name: production
 
     steps:
+
       - name: Checkout Repository
         uses: actions/checkout@v4
         with:
@@ -244,23 +252,19 @@ jobs:
           path: artifacts/backend
 
       - name: Validate Production Artifacts
-        shell: bash
         run: |
           set -Eeuo pipefail
 
           test -s artifacts/backend/school-crm-backend-0.0.1-SNAPSHOT.jar
           test -s artifacts/frontend/.output/server/index.mjs
+          test -d artifacts/frontend/.output/public
 
-          echo "Backend artifact:"
           sha256sum artifacts/backend/school-crm-backend-0.0.1-SNAPSHOT.jar
 
-          echo "Frontend artifact:"
-          du -sh artifacts/frontend/.output
-
-          echo "Production artifacts validated."
+          echo "Artifacts validated."
 
       # ========================================================
-      # DEPLOYMENT WITH BACKUP AND AUTOMATIC ROLLBACK
+      # BACKUP + DEPLOYMENT + ROLLBACK
       # ========================================================
 
       - name: Execute Production Deployment
@@ -269,6 +273,7 @@ jobs:
           DEPLOY_COMMIT: ${{ github.sha }}
           DEPLOY_RUN_ID: ${{ github.run_id }}
           DEPLOY_ATTEMPT: ${{ github.run_attempt }}
+
         run: |
           set -Eeuo pipefail
 
@@ -277,13 +282,10 @@ jobs:
 
           BACKEND_JAR="school-crm-backend-0.0.1-SNAPSHOT.jar"
 
-          BACKEND_DIR="$APP_DIR/backend"
-          FRONTEND_DIR="$APP_DIR/frontend"
+          BACKEND_JAR_PATH="$APP_DIR/backend/target/$BACKEND_JAR"
+          FRONTEND_OUTPUT="$APP_DIR/frontend/.output"
 
-          BACKEND_JAR_PATH="$BACKEND_DIR/target/$BACKEND_JAR"
-          FRONTEND_OUTPUT="$FRONTEND_DIR/.output"
-
-          SOURCE_BACKEND_JAR="$GITHUB_WORKSPACE/artifacts/backend/$BACKEND_JAR"
+          SOURCE_BACKEND="$GITHUB_WORKSPACE/artifacts/backend/$BACKEND_JAR"
           SOURCE_FRONTEND="$GITHUB_WORKSPACE/artifacts/frontend/.output"
 
           BACKUP_DIR="$BACKUP_BASE_DIR/deploy-${DEPLOY_RUN_ID}-${DEPLOY_ATTEMPT}"
@@ -293,36 +295,27 @@ jobs:
           BACKUP_FRONTEND_EXISTS=false
 
           mkdir -p "$BACKUP_BASE_DIR"
-          mkdir -p "$BACKEND_DIR/target"
-          mkdir -p "$FRONTEND_DIR"
-
-          if [ ! -d "$APP_DIR/.git" ]; then
-            echo "ERROR: Application Git repository not found."
-            exit 1
-          fi
+          mkdir -p "$(dirname "$BACKEND_JAR_PATH")"
+          mkdir -p "$(dirname "$FRONTEND_OUTPUT")"
 
           cd "$APP_DIR"
 
-          echo "=========================================="
-          echo "LEXISKIDS PRODUCTION DEPLOYMENT"
-          echo "Commit: $DEPLOY_COMMIT"
-          echo "Run ID: $DEPLOY_RUN_ID"
-          echo "=========================================="
+          if [ ! -d .git ]; then
+            echo "ERROR: Production Git repository not found."
+            exit 1
+          fi
 
-          # Verify that this deployment is the latest master commit.
           git fetch origin master
 
           REMOTE_COMMIT="$(git rev-parse origin/master)"
 
           if [[ "$DEPLOY_COMMIT" != "$REMOTE_COMMIT" ]]; then
-            echo "ERROR: Deployment commit is no longer latest master."
+            echo "ERROR: Deployment commit mismatch."
             exit 1
           fi
 
           # Create backup.
           mkdir -p "$BACKUP_DIR"
-
-          echo "Creating production backup..."
 
           if [ -f "$BACKEND_JAR_PATH" ]; then
             cp -a "$BACKEND_JAR_PATH" "$BACKUP_DIR/$BACKEND_JAR"
@@ -336,17 +329,17 @@ jobs:
 
           printf '%s\n' "$DEPLOY_COMMIT" > "$BACKUP_DIR/deployed-commit"
 
-          # Restore production artifacts if anything fails.
+          # Rollback on failure.
           rollback() {
             local exit_code=$?
 
-            if [ "$DEPLOY_SUCCESS" = true ]; then
+            trap - EXIT
+
+            if [ "$DEPLOY_SUCCESS" = true ] || [ "$exit_code" -eq 0 ]; then
               return
             fi
 
-            echo "=========================================="
-            echo "DEPLOYMENT FAILED - STARTING ROLLBACK"
-            echo "=========================================="
+            echo "Deployment failed. Starting rollback."
 
             if [ "$BACKUP_JAR_EXISTS" = true ]; then
               cp -a "$BACKUP_DIR/$BACKEND_JAR" "$BACKEND_JAR_PATH"
@@ -361,36 +354,26 @@ jobs:
               rm -rf "$FRONTEND_OUTPUT"
             fi
 
-            echo "Restarting previous production services..."
-
             sudo systemctl restart lexiskids-backend || true
             sudo systemctl restart lexiskids-frontend || true
-
-            echo "Checking rollback service status..."
 
             sudo systemctl status lexiskids-backend --no-pager || true
             sudo systemctl status lexiskids-frontend --no-pager || true
 
-            echo "Rollback procedure completed."
-
             exit "$exit_code"
           }
 
-          trap rollback ERR
+          trap rollback EXIT
 
-          # Update source checkout to the exact deployed commit.
+          # Checkout exact commit.
           git reset --hard "$DEPLOY_COMMIT"
 
-          # Stage and install backend artifact.
-          echo "Installing backend artifact..."
-
-          cp "$SOURCE_BACKEND_JAR" "$BACKEND_JAR_PATH.tmp"
+          # Install backend artifact.
+          cp "$SOURCE_BACKEND" "$BACKEND_JAR_PATH.tmp"
           mv "$BACKEND_JAR_PATH.tmp" "$BACKEND_JAR_PATH"
 
-          # Stage and install frontend artifact.
-          echo "Installing frontend artifact..."
-
-          FRONTEND_STAGE="$FRONTEND_DIR/.output.new"
+          # Install frontend artifact.
+          FRONTEND_STAGE="$(dirname "$FRONTEND_OUTPUT")/.output.new"
 
           rm -rf "$FRONTEND_STAGE"
           cp -a "$SOURCE_FRONTEND" "$FRONTEND_STAGE"
@@ -400,19 +383,15 @@ jobs:
           rm -rf "$FRONTEND_OUTPUT"
           mv "$FRONTEND_STAGE" "$FRONTEND_OUTPUT"
 
-          # Verify installed artifacts.
+          # Validate installation.
           test -s "$BACKEND_JAR_PATH"
           test -s "$FRONTEND_OUTPUT/server/index.mjs"
 
           # Restart services.
-          echo "Restarting production services..."
-
           sudo systemctl restart lexiskids-backend
           sudo systemctl restart lexiskids-frontend
 
-          # Wait for backend health.
-          echo "Waiting for backend health..."
-
+          # Backend health check.
           BACKEND_HEALTHY=false
 
           for i in {1..30}; do
@@ -437,14 +416,12 @@ jobs:
           done
 
           if [ "$BACKEND_HEALTHY" != true ]; then
-            echo "ERROR: Backend health check failed."
+            echo "Backend health check failed."
             cat /tmp/lexiskids-backend-health.json || true
             exit 1
           fi
 
-          # Wait for frontend health.
-          echo "Waiting for frontend health..."
-
+          # Frontend health check.
           FRONTEND_HEALTHY=false
 
           for i in {1..30}; do
@@ -467,23 +444,21 @@ jobs:
           done
 
           if [ "$FRONTEND_HEALTHY" != true ]; then
-            echo "ERROR: Frontend health check failed."
+            echo "Frontend health check failed."
             exit 1
           fi
 
-          # Mark deployment successful.
+          # Update last-known-good marker.
           printf '%s\n' "$DEPLOY_COMMIT" > "$BACKUP_BASE_DIR/LKG_COMMIT.tmp"
+
           mv "$BACKUP_BASE_DIR/LKG_COMMIT.tmp" "$BACKUP_BASE_DIR/LKG_COMMIT"
 
           DEPLOY_SUCCESS=true
-          trap - ERR
+          trap - EXIT
 
-          echo "=========================================="
-          echo "PRODUCTION DEPLOYMENT SUCCESSFUL"
-          echo "Commit: $DEPLOY_COMMIT"
-          echo "=========================================="
+          echo "Production deployment successful."
 
-          # Retain the latest five deployment backups.
+          # Retain latest five backups.
           mapfile -t OLD_BACKUPS < <(
             find "$BACKUP_BASE_DIR" \
               -mindepth 1 \
@@ -499,32 +474,19 @@ jobs:
             rm -rf "$OLD_BACKUP"
           done
 
-      # ========================================================
-      # DEPLOYMENT SUMMARY
-      # ========================================================
-
-      - name: Production Deployment Summary
+      - name: Deployment Summary
         if: success()
         run: |
-          echo "LexisKids production deployment successful."
+          echo "LexisKids deployment successful."
           echo "Commit: $GITHUB_SHA"
-          echo "Run ID: $GITHUB_RUN_ID"
 
-      # ========================================================
-      # FAILURE DIAGNOSTICS
-      # ========================================================
-
-      - name: Production Failure Diagnostics
+      - name: Deployment Failure Diagnostics
         if: failure()
-        shell: bash
         run: |
-          echo "LexisKids production pipeline failed."
+          echo "Production deployment failed."
 
-          sudo systemctl status lexiskids-backend \
-            --no-pager || true
-
-          sudo systemctl status lexiskids-frontend \
-            --no-pager || true
+          sudo systemctl status lexiskids-backend --no-pager || true
+          sudo systemctl status lexiskids-frontend --no-pager || true
 
           sudo journalctl \
             -u lexiskids-backend \
