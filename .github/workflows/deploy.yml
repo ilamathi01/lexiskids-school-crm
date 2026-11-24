@@ -1,43 +1,63 @@
 
-name: LexisKids CI/CD Pipeline
+name: LexisKids AI CI/CD Pipeline
 
 on:
   push:
-    branches:
-      - master
+    branches: [master]
 
   pull_request:
-    branches:
-      - master
+    branches: [master]
 
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: lexiskids-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-
-  # ==========================================
-  # FRONTEND CI + AUTOMATIC FIX
-  # ==========================================
-  frontend-ci:
-    name: Frontend CI & Auto Fix
+  validate-and-repair:
+    name: Validate, Analyse and Repair
     runs-on: ubuntu-latest
 
-    defaults:
-      run:
-        working-directory: frontend
+    permissions:
+      contents: write
+      pull-requests: write
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: schoolcrm_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d schoolcrm_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/schoolcrm_test
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
+      OPENAI_MODEL: gpt-6.2-astra
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      # -------------------------------
+      # FRONTEND ENVIRONMENT
+      # -------------------------------
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -46,180 +66,13 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install Dependencies
-        id: install
+      - name: Install Frontend Dependencies
+        working-directory: frontend
         run: npm ci
 
-      # Automatically fix formatting on pushes to master.
-      - name: Automatic Prettier Fix
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-        run: |
-          npx --no-install prettier --write "src/**/*.{ts,tsx}"
-
-      # Automatically fix only ESLint rules that support safe fixes.
-      - name: Automatic ESLint Fix
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-        run: |
-          npx --no-install eslint src --fix
-
-      - name: Check Prettier
-        id: prettier
-        continue-on-error: true
-        run: |
-          npx --no-install prettier --check "src/**/*.{ts,tsx}"
-
-      - name: Run ESLint
-        id: eslint
-        continue-on-error: true
-        run: |
-          npx --no-install eslint src --format stylish
-
-      - name: TypeScript Validation
-        id: typescript
-        continue-on-error: true
-        run: |
-          npx --no-install tsc --noEmit
-
-      - name: Run Frontend Tests
-        id: frontend-tests
-        continue-on-error: true
-        run: |
-          npm run test -- --reporter=verbose
-
-      - name: Build Frontend
-        id: frontend-build
-        continue-on-error: true
-        run: |
-          npm run build
-
-      - name: Inspect Frontend Build
-        if: always() && steps.frontend-build.outcome == 'success'
-        run: |
-          echo "========== FRONTEND BUILD OUTPUT =========="
-
-          if [ -d ".output" ]; then
-            find .output -maxdepth 4 -type f | sort | head -100
-          elif [ -d "dist" ]; then
-            find dist -maxdepth 4 -type f | sort | head -100
-          else
-            echo "ERROR: Build output directory not found."
-            exit 1
-          fi
-
-      # Create a PR containing automatic formatting/lint fixes.
-      - name: Create Automatic Fix Pull Request
-        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.install.outcome == 'success'
-        uses: peter-evans/create-pull-request@v7
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          branch: automation/lexiskids-frontend-fixes
-          delete-branch: true
-          commit-message: "chore(frontend): apply automatic formatting and lint fixes"
-          title: "chore: automatic frontend code fixes"
-          body: |
-            ## Automated frontend fixes
-
-            This PR contains safe automated changes made by GitHub Actions.
-
-            - Prettier formatting
-            - ESLint auto-fixable issues
-
-            Please review the diff before merging.
-          add-paths: |
-            frontend/src/
-
-      - name: Frontend Validation Summary
-        if: always()
-        env:
-          INSTALL: ${{ steps.install.outcome }}
-          PRETTIER: ${{ steps.prettier.outcome }}
-          ESLINT: ${{ steps.eslint.outcome }}
-          TYPESCRIPT: ${{ steps.typescript.outcome }}
-          TESTS: ${{ steps.frontend-tests.outcome }}
-          BUILD: ${{ steps.frontend-build.outcome }}
-        run: |
-          FAILED=0
-
-          echo "========== FRONTEND CI SUMMARY =========="
-
-          for CHECK in \
-            "Dependencies:$INSTALL" \
-            "Prettier:$PRETTIER" \
-            "ESLint:$ESLINT" \
-            "TypeScript:$TYPESCRIPT" \
-            "Tests:$TESTS" \
-            "Build:$BUILD"
-          do
-            NAME="${CHECK%%:*}"
-            RESULT="${CHECK#*:}"
-
-            echo "$NAME: $RESULT"
-
-            if [ "$RESULT" != "success" ]; then
-              FAILED=1
-            fi
-          done
-
-          if [ "$FAILED" -ne 0 ]; then
-            echo "Frontend validation failed."
-            echo "Check the individual steps for file paths and line numbers."
-            exit 1
-          fi
-
-          echo "Frontend validation passed."
-
-      - name: Upload Frontend Build
-        if: always() && steps.frontend-build.outcome == 'success'
-        uses: actions/upload-artifact@v4
-        with:
-          name: lexiskids-frontend
-          path: |
-            frontend/.output/
-            frontend/dist/
-          if-no-files-found: ignore
-          retention-days: 7
-
-  # ==========================================
-  # BACKEND CI
-  # ==========================================
-  backend-ci:
-    name: Spring Boot Backend CI
-    runs-on: ubuntu-latest
-
-    services:
-      postgres:
-        image: postgres:16
-
-        env:
-          POSTGRES_DB: schoolcrm_test
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-
-        ports:
-          - 5432:5432
-
-        options: >-
-          --health-cmd "pg_isready -U postgres -d schoolcrm_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-    defaults:
-      run:
-        working-directory: backend
-
-    env:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/schoolcrm_test
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: postgres
-      SPRING_JPA_HIBERNATE_DDL_AUTO: update
-      JWT_SECRET: ${{ secrets.JWT_SECRET }}
-
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+      # -------------------------------
+      # BACKEND ENVIRONMENT
+      # -------------------------------
 
       - name: Setup Java 21
         uses: actions/setup-java@v4
@@ -228,94 +81,127 @@ jobs:
           java-version: 21
           cache: maven
 
-      - name: Verify Java and Maven
+      - name: Verify Environment
         run: |
+          node --version
+          npm --version
           java -version
           mvn -version
 
-      - name: Build and Test Backend
-        id: backend-tests
+      # -------------------------------
+      # INITIAL VALIDATION
+      # -------------------------------
+
+      - name: Run Initial Validation
+        id: initial
         continue-on-error: true
-        run: |
-          mvn --batch-mode \
-              --no-transfer-progress \
-              --errors \
-              -DtrimStackTrace=false \
-              clean verify
-
-      - name: Inspect Backend Artifacts
-        if: always()
-        run: |
-          if [ -d target ]; then
-            find target -maxdepth 2 -type f | sort | head -150
-          else
-            echo "Backend target directory not found."
-          fi
-
-      - name: Backend Validation Summary
-        if: always()
         env:
-          RESULT: ${{ steps.backend-tests.outcome }}
+          AUTO_FIX: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/master' }}
+        run: bash .github/scripts/validate.sh
+
+      # -------------------------------
+      # AI ROOT CAUSE ANALYSIS
+      # Only trusted master branch runs.
+      # Never expose AI key to PR code.
+      # -------------------------------
+
+      - name: AI Analyse and Generate Safe Fixes
+        id: ai-repair
+        if: >-
+          steps.initial.outcome == 'failure' &&
+          github.event_name != 'pull_request' &&
+          github.ref == 'refs/heads/master'
+        continue-on-error: true
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
         run: |
-          echo "========== BACKEND CI SUMMARY =========="
+          python .github/scripts/ai_repair.py
 
-          if [ "$RESULT" != "success" ]; then
-            echo "Backend validation failed."
-            echo "Check Maven output for Java compilation errors,"
-            echo "failed test methods and stack traces."
-            exit 1
-          fi
+      # -------------------------------
+      # REVALIDATE AFTER AI REPAIR
+      # -------------------------------
 
-          echo "Backend validation passed."
+      - name: Revalidate Updated Code
+        id: revalidate
+        if: >-
+          always() &&
+          (
+            steps.initial.outcome == 'success' ||
+            steps.ai-repair.outcome == 'success'
+          )
+        continue-on-error: true
+        env:
+          AUTO_FIX: "false"
+        run: bash .github/scripts/validate.sh
 
-      - name: Upload Backend JAR
-        if: always() && steps.backend-tests.outcome == 'success'
-        uses: actions/upload-artifact@v4
-        with:
-          name: lexiskids-backend
-          path: backend/target/*.jar
-          if-no-files-found: error
-          retention-days: 7
+      # -------------------------------
+      # UPLOAD DIAGNOSTICS
+      # -------------------------------
 
-      - name: Upload Backend Test Reports
+      - name: Upload Diagnostic Report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: lexiskids-backend-test-reports
+          name: lexiskids-diagnostics
           path: |
-            backend/target/surefire-reports/
-            backend/target/failsafe-reports/
+            ${{ runner.temp }}/lexiskids-diagnostics.log
+            ${{ runner.temp }}/ai-repair-report.json
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 14
 
-  # ==========================================
-  # OVERALL CI STATUS
-  # ==========================================
-  ci-result:
-    name: Overall CI Result
+      # -------------------------------
+      # CREATE PR ONLY AFTER SUCCESS
+      # -------------------------------
 
-    runs-on: ubuntu-latest
+      - name: Create AI Repair Pull Request
+        if: >-
+          steps.revalidate.outcome == 'success' &&
+          github.event_name != 'pull_request' &&
+          github.ref == 'refs/heads/master'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: automation/lexiskids-ai-repair
+          delete-branch: true
+          commit-message: "fix: apply validated AI-assisted repairs"
+          title: "AI-assisted code repairs"
+          body: |
+            ## LexisKids automated repair report
 
-    needs:
-      - frontend-ci
-      - backend-ci
+            This PR contains changes generated by the AI repair process.
 
-    if: always()
+            - Static analysis and compiler diagnostics were inspected.
+            - Only eligible source files were considered.
+            - Generated changes were revalidated.
+            - Human review is required before merging.
 
-    steps:
-      - name: Validate All Jobs
+            Please inspect every changed line before approval.
+          add-paths: |
+            frontend/src/
+            backend/src/main/java/
+            backend/src/test/java/
+
+      # -------------------------------
+      # FINAL RESULT
+      # -------------------------------
+
+      - name: Final Pipeline Status
+        if: always()
         env:
-          FRONTEND: ${{ needs.frontend-ci.result }}
-          BACKEND: ${{ needs.backend-ci.result }}
+          INITIAL: ${{ steps.initial.outcome }}
+          AI_REPAIR: ${{ steps.ai-repair.outcome }}
+          REVALIDATION: ${{ steps.revalidate.outcome }}
         run: |
           echo "========== LEXISKIDS PIPELINE =========="
+          echo "Initial validation: $INITIAL"
+          echo "AI repair: $AI_REPAIR"
+          echo "Revalidation: $REVALIDATION"
 
-          echo "Frontend: $FRONTEND"
-          echo "Backend: $BACKEND"
-
-          if [ "$FRONTEND" != "success" ] || [ "$BACKEND" != "success" ]; then
-            echo "CI FAILED. Deployment must not proceed."
+          if [ "$REVALIDATION" != "success" ]; then
+            echo "PIPELINE FAILED."
+            echo "Inspect the diagnostic artifact and failed steps."
             exit 1
           fi
 
-          echo "All CI checks passed."
+          echo "PIPELINE PASSED."
