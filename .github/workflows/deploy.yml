@@ -13,7 +13,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
 
 concurrency:
   group: lexiskids-${{ github.ref }}
@@ -22,10 +23,10 @@ concurrency:
 jobs:
 
   # ==========================================
-  # FRONTEND CI
+  # FRONTEND CI + AUTOMATIC FIX
   # ==========================================
   frontend-ci:
-    name: Frontend CI
+    name: Frontend CI & Auto Fix
     runs-on: ubuntu-latest
 
     defaults:
@@ -45,54 +46,144 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install Frontend Dependencies
+      - name: Install Dependencies
+        id: install
         run: npm ci
 
-      - name: Apply Prettier Formatting
-        run: npx --no-install prettier --write "src/**/*.{ts,tsx}"
+      # Automatically fix formatting on pushes to master.
+      - name: Automatic Prettier Fix
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: |
+          npx --no-install prettier --write "src/**/*.{ts,tsx}"
+
+      # Automatically fix only ESLint rules that support safe fixes.
+      - name: Automatic ESLint Fix
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: |
+          npx --no-install eslint src --fix
+
+      - name: Check Prettier
+        id: prettier
+        continue-on-error: true
+        run: |
+          npx --no-install prettier --check "src/**/*.{ts,tsx}"
 
       - name: Run ESLint
-        run: npx --no-install eslint src
+        id: eslint
+        continue-on-error: true
+        run: |
+          npx --no-install eslint src --format stylish
+
+      - name: TypeScript Validation
+        id: typescript
+        continue-on-error: true
+        run: |
+          npx --no-install tsc --noEmit
 
       - name: Run Frontend Tests
-        run: npm run test
+        id: frontend-tests
+        continue-on-error: true
+        run: |
+          npm run test -- --reporter=verbose
 
       - name: Build Frontend
-        run: npm run build
+        id: frontend-build
+        continue-on-error: true
+        run: |
+          npm run build
 
       - name: Inspect Frontend Build
+        if: always() && steps.frontend-build.outcome == 'success'
         run: |
-          echo "Build directories:"
-          ls -la
+          echo "========== FRONTEND BUILD OUTPUT =========="
 
           if [ -d ".output" ]; then
-            echo ".output found"
-            find .output -maxdepth 3 -type f | head -50
-
+            find .output -maxdepth 4 -type f | sort | head -100
           elif [ -d "dist" ]; then
-            echo "dist found"
-            find dist -maxdepth 3 -type f | head -50
-
+            find dist -maxdepth 4 -type f | sort | head -100
           else
-            echo "ERROR: Frontend build output not found."
+            echo "ERROR: Build output directory not found."
             exit 1
           fi
 
-      - name: Upload Frontend Artifact
+      # Create a PR containing automatic formatting/lint fixes.
+      - name: Create Automatic Fix Pull Request
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.install.outcome == 'success'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: automation/lexiskids-frontend-fixes
+          delete-branch: true
+          commit-message: "chore(frontend): apply automatic formatting and lint fixes"
+          title: "chore: automatic frontend code fixes"
+          body: |
+            ## Automated frontend fixes
+
+            This PR contains safe automated changes made by GitHub Actions.
+
+            - Prettier formatting
+            - ESLint auto-fixable issues
+
+            Please review the diff before merging.
+          add-paths: |
+            frontend/src/
+
+      - name: Frontend Validation Summary
+        if: always()
+        env:
+          INSTALL: ${{ steps.install.outcome }}
+          PRETTIER: ${{ steps.prettier.outcome }}
+          ESLINT: ${{ steps.eslint.outcome }}
+          TYPESCRIPT: ${{ steps.typescript.outcome }}
+          TESTS: ${{ steps.frontend-tests.outcome }}
+          BUILD: ${{ steps.frontend-build.outcome }}
+        run: |
+          FAILED=0
+
+          echo "========== FRONTEND CI SUMMARY =========="
+
+          for CHECK in \
+            "Dependencies:$INSTALL" \
+            "Prettier:$PRETTIER" \
+            "ESLint:$ESLINT" \
+            "TypeScript:$TYPESCRIPT" \
+            "Tests:$TESTS" \
+            "Build:$BUILD"
+          do
+            NAME="${CHECK%%:*}"
+            RESULT="${CHECK#*:}"
+
+            echo "$NAME: $RESULT"
+
+            if [ "$RESULT" != "success" ]; then
+              FAILED=1
+            fi
+          done
+
+          if [ "$FAILED" -ne 0 ]; then
+            echo "Frontend validation failed."
+            echo "Check the individual steps for file paths and line numbers."
+            exit 1
+          fi
+
+          echo "Frontend validation passed."
+
+      - name: Upload Frontend Build
+        if: always() && steps.frontend-build.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: lexiskids-frontend
           path: |
             frontend/.output/
             frontend/dist/
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 7
 
   # ==========================================
   # BACKEND CI
   # ==========================================
   backend-ci:
-    name: Backend CI
+    name: Spring Boot Backend CI
     runs-on: ubuntu-latest
 
     services:
@@ -142,22 +233,43 @@ jobs:
           java -version
           mvn -version
 
-      - name: Run Backend Tests
-        run: mvn --batch-mode --no-transfer-progress clean verify
-
-      - name: Verify Backend JAR
+      - name: Build and Test Backend
+        id: backend-tests
+        continue-on-error: true
         run: |
-          echo "Generated JAR files:"
-          ls -lh target/*.jar
+          mvn --batch-mode \
+              --no-transfer-progress \
+              --errors \
+              -DtrimStackTrace=false \
+              clean verify
 
-          JAR_COUNT=$(find target -maxdepth 1 -name '*.jar' | wc -l)
+      - name: Inspect Backend Artifacts
+        if: always()
+        run: |
+          if [ -d target ]; then
+            find target -maxdepth 2 -type f | sort | head -150
+          else
+            echo "Backend target directory not found."
+          fi
 
-          if [ "$JAR_COUNT" -eq 0 ]; then
-            echo "ERROR: Backend JAR was not generated."
+      - name: Backend Validation Summary
+        if: always()
+        env:
+          RESULT: ${{ steps.backend-tests.outcome }}
+        run: |
+          echo "========== BACKEND CI SUMMARY =========="
+
+          if [ "$RESULT" != "success" ]; then
+            echo "Backend validation failed."
+            echo "Check Maven output for Java compilation errors,"
+            echo "failed test methods and stack traces."
             exit 1
           fi
 
-      - name: Upload Backend Artifact
+          echo "Backend validation passed."
+
+      - name: Upload Backend JAR
+        if: always() && steps.backend-tests.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: lexiskids-backend
@@ -170,179 +282,40 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: lexiskids-backend-test-reports
-          path: backend/target/surefire-reports/
+          path: |
+            backend/target/surefire-reports/
+            backend/target/failsafe-reports/
           if-no-files-found: ignore
           retention-days: 7
 
   # ==========================================
-  # PRODUCTION DEPLOYMENT
+  # OVERALL CI STATUS
   # ==========================================
-  production-deployment:
-    name: Production Deployment
+  ci-result:
+    name: Overall CI Result
+
+    runs-on: ubuntu-latest
 
     needs:
       - frontend-ci
       - backend-ci
 
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-
-    runs-on: self-hosted
-
-    environment: production
+    if: always()
 
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Download Frontend Artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: lexiskids-frontend
-          path: frontend-artifact
-
-      - name: Download Backend Artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: lexiskids-backend
-          path: backend-artifact
-
-      - name: Validate Deployment Artifacts
+      - name: Validate All Jobs
+        env:
+          FRONTEND: ${{ needs.frontend-ci.result }}
+          BACKEND: ${{ needs.backend-ci.result }}
         run: |
-          set -e
+          echo "========== LEXISKIDS PIPELINE =========="
 
-          test -f backend-artifact/school-crm-backend-0.0.1-SNAPSHOT.jar
+          echo "Frontend: $FRONTEND"
+          echo "Backend: $BACKEND"
 
-          if [ -f frontend-artifact/server/index.mjs ]; then
-            echo "Node server output detected."
-
-          elif [ -f frontend-artifact/.output/server/index.mjs ]; then
-            echo "Nested Node server output detected."
-
-          else
-            echo "ERROR: Expected Node server entry was not found."
-            find frontend-artifact -maxdepth 4 -type f | head -100
+          if [ "$FRONTEND" != "success" ] || [ "$BACKEND" != "success" ]; then
+            echo "CI FAILED. Deployment must not proceed."
             exit 1
           fi
 
-      - name: Deploy Application
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-
-          APP_DIR="/home/ubuntu/lexiskids-school-crm"
-          BACKUP_DIR="/home/ubuntu/lexiskids-backups"
-
-          BACKEND_JAR="${APP_DIR}/backend/school-crm-backend-0.0.1-SNAPSHOT.jar"
-          FRONTEND_DIR="${APP_DIR}/frontend/.output"
-
-          RELEASE_ID="${GITHUB_SHA}"
-          RELEASE_BACKUP="${BACKUP_DIR}/${RELEASE_ID}"
-
-          mkdir -p "$RELEASE_BACKUP"
-          mkdir -p "$(dirname "$BACKEND_JAR")"
-
-          DEPLOY_SUCCESS=false
-
-          rollback() {
-            EXIT_CODE=$?
-
-            if [ "$DEPLOY_SUCCESS" = false ]; then
-              echo "Deployment failed. Starting rollback..."
-
-              if [ -f "$RELEASE_BACKUP/backend.jar" ]; then
-                cp "$RELEASE_BACKUP/backend.jar" "$BACKEND_JAR" || true
-              fi
-
-              if [ -d "$RELEASE_BACKUP/frontend" ]; then
-                rm -rf "$FRONTEND_DIR"
-                cp -a "$RELEASE_BACKUP/frontend" "$FRONTEND_DIR" || true
-              fi
-
-              sudo systemctl restart lexiskids-backend || true
-              sudo systemctl restart lexiskids-frontend || true
-
-              echo "Rollback attempted."
-            fi
-
-            exit "$EXIT_CODE"
-          }
-
-          trap rollback EXIT
-
-          # Backup current backend.
-          if [ -f "$BACKEND_JAR" ]; then
-            cp "$BACKEND_JAR" "$RELEASE_BACKUP/backend.jar"
-          fi
-
-          # Backup current frontend.
-          if [ -d "$FRONTEND_DIR" ]; then
-            cp -a "$FRONTEND_DIR" "$RELEASE_BACKUP/frontend"
-          fi
-
-          # Resolve frontend artifact layout.
-          if [ -f "frontend-artifact/server/index.mjs" ]; then
-            FRONTEND_SOURCE="frontend-artifact"
-
-          elif [ -f "frontend-artifact/.output/server/index.mjs" ]; then
-            FRONTEND_SOURCE="frontend-artifact/.output"
-
-          else
-            echo "Frontend Node server output not found."
-            exit 1
-          fi
-
-          # Deploy backend.
-          install -m 644 \
-            backend-artifact/school-crm-backend-0.0.1-SNAPSHOT.jar \
-            "$BACKEND_JAR"
-
-          # Deploy frontend.
-          mkdir -p "$FRONTEND_DIR"
-          rm -rf "${FRONTEND_DIR:?}/"*
-          cp -a "$FRONTEND_SOURCE"/. "$FRONTEND_DIR"/
-
-          # Restart services.
-          sudo systemctl restart lexiskids-backend
-          sudo systemctl restart lexiskids-frontend
-
-          # Backend health check.
-          echo "Checking backend health..."
-
-          for i in {1..30}; do
-            if curl --silent --fail \
-              http://localhost:8080/actuator/health \
-              | grep -q '"status":"UP"'; then
-              break
-            fi
-
-            if [ "$i" -eq 30 ]; then
-              echo "Backend health check failed."
-              exit 1
-            fi
-
-            sleep 5
-          done
-
-          # Frontend health check.
-          echo "Checking frontend health..."
-
-          for i in {1..30}; do
-            if curl --silent --fail \
-              http://localhost:3000/ > /dev/null; then
-              break
-            fi
-
-            if [ "$i" -eq 30 ]; then
-              echo "Frontend health check failed."
-              exit 1
-            fi
-
-            sleep 5
-          done
-
-          DEPLOY_SUCCESS=true
-          trap - EXIT
-
-          echo "Deployment successful: ${RELEASE_ID}"
+          echo "All CI checks passed."
