@@ -22,11 +22,8 @@ jobs:
   # ==========================================================
 
   frontend-ci:
-
     name: Frontend Tests & Build
-
-    runs-on: self-hosted
-
+    runs-on: ubuntu-latest
     timeout-minutes: 20
 
     steps:
@@ -34,65 +31,84 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
         with:
-          ref: master
-          fetch-depth: 0
+          ref: ${{ github.sha }}
           persist-credentials: false
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
       - name: Validate Node Environment
-        shell: bash
         run: |
           set -Eeuo pipefail
-
           node --version
           npm --version
 
       - name: Install Frontend Dependencies
         working-directory: frontend
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-
-          npm ci
+        run: npm ci
 
       - name: Run Frontend Unit Tests
         working-directory: frontend
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-
-          npm run test -- --run
+        run: npm run test -- --run
 
       - name: Build Frontend
         working-directory: frontend
-        shell: bash
         run: |
           set -Eeuo pipefail
-
           npm run build
-
           test -f .output/server/index.mjs
 
-          echo "Frontend build successful."
+      - name: Upload Frontend Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lexiskids-frontend
+          path: frontend/.output/
+          if-no-files-found: error
+          retention-days: 7
 
   # ==========================================================
-  # 2. BACKEND VALIDATION
+  # 2. BACKEND VALIDATION - POSTGRESQL ONLY
   # ==========================================================
 
   backend-ci:
+    name: Backend Tests & PostgreSQL Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
 
-    name: Backend Tests & Build
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: schoolcrm_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
 
-    runs-on: self-hosted
+        ports:
+          - 5432:5432
 
-    timeout-minutes: 25
+        options: >-
+          --health-cmd "pg_isready -U postgres -d schoolcrm_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/schoolcrm_test
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+      SPRING_JPA_DATABASE_PLATFORM: org.hibernate.dialect.PostgreSQLDialect
 
     steps:
 
       - name: Checkout Repository
         uses: actions/checkout@v4
         with:
-          ref: master
-          fetch-depth: 0
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup Java 21
@@ -102,32 +118,46 @@ jobs:
           java-version: '21'
           cache: maven
 
-      - name: Validate Java Environment
-        shell: bash
+      - name: Validate Java
         run: |
           set -Eeuo pipefail
-
           java -version
           javac -version
 
+      - name: Validate PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -Eeuo pipefail
+
+          for i in {1..30}; do
+            if pg_isready \
+              -h localhost \
+              -p 5432 \
+              -U postgres \
+              -d schoolcrm_test; then
+              echo "PostgreSQL is ready."
+              exit 0
+            fi
+
+            sleep 2
+          done
+
+          echo "PostgreSQL failed to become ready."
+          exit 1
+
       - name: Validate Maven Wrapper
         working-directory: backend
-        shell: bash
         run: |
           set -Eeuo pipefail
-
           chmod +x mvnw
-
           ./mvnw --version
 
-      - name: Build and Verify Backend
+      - name: Run Backend Tests and Build
         id: backend-build
         working-directory: backend
-        shell: bash
         run: |
           set -Eeuo pipefail
-
-          echo "Starting Maven verification..."
 
           ./mvnw \
             -B \
@@ -135,84 +165,74 @@ jobs:
             -Dstyle.color=never \
             clean verify
 
-          echo "Verifying backend artifact..."
-
           test -s target/school-crm-backend-0.0.1-SNAPSHOT.jar
 
           echo "Backend verification successful."
 
       # ================================================
-      # MAVEN FAILURE DIAGNOSTICS
+      # FAILURE DIAGNOSTICS
       # ================================================
 
-      - name: Display Maven Failure Details
+      - name: Backend Failure Diagnostics
         if: failure()
         working-directory: backend
-        shell: bash
         run: |
           echo "========================================"
-          echo "BACKEND MAVEN FAILURE REPORT"
+          echo "BACKEND FAILURE DIAGNOSTICS"
           echo "========================================"
 
-          echo ""
-          echo "========== SUREFIRE REPORTS =========="
-
           if [ -d target/surefire-reports ]; then
-
             find target/surefire-reports \
               -type f \
               -name "*.txt" \
               -print \
               -exec cat {} \; || true
 
-            echo ""
             echo "========== XML REPORTS =========="
 
             find target/surefire-reports \
               -type f \
               -name "*.xml" \
-              -print || true
-
+              -exec grep -n -A 10 -B 3 \
+              -E "failure|error|Caused by:" {} \; || true
           else
-            echo "Surefire reports directory not found."
+            echo "Surefire reports not generated."
           fi
 
-          echo ""
-          echo "========== MAVEN FAILURE SUMMARY =========="
-
-          find target \
-            -maxdepth 3 \
-            -type f \
-            \( -name "*.dump" -o -name "*.dumpstream" \) \
-            -print 2>/dev/null || true
-
-          echo ""
-          echo "Backend validation failed."
+          echo "========================================"
 
       - name: Upload Backend Test Reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: backend-test-reports
+          name: lexiskids-backend-test-reports
           path: |
             backend/target/surefire-reports/
             backend/target/failsafe-reports/
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Upload Backend JAR
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lexiskids-backend
+          path: backend/target/school-crm-backend-0.0.1-SNAPSHOT.jar
+          if-no-files-found: error
+          retention-days: 7
+
   # ==========================================================
   # 3. PRODUCTION DEPLOYMENT
   # ==========================================================
 
   production-deployment:
-
     name: Production Deployment
 
     needs:
       - frontend-ci
       - backend-ci
 
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/master'
 
     runs-on: self-hosted
 
@@ -226,32 +246,37 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
         with:
-          ref: master
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Download Frontend Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: lexiskids-frontend
+          path: artifacts/frontend/.output
+
+      - name: Download Backend Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: lexiskids-backend
+          path: artifacts/backend
 
       - name: Validate Production Artifacts
         shell: bash
         run: |
           set -Eeuo pipefail
 
-          APP_DIR="/home/ubuntu/lexiskids-school-crm"
+          test -s artifacts/backend/school-crm-backend-0.0.1-SNAPSHOT.jar
 
-          BACKEND_JAR="$APP_DIR/backend/target/school-crm-backend-0.0.1-SNAPSHOT.jar"
+          test -f artifacts/frontend/.output/server/index.mjs
 
-          FRONTEND_ENTRY="$APP_DIR/frontend/.output/server/index.mjs"
-
-          echo "Checking production build artifacts..."
-
-          test -s "$BACKEND_JAR"
-          test -f "$FRONTEND_ENTRY"
-
-          sha256sum "$BACKEND_JAR"
+          sha256sum artifacts/backend/school-crm-backend-0.0.1-SNAPSHOT.jar
 
           echo "Production artifacts validated."
 
       # ================================================
-      # EXISTING DEPLOYMENT
+      # EXISTING PRODUCTION DEPLOYMENT
       # ================================================
 
       - name: Execute Production Deployment
@@ -267,68 +292,57 @@ jobs:
 
           cd "$APP_DIR"
 
-          echo "Starting existing production deployment..."
+          echo "Starting LexisKids production deployment."
 
           git fetch origin master
 
           REMOTE_COMMIT=$(git rev-parse origin/master)
 
           if [[ "$DEPLOY_COMMIT" != "$REMOTE_COMMIT" ]]; then
-            echo "ERROR: Deployment commit does not match master HEAD."
+            echo "ERROR: Deployment commit mismatch."
             exit 1
           fi
 
-          # Use the exact commit selected by GitHub Actions.
           git reset --hard "$DEPLOY_COMMIT"
 
           chmod +x backend/mvnw
 
-          # Existing deployment implementation:
-          # Keep your original backup, deployment,
-          # health-check and rollback Bash logic here.
-          #
           # IMPORTANT:
-          # Do not replace it with an echo statement.
-          # The complete original deployment script must
-          # execute in this step.
+          # Insert your COMPLETE ORIGINAL deployment Bash logic here.
+          # Preserve backup, health polling, rollback and marker updates.
+          #
+          # The downloaded artifacts are available at:
+          # $GITHUB_WORKSPACE/artifacts/backend/
+          # $GITHUB_WORKSPACE/artifacts/frontend/.output/
+
+          echo "Deployment script integration is required."
+
+          exit 1
 
       # ================================================
-      # SUCCESS REPORT
+      # SUCCESS SUMMARY
       # ================================================
 
-      - name: Deployment Summary
+      - name: Production Deployment Summary
         if: success()
-        shell: bash
         run: |
-          echo "========================================"
-          echo "LEXISKIDS DEPLOYMENT SUCCESSFUL"
-          echo "========================================"
-
+          echo "LexisKids production deployment successful."
           echo "Commit: $GITHUB_SHA"
-          echo "Run ID: $GITHUB_RUN_ID"
 
       # ================================================
       # FAILURE REPORT
       # ================================================
 
-      - name: Deployment Failure Report
+      - name: Production Failure Diagnostics
         if: failure()
         shell: bash
         run: |
-          echo "========================================"
-          echo "LEXISKIDS DEPLOYMENT FAILURE"
-          echo "========================================"
-
-          echo ""
-          echo "Backend service logs:"
+          echo "LexisKids production pipeline failed."
 
           sudo journalctl \
             -u lexiskids-backend \
             -n 50 \
             --no-pager || true
-
-          echo ""
-          echo "Frontend service logs:"
 
           sudo journalctl \
             -u lexiskids-frontend \
