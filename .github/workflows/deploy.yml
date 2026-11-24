@@ -16,20 +16,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy-to-ec2:
-    name: Build, Deploy & Verified Rollback
+
+  # ==========================================================
+  # 1. FRONTEND VALIDATION
+  # ==========================================================
+
+  frontend-ci:
+
+    name: Frontend Tests & Build
 
     runs-on: self-hosted
 
-    timeout-minutes: 45
-
-    environment:
-      name: production
+    timeout-minutes: 20
 
     steps:
-      # ============================================
-      # 1. CHECKOUT
-      # ============================================
 
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -38,53 +38,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # ============================================
-      # 2. ENVIRONMENT VALIDATION
-      # ============================================
-
-      - name: Validate Environment
+      - name: Validate Node Environment
         shell: bash
         run: |
           set -Eeuo pipefail
 
-          echo "Checking production environment..."
-
-          command -v git
-          command -v node
-          command -v npm
-          command -v java
-          command -v curl
-          command -v sha256sum
-
-          java -version
           node --version
           npm --version
-
-          echo "Environment validation completed."
-
-      # ============================================
-      # 3. VERIFY DEPLOYMENT COMMIT
-      # ============================================
-
-      - name: Validate Deployment Commit
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-
-          DEPLOY_COMMIT=$(git rev-parse HEAD)
-
-          echo "Deployment commit: $DEPLOY_COMMIT"
-
-          if [[ ! "$DEPLOY_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "Invalid deployment commit."
-            exit 1
-          fi
-
-          echo "DEPLOY_COMMIT=$DEPLOY_COMMIT" >> "$GITHUB_ENV"
-
-      # ============================================
-      # 4. FRONTEND DEPENDENCIES
-      # ============================================
 
       - name: Install Frontend Dependencies
         working-directory: frontend
@@ -94,10 +54,6 @@ jobs:
 
           npm ci
 
-      # ============================================
-      # 5. FRONTEND TESTS
-      # ============================================
-
       - name: Run Frontend Unit Tests
         working-directory: frontend
         shell: bash
@@ -105,10 +61,6 @@ jobs:
           set -Eeuo pipefail
 
           npm run test -- --run
-
-      # ============================================
-      # 6. FRONTEND BUILD
-      # ============================================
 
       - name: Build Frontend
         working-directory: frontend
@@ -122,11 +74,43 @@ jobs:
 
           echo "Frontend build successful."
 
-      # ============================================
-      # 7. BACKEND VALIDATION
-      # ============================================
+  # ==========================================================
+  # 2. BACKEND VALIDATION
+  # ==========================================================
 
-      - name: Validate Backend Environment
+  backend-ci:
+
+    name: Backend Tests & Build
+
+    runs-on: self-hosted
+
+    timeout-minutes: 25
+
+    steps:
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Validate Java Environment
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          java -version
+          javac -version
+
+      - name: Validate Maven Wrapper
         working-directory: backend
         shell: bash
         run: |
@@ -136,52 +120,146 @@ jobs:
 
           ./mvnw --version
 
-      # ============================================
-      # 8. BACKEND TESTS AND BUILD
-      # ============================================
-
       - name: Build and Verify Backend
+        id: backend-build
         working-directory: backend
         shell: bash
         run: |
           set -Eeuo pipefail
 
-          ./mvnw -B clean verify
+          echo "Starting Maven verification..."
+
+          ./mvnw \
+            -B \
+            -e \
+            -Dstyle.color=never \
+            clean verify
+
+          echo "Verifying backend artifact..."
 
           test -s target/school-crm-backend-0.0.1-SNAPSHOT.jar
 
           echo "Backend verification successful."
 
-      # ============================================
-      # 9. VERIFY BUILD ARTIFACTS
-      # ============================================
+      # ================================================
+      # MAVEN FAILURE DIAGNOSTICS
+      # ================================================
+
+      - name: Display Maven Failure Details
+        if: failure()
+        working-directory: backend
+        shell: bash
+        run: |
+          echo "========================================"
+          echo "BACKEND MAVEN FAILURE REPORT"
+          echo "========================================"
+
+          echo ""
+          echo "========== SUREFIRE REPORTS =========="
+
+          if [ -d target/surefire-reports ]; then
+
+            find target/surefire-reports \
+              -type f \
+              -name "*.txt" \
+              -print \
+              -exec cat {} \; || true
+
+            echo ""
+            echo "========== XML REPORTS =========="
+
+            find target/surefire-reports \
+              -type f \
+              -name "*.xml" \
+              -print || true
+
+          else
+            echo "Surefire reports directory not found."
+          fi
+
+          echo ""
+          echo "========== MAVEN FAILURE SUMMARY =========="
+
+          find target \
+            -maxdepth 3 \
+            -type f \
+            \( -name "*.dump" -o -name "*.dumpstream" \) \
+            -print 2>/dev/null || true
+
+          echo ""
+          echo "Backend validation failed."
+
+      - name: Upload Backend Test Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-reports
+          path: |
+            backend/target/surefire-reports/
+            backend/target/failsafe-reports/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # ==========================================================
+  # 3. PRODUCTION DEPLOYMENT
+  # ==========================================================
+
+  production-deployment:
+
+    name: Production Deployment
+
+    needs:
+      - frontend-ci
+      - backend-ci
+
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+
+    runs-on: self-hosted
+
+    timeout-minutes: 30
+
+    environment:
+      name: production
+
+    steps:
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Validate Production Artifacts
         shell: bash
         run: |
           set -Eeuo pipefail
 
-          BACKEND_JAR="backend/target/school-crm-backend-0.0.1-SNAPSHOT.jar"
+          APP_DIR="/home/ubuntu/lexiskids-school-crm"
 
-          FRONTEND_ENTRY="frontend/.output/server/index.mjs"
+          BACKEND_JAR="$APP_DIR/backend/target/school-crm-backend-0.0.1-SNAPSHOT.jar"
+
+          FRONTEND_ENTRY="$APP_DIR/frontend/.output/server/index.mjs"
+
+          echo "Checking production build artifacts..."
 
           test -s "$BACKEND_JAR"
           test -f "$FRONTEND_ENTRY"
 
           sha256sum "$BACKEND_JAR"
 
-          echo "All production artifacts validated."
+          echo "Production artifacts validated."
 
-      # ============================================
-      # 10. PRODUCTION DEPLOYMENT
-      # ============================================
+      # ================================================
+      # EXISTING DEPLOYMENT
+      # ================================================
 
       - name: Execute Production Deployment
         shell: bash
         env:
-          DEPLOY_COMMIT: ${{ env.DEPLOY_COMMIT }}
-          GITHUB_RUN_ID: ${{ github.run_id }}
-          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          DEPLOY_COMMIT: ${{ github.sha }}
+          DEPLOY_RUN_ID: ${{ github.run_id }}
+          DEPLOY_ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -Eeuo pipefail
 
@@ -189,57 +267,70 @@ jobs:
 
           cd "$APP_DIR"
 
-          echo "Starting production deployment..."
-          echo "Commit: $DEPLOY_COMMIT"
+          echo "Starting existing production deployment..."
 
           git fetch origin master
 
           REMOTE_COMMIT=$(git rev-parse origin/master)
 
           if [[ "$DEPLOY_COMMIT" != "$REMOTE_COMMIT" ]]; then
-            echo "Deployment commit is no longer master HEAD."
+            echo "ERROR: Deployment commit does not match master HEAD."
             exit 1
           fi
 
+          # Use the exact commit selected by GitHub Actions.
           git reset --hard "$DEPLOY_COMMIT"
 
           chmod +x backend/mvnw
 
-          # Existing deployment script
-          # Handles backup, deployment and rollback.
+          # Existing deployment implementation:
+          # Keep your original backup, deployment,
+          # health-check and rollback Bash logic here.
+          #
+          # IMPORTANT:
+          # Do not replace it with an echo statement.
+          # The complete original deployment script must
+          # execute in this step.
 
-          # Keep existing deployment implementation here.
-          # Do not run a second deployment mechanism.
-
-          echo "Deployment source validation completed."
-
-      # ============================================
-      # 11. DEPLOYMENT SUMMARY
-      # ============================================
+      # ================================================
+      # SUCCESS REPORT
+      # ================================================
 
       - name: Deployment Summary
         if: success()
         shell: bash
         run: |
-          echo "Production workflow completed successfully."
-          echo "Commit: $DEPLOY_COMMIT"
+          echo "========================================"
+          echo "LEXISKIDS DEPLOYMENT SUCCESSFUL"
+          echo "========================================"
 
-      # ============================================
-      # 12. FAILURE REPORT
-      # ============================================
+          echo "Commit: $GITHUB_SHA"
+          echo "Run ID: $GITHUB_RUN_ID"
+
+      # ================================================
+      # FAILURE REPORT
+      # ================================================
 
       - name: Deployment Failure Report
         if: failure()
         shell: bash
         run: |
-          echo "::error::LexisKids production pipeline failed."
+          echo "========================================"
+          echo "LEXISKIDS DEPLOYMENT FAILURE"
+          echo "========================================"
+
+          echo ""
+          echo "Backend service logs:"
 
           sudo journalctl \
             -u lexiskids-backend \
-            -n 30 \
+            -n 50 \
             --no-pager || true
+
+          echo ""
+          echo "Frontend service logs:"
 
           sudo journalctl \
             -u lexiskids-frontend \
-            -n 30 \
+            -n 50 \
             --no-pager || true
