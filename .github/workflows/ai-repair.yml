@@ -58,6 +58,14 @@ jobs:
           java-version: 21
           cache: maven
 
-      - name: Verify Backend
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install AI Dependencies
+        run: python -m pip install openai
+
+      - name: Run Backend Validation
         working-directory: backend
         run: mvn -B clean verify
