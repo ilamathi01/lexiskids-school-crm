@@ -85,3 +85,70 @@ jobs:
           path: ${{ runner.temp }}/lexiskids-diagnostics.log
           if-no-files-found: warn
           retention-days: 7
+
+  ai-repair:
+    name: AI Repair
+    needs: validate
+    if: failure() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          persist-credentials: true
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install OpenAI SDK
+        run: pip install openai
+
+      - name: Download validation diagnostics
+        uses: actions/download-artifact@v4
+        with:
+          name: lexiskids-validation-${{ github.run_id }}
+          path: diagnostics
+
+      - name: Run AI repair
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+          DIAGNOSTICS_PATH: diagnostics/lexiskids-diagnostics.log
+        run: |
+          python .github/scripts/ai_repair.py
+
+      - name: Create repair branch
+        if: success()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -b automation/lexiskids-ai-repair-${{ github.run_id }}
+          git add frontend/src backend/src/main/java backend/src/test/java
+
+          if git diff --cached --quiet; then
+            echo "No source changes generated."
+            exit 1
+          fi
+
+          git commit -m "fix: AI-generated CI repair"
+          git push origin HEAD
+
+      - name: Create Pull Request
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh pr create \
+            --base master \
+            --head automation/lexiskids-ai-repair-${{ github.run_id }} \
+            --title "AI-generated CI repair" \
+            --body "This PR contains an AI-generated repair. Please review all changes and CI results before merging."
