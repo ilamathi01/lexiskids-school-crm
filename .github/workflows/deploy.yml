@@ -44,7 +44,7 @@ jobs:
       SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/schoolcrm_test
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: postgres
-      JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
+      APP_JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
 
     steps:
       - name: Checkout repository
@@ -66,10 +66,26 @@ jobs:
           java-version: 21
           cache: maven
 
+      - name: Verify PostgreSQL connection
+        shell: bash
+        run: |
+          for i in {1..30}; do
+            if pg_isready -h localhost -p 5432 -U postgres -d schoolcrm_test; then
+              echo "PostgreSQL is ready"
+              exit 0
+            fi
+
+            echo "Waiting for PostgreSQL..."
+            sleep 2
+          done
+
+          echo "PostgreSQL did not become ready"
+          exit 1
+
       - name: Verify required configuration
         shell: bash
         run: |
-          if [ -z "$JWT_SECRET" ]; then
+          if [ -z "$APP_JWT_SECRET" ]; then
             echo "Missing GitHub secret: CI_JWT_SECRET"
             exit 1
           fi
@@ -125,7 +141,7 @@ jobs:
       SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/schoolcrm_test
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: postgres
-      JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
+      APP_JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
 
     steps:
       - name: Checkout repository
@@ -135,7 +151,7 @@ jobs:
           persist-credentials: true
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
@@ -149,7 +165,7 @@ jobs:
           cache: maven
 
       - name: Setup Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -157,7 +173,7 @@ jobs:
         run: pip install openai
 
       - name: Download validation diagnostics
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v6
         with:
           name: lexiskids-validation-${{ github.run_id }}
           path: diagnostics
