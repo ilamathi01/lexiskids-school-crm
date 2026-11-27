@@ -1,0 +1,45 @@
+
+name: Student Management - Daily Cron
+
+on:
+  schedule:
+    # 7:30 AM IST = 02:00 UTC
+    - cron: "0 2 * * *"
+
+  # GitHub Actions tab-ல் manual-ஆக run செய்ய
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  daily-student-management:
+    name: Trigger Student Management Workflows
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Trigger Frontend Workflow
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run frontend.yml --ref master
+
+      - name: Trigger Backend Workflow
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run backend.yml --ref master
+
+      - name: Trigger Database Workflow
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run database.yml --ref master
+
+      - name: Trigger Full CI Workflow
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run full.yml --ref master
+
+      - name: Trigger Deployment Workflow
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run deploy.yml --ref master
