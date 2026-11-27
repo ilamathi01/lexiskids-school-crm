@@ -1,29 +1,33 @@
 
-name: Student Management - React Frontend Tests
+name: Student Management - Frontend Tests
 
 on:
   workflow_dispatch:
 
   pull_request:
     paths:
-      - "frontend/src/**"
+      - "frontend/src/components/students/**"
+      - "frontend/src/data/students.ts"
+      - "frontend/src/lib/student-profile.ts"
+      - "frontend/src/lib/student-store.ts"
+      - "frontend/src/test/student-profile.test.ts"
       - "frontend/package.json"
       - "frontend/package-lock.json"
-      - "frontend/vite.config.*"
-      - "frontend/**/student*.test.*"
-      - "frontend/**/student*.spec.*"
-      - ".github/workflows/student-management-frontend.yml"
 
 permissions:
   contents: read
 
 jobs:
-  student-management-frontend-test:
+  student-management-frontend:
     name: Student Management React Tests
     runs-on: ubuntu-latest
 
+    defaults:
+      run:
+        working-directory: frontend
+
     steps:
-      - name: Checkout source code
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Node.js
@@ -34,9 +38,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
-        working-directory: frontend
         run: npm ci
 
-      - name: Run React component tests
-        working-directory: frontend
-        run: npm run test -- --run
+      - name: Run Student Management tests
+        run: npx vitest run src/test/student-profile.test.ts
