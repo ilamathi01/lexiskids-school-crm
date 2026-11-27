@@ -1,78 +1,214 @@
 
-name: LexisKids CI Validation
+name: School CRM AI API Repair
 
 on:
-  push:
-    branches:
-      - master
-
-  pull_request:
-    branches:
-      - master
-
   workflow_dispatch:
+    inputs:
+      failed_run_id:
+        description: "GitHub Actions run ID that failed"
+        required: true
+        type: string
 
 permissions:
   contents: read
-
-concurrency:
-  group: lexiskids-ci-${{ github.ref }}
-  cancel-in-progress: false
+  actions: read
 
 jobs:
-  frontend-validation:
-    name: Frontend Validation
+  ai-repair:
+    name: Diagnose and Repair
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:16
+
+        env:
+          POSTGRES_DB: school_crm
+          POSTGRES_USER: school_crm
+          POSTGRES_PASSWORD: school_crm_test_password
+
+        ports:
+          - 5432:5432
+
+        options: >-
+          --health-cmd "pg_isready -U school_crm -d school_crm"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DB_URL: jdbc:postgresql://localhost:5432/school_crm
+      DB_USERNAME: school_crm
+      DB_PASSWORD: school_crm_test_password
+
+      DDL_AUTO: update
+
+      JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
+      JWT_EXPIRATION_MS: 3600000
+
+      DEMO_ENABLED: false
+      PORT: 8080
+
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+
+      DIAGNOSTICS_PATH: ${{ github.workspace }}/diagnostics/diagnostics.log
+
     steps:
-      - name: Checkout Repository
+      - name: Validate failed run ID
+        env:
+          FAILED_RUN_ID: ${{ inputs.failed_run_id }}
+        run: |
+          if ! [[ "$FAILED_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "ERROR: failed_run_id must be numeric."
+            exit 1
+          fi
+
+      - name: Get failed run commit
+        id: failed_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FAILED_RUN_ID: ${{ inputs.failed_run_id }}
+        run: |
+          gh run view "$FAILED_RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --json headSha,conclusion,headBranch \
+            > "$RUNNER_TEMP/failed-run.json"
+
+          CONCLUSION=$(jq -r '.conclusion' "$RUNNER_TEMP/failed-run.json")
+          SHA=$(jq -r '.headSha' "$RUNNER_TEMP/failed-run.json")
+
+          if [ "$CONCLUSION" != "failure" ]; then
+            echo "ERROR: The selected run did not fail."
+            exit 1
+          fi
+
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout failed commit
         uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.failed_run.outputs.sha }}
+
+      - name: Download backend diagnostics
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FAILED_RUN_ID: ${{ inputs.failed_run_id }}
+        run: |
+          mkdir -p diagnostics
+
+          gh run download "$FAILED_RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name school-crm-backend-diagnostics \
+            --dir diagnostics
+
+      - name: Build diagnostics file
+        run: |
+          touch diagnostics/diagnostics.log
+
+          if [ -f diagnostics/backend-test.log ]; then
+            cat diagnostics/backend-test.log \
+              >> diagnostics/diagnostics.log
+          fi
+
+          if [ -d diagnostics/backend/target/surefire-reports ]; then
+            find diagnostics/backend/target/surefire-reports \
+              -type f \
+              -name '*.txt' \
+              -exec cat {} \; \
+              >> diagnostics/diagnostics.log
+          fi
+
+          if [ -f diagnostics/surefire-reports/*.txt ]; then
+            cat diagnostics/surefire-reports/*.txt \
+              >> diagnostics/diagnostics.log
+          fi
+
+          if [ ! -s diagnostics/diagnostics.log ]; then
+            echo "ERROR: No backend diagnostics were found."
+            exit 1
+          fi
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: backend/pom.xml
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-
-      - name: Install Frontend Dependencies
-        working-directory: frontend
-        run: npm ci
-
-      - name: Build Frontend
-        working-directory: frontend
-        run: npm run build
-
-  backend-validation:
-    name: Backend Validation
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-          cache: maven
 
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Install AI Dependencies
+      - name: Install AI dependency
         run: python -m pip install openai
 
-      - name: Run Backend Validation
-        working-directory: backend
-        run: mvn -B clean verify
+      - name: Verify AI repair script syntax
+        run: |
+          python -m py_compile .github/scripts/ai_repair.py
 
-      - name: Run AI Analysis (Manual Only)
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          OPENAI_MODEL: gpt-6.2-astra
-        run: python .github/scripts/ai_repair.py
+      - name: Verify validation script exists
+        run: |
+          if [ ! -f .github/scripts/validate.sh ]; then
+            echo "ERROR: .github/scripts/validate.sh is missing."
+            exit 1
+          fi
+
+      - name: Verify required configuration
+        run: |
+          if [ -z "$OPENAI_API_KEY" ]; then
+            echo "ERROR: OPENAI_API_KEY is missing."
+            exit 1
+          fi
+
+          if [ -z "$OPENAI_MODEL" ]; then
+            echo "ERROR: Repository variable OPENAI_MODEL is missing."
+            exit 1
+          fi
+
+      - name: Run AI repair
+        id: repair
+        continue-on-error: true
+        run: |
+          python .github/scripts/ai_repair.py
+          STATUS=$?
+
+          git diff --binary > ai-repair.patch
+
+          if [ -f "$RUNNER_TEMP/ai-repair-report.json" ]; then
+            cp "$RUNNER_TEMP/ai-repair-report.json" \
+              ai-repair-report.json
+          fi
+
+          exit "$STATUS"
+
+      - name: Upload AI repair result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: school-crm-ai-repair-result
+          path: |
+            ai-repair.patch
+            ai-repair-report.json
+            diagnostics/diagnostics.log
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Report repair status
+        if: always()
+        run: |
+          if [ "${{ steps.repair.outcome }}" = "success" ]; then
+            echo "AI repair applied and validation passed."
+          else
+            echo "AI repair failed or validation did not pass."
+            exit 1
+          fi
