@@ -1,263 +1,636 @@
-import { useEffect, useMemo, useState } from "react";
-import { Download, Printer, Search } from "lucide-react";
-import { classes } from "@/data/students";
-import { Card, Chip, PageHeader, PrimaryButton, inputCls } from "@/components/shell/ui";
-import { ReportPeriodControls } from "@/components/reports/ReportPeriodControls";
-import { loadAttendance, type AttendanceRecord } from "@/lib/attendance-store";
-import { byStudent, filterAttendance, summarize } from "@/lib/attendance-report";
-import { periodLabel, periodRange, reportMonths, reportToday, type ReportPeriod } from "@/lib/report-period";
+import { useEffect, useState } from "react";
+import { BarChart3, Check, ChevronRight } from "lucide-react";
 
-const statusCls: Record<AttendanceRecord["status"], string> = {
-  Present: "bg-income-soft text-income",
-  Absent: "bg-pending-soft text-pending",
-  Leave: "bg-expense-soft text-expense",
-  Late: "bg-activity-soft text-activity",
+import {
+  classes,
+  type ClassName,
+  type Student,
+} from "@/data/students";
+
+import {
+  Card,
+  PageHeader,
+  PrimaryButton,
+} from "@/components/shell/ui";
+
+import { reportToday } from "@/lib/report-period";
+
+import {
+  loadAttendance,
+  saveClassAttendance,
+  type AttendanceRecord,
+  type AttendanceStatus,
+} from "@/lib/attendance-store";
+
+import {
+  ClassAttendanceReport,
+  MonthlyAttendanceReport,
+} from "./AttendanceReports";
+
+import { DaycareMonthlyReport } from "./DaycareMonthlyReport";
+import { DaycareAttendance } from "./DaycareAttendance";
+import { loadStudents } from "@/lib/student-store";
+
+const statuses = ["Present", "Absent", "Leave", "Late"] as const;
+
+type Status = (typeof statuses)[number];
+
+type ReportType = "monthly" | "class" | "daycare" | null;
+
+const styles: Record<Status, { text: string; soft: string }> = {
+  Present: {
+    text: "text-income",
+    soft: "bg-income-soft",
+  },
+  Absent: {
+    text: "text-pending",
+    soft: "bg-pending-soft",
+  },
+  Leave: {
+    text: "text-expense",
+    soft: "bg-expense-soft",
+  },
+  Late: {
+    text: "text-activity",
+    soft: "bg-activity-soft",
+  },
 };
 
-const fmt = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+const todayIso = () => reportToday();
 
-async function downloadPdf(title: string, subtitle: string, summary: [string, string][], head: string[], body: string[][], file: string) {
-  const { jsPDF } = await import("jspdf");
-  const { default: autoTable } = await import("jspdf-autotable");
-  const doc = new jsPDF();
-  doc.setFontSize(14); doc.text("lexiskidsplayschool", 14, 15);
-  doc.setFontSize(12); doc.text(title, 14, 23);
-  doc.setFontSize(9); doc.text(subtitle, 14, 29);
-  doc.text(summary.map(([key, value]) => `${key}: ${value}`).join("   "), 14, 35);
-  autoTable(doc, { head: [head], body: body.length ? body : [["No saved attendance for this selection", ...head.slice(1).map(() => "")]], startY: 40, styles: { fontSize: 8 } });
-  doc.save(file);
-}
-
-function Stats({ items }: { items: [string, string][] }) {
-  return (
-    <div className="stats-grid gap-2.5">
-      {items.map(([key, value]) => (
-        <Card key={key} className="px-3.5 py-3">
-          <p className="text-[11px] text-muted-foreground">{key}</p>
-          <p className="text-lg font-bold text-ink">{value}</p>
-        </Card>
-      ))}
-    </div>
-  );
-}
-
-function Actions({ onPdf }: { onPdf: () => void }) {
-  return (
-    <div className="no-print flex flex-wrap gap-2">
-      <PrimaryButton variant="ghost" className="flex items-center gap-2 border border-border bg-card text-ink" onClick={() => window.print()}>
-        <Printer className="h-4 w-4" />Print
-      </PrimaryButton>
-      <PrimaryButton className="flex items-center gap-2" onClick={onPdf}>
-        <Download className="h-4 w-4" />Download PDF
-      </PrimaryButton>
-    </div>
-  );
-}
-
-function DateTable({ rows }: { rows: AttendanceRecord[] }) {
-  if (!rows.length) {
-    return (
-      <Card className="px-4 py-8 text-center">
-        <p className="text-[13px] font-bold text-ink">No saved attendance</p>
-        <p className="mt-1 text-[12px] text-muted-foreground">Mark and save attendance to build this report.</p>
-      </Card>
-    );
-  }
-
-  return (
-    <Card className="overflow-x-auto">
-      <table className="w-full min-w-[480px] text-left text-[12px]">
-        <thead className="bg-muted text-muted-foreground">
-          <tr>
-            {['Date', 'Student', 'Class', 'Status', 'Notes'].map((heading) => (
-              <th key={heading} className="px-3 py-2 font-semibold">{heading}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={`${row.date}-${row.studentId}`} className="border-t border-border">
-              <td className="px-3 py-2">{fmt(row.date)}</td>
-              <td className="px-3 py-2 font-semibold text-ink">{row.studentName}</td>
-              <td className="px-3 py-2">{row.className}</td>
-              <td className="px-3 py-2">
-                <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${statusCls[row.status]}`}>{row.status}</span>
-              </td>
-              <td className="px-3 py-2">{row.remarks || "—"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Card>
-  );
-}
-
-const pct = (value: number | null) => (value === null ? "—" : `${value}%`);
-
-function LoadState({ loading, error }: { loading: boolean; error: string }) {
-  if (loading) return <p role="status" className="text-sm text-muted-foreground">Loading attendance…</p>;
-  if (error) return <p role="alert" className="rounded-lg bg-pending-soft p-3 text-sm text-pending">{error}</p>;
-  return null;
-}
-
-function useRecords() {
-  const [records, setRecords] = useState<AttendanceRecord[]>([]);
+export function AttendanceModule() {
+  const [students, setStudents] = useState<Student[]>([]);
+  const [careDate, setCareDate] = useState(todayIso());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const [tab, setTab] = useState<"Class" | "Daycare">("Class");
+  const [cls, setCls] = useState<ClassName | null>(null);
+  const [report, setReport] = useState<ReportType>(null);
+
   useEffect(() => {
     let isMounted = true;
-    loadAttendance()
-      .then((rows) => {
+
+    async function fetchStudents() {
+      try {
+        setLoading(true);
+        setError("");
+
+        const rows = await loadStudents();
+
         if (isMounted) {
-          setRecords(rows);
-          setError("");
+          setStudents(rows);
         }
-      })
-      .catch((cause: unknown) => {
-        if (isMounted) setError(cause instanceof Error ? cause.message : "Unable to load attendance report.");
-      })
-      .finally(() => {
-        if (isMounted) setLoading(false);
-      });
+      } catch (cause: unknown) {
+        if (isMounted) {
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "Unable to load students.",
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void fetchStudents();
+
     return () => {
       isMounted = false;
     };
   }, []);
 
-  return { records, loading, error };
-}
+  if (report === "daycare") {
+    return (
+      <DaycareMonthlyReport
+        onBack={() => setReport(null)}
+      />
+    );
+  }
 
-export function MonthlyAttendanceReport({ onBack }: { onBack: () => void }) {
-  const today = reportToday();
-  const { records, loading, error } = useRecords();
-  const [month, setMonth] = useState(Number(today.slice(5, 7)) - 1);
-  const [year, setYear] = useState(Number(today.slice(0, 4)));
-  const [cls, setCls] = useState("");
-  const [search, setSearch] = useState("");
-  const years = Array.from({ length: Math.max(year, Number(today.slice(0, 4)) + 1, 2027) - 2023 + 1 }, (_, index) => 2023 + index);
-  const period = useMemo<ReportPeriod>(
-    () => ({ mode: "month", date: today, month, year }),
-    [today, month, year],
-  );
-  const rows = useMemo(
-    () =>
-      filterAttendance(records, {
-        range: periodRange(period),
-        className: cls,
-        search,
-      }),
-    [records, period, cls, search],
-  );
-  const summary = summarize(rows);
-  const stats: [string, string][] = [
-    ["Students", String(summary.students)],
-    ["Present", String(summary.Present)],
-    ["Absent", String(summary.Absent)],
-    ["Leave", String(summary.Leave)],
-    ["Late", String(summary.Late)],
-    ["Attendance", pct(summary.percent)],
-  ];
-  const label = `${reportMonths[month]} ${year}${cls ? ` · ${cls}` : " · All classes"}${search ? ` · “${search}”` : ""}`;
+  if (report === "monthly") {
+    return (
+      <MonthlyAttendanceReport
+        onBack={() => setReport(null)}
+      />
+    );
+  }
+
+  if (report === "class") {
+    return (
+      <ClassAttendanceReport
+        onBack={() => setReport(null)}
+      />
+    );
+  }
+
+  if (cls) {
+    const classStudents = students.filter(
+      (student) =>
+        student.status === "Active" &&
+        student.className === cls,
+    );
+
+    return (
+      <MarkAttendance
+        cls={cls}
+        students={classStudents}
+        onBack={() => setCls(null)}
+      />
+    );
+  }
 
   return (
     <>
-      <PageHeader title="Monthly Attendance Report" onBack={onBack} />
-      <div className="page-content space-y-3 pb-6 pt-3">
-        <PrimaryButton variant="ghost" className="no-print border border-border bg-card text-primary" onClick={onBack}>← Back to Attendance</PrimaryButton>
-        <LoadState loading={loading} error={error} />
-        <div className="no-print flex flex-wrap items-end gap-3">
-          <label>
-            <span className="mb-1 block text-[11px] font-semibold text-muted-foreground">Month</span>
-            <select aria-label="Month" className={inputCls} value={month} onChange={(event) => setMonth(Number(event.target.value))}>
-              {reportMonths.map((name, index) => <option key={name} value={index}>{name}</option>)}
-            </select>
-          </label>
-          <label>
-            <span className="mb-1 block text-[11px] font-semibold text-muted-foreground">Year</span>
-            <select aria-label="Year" className={inputCls} value={year} onChange={(event) => setYear(Number(event.target.value))}>
-              {years.map((item) => <option key={item}>{item}</option>)}
-            </select>
-          </label>
-          <label className="relative min-w-[200px] flex-1">
-            <span className="mb-1 block text-[11px] font-semibold text-muted-foreground">Search student</span>
-            <Search className="absolute bottom-3.5 left-3 h-4 w-4 text-muted-foreground" />
-            <input className={`${inputCls} pl-9`} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Student name" />
-          </label>
+      <PageHeader title="Attendance" />
+
+      <div className="page-content space-y-3 pt-3">
+        {error && (
+          <p
+            role="alert"
+            className="rounded-lg bg-pending-soft p-3 text-sm text-pending"
+          >
+            {error}
+          </p>
+        )}
+
+        <div className="grid grid-cols-2 rounded-[12px] bg-muted p-1">
+          {(["Class", "Daycare"] as const).map((item) => (
+            <button
+              key={item}
+              type="button"
+              onClick={() => setTab(item)}
+              className={`h-10 rounded-[10px] text-[13px] font-bold ${
+                tab === item
+                  ? "bg-card text-primary shadow-card"
+                  : "text-muted-foreground"
+              }`}
+            >
+              {item}
+            </button>
+          ))}
         </div>
-        <div className="no-print filter-strip flex gap-2 overflow-x-auto pb-1">
-          <Chip active={!cls} onClick={() => setCls("")}>All classes</Chip>
-          {classes.map((item) => <Chip key={item} active={cls === item} onClick={() => setCls(item)}>{item}</Chip>)}
+
+        {tab === "Class" ? (
+          <>
+            <p className="px-1 text-[13px] font-bold text-ink">
+              Select class
+            </p>
+
+            {loading ? (
+              <p className="p-4 text-sm text-muted-foreground">
+                Loading students…
+              </p>
+            ) : (
+              <div className="class-grid gap-2.5">
+                {classes.map((className) => {
+                  const count = students.filter(
+                    (student) =>
+                      student.status === "Active" &&
+                      student.className === className,
+                  ).length;
+
+                  return (
+                    <button
+                      key={className}
+                      type="button"
+                      onClick={() => setCls(className)}
+                      className="text-left"
+                    >
+                      <Card className="flex min-h-[62px] items-center justify-between px-3.5 py-3">
+                        <div>
+                          <p className="text-[13px] font-bold text-ink">
+                            {className}
+                          </p>
+
+                          <p className="text-[11px] text-muted-foreground">
+                            {count} students
+                          </p>
+                        </div>
+
+                        <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                      </Card>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <input
+              type="date"
+              aria-label="Daycare attendance date"
+              max={todayIso()}
+              value={careDate}
+              onChange={(event) =>
+                setCareDate(event.target.value)
+              }
+              className="h-9 rounded-lg border border-border px-3"
+            />
+
+            <DaycareAttendance
+              students={students}
+              date={careDate}
+            />
+          </>
+        )}
+
+        <p className="px-1 pt-2 text-[13px] font-bold text-ink">
+          Reports
+        </p>
+
+        <div className="record-grid gap-2.5">
+          {tab === "Class" ? (
+            (
+              [
+                [
+                  "monthly",
+                  "Monthly Report",
+                  "Month-wise attendance for all classes",
+                ],
+                [
+                  "class",
+                  "Class-wise Report",
+                  "Per-student totals for one class",
+                ],
+              ] as const
+            ).map(([id, title, subtitle]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setReport(id)}
+                className="block w-full cursor-pointer rounded-[14px] text-left transition-shadow hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <Card className="flex min-h-[60px] items-center gap-3 px-3.5 py-2.5">
+                  <span className="grid h-10 w-10 place-items-center rounded-[10px] bg-primary-soft text-primary">
+                    <BarChart3 className="h-[18px] w-[18px]" />
+                  </span>
+
+                  <div className="flex-1">
+                    <p className="text-[13px] font-bold text-ink">
+                      {title}
+                    </p>
+
+                    <p className="text-[11px] text-muted-foreground">
+                      {subtitle}
+                    </p>
+                  </div>
+
+                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                </Card>
+              </button>
+            ))
+          ) : (
+            <button
+              type="button"
+              onClick={() => setReport("daycare")}
+              className="block w-full cursor-pointer rounded-[14px] text-left transition-shadow hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <Card className="flex min-h-[60px] items-center gap-3 px-3.5 py-2.5">
+                <span className="grid h-10 w-10 place-items-center rounded-[10px] bg-primary-soft text-primary">
+                  <BarChart3 className="h-[18px] w-[18px]" />
+                </span>
+
+                <div className="flex-1">
+                  <p className="text-[13px] font-bold text-ink">
+                    Daycare Monthly Report
+                  </p>
+
+                  <p className="text-[11px] text-muted-foreground">
+                    Month-wise daycare sessions, hours and fees
+                  </p>
+                </div>
+
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              </Card>
+            </button>
+          )}
         </div>
-        <p className="text-[13px] font-semibold text-ink">{label}</p>
-        <Stats items={stats} />
-        <Actions onPdf={() => void downloadPdf("Monthly Attendance Report", label, stats, ["Date", "Student", "Class", "Status", "Notes"], rows.map((row) => [fmt(row.date), row.studentName, row.className, row.status, row.remarks ?? ""]), "monthly-attendance.pdf")} />
-        <DateTable rows={rows} />
       </div>
     </>
   );
 }
 
-export function ClassAttendanceReport({ onBack }: { onBack: () => void }) {
-  const today = reportToday();
-  const { records, loading, error } = useRecords();
-  const [cls, setCls] = useState<string>(classes[0]);
-  const [period, setPeriod] = useState<ReportPeriod>({ mode: "month", date: today, month: Number(today.slice(5, 7)) - 1, year: Number(today.slice(0, 4)) });
-  const rows = useMemo(() => filterAttendance(records, { range: periodRange(period), className: cls }), [records, period, cls]);
-  const summary = summarize(rows);
-  const students = byStudent(rows);
-  const stats: [string, string][] = [
-    ["Students", String(summary.students)],
-    ["Present", String(summary.Present)],
-    ["Absent", String(summary.Absent)],
-    ["Leave", String(summary.Leave)],
-    ["Late", String(summary.Late)],
-    ["Attendance", pct(summary.percent)],
-  ];
-  const label = `${cls} · ${periodLabel(period)}`;
+function MarkAttendance({
+  cls,
+  students,
+  onBack,
+}: {
+  cls: ClassName;
+  students: Student[];
+  onBack: () => void;
+}) {
+  const [date, setDate] = useState(todayIso());
+  const [records, setRecords] = useState<
+    Record<string, Status>
+  >({});
+  const [remarks, setRemarks] = useState<
+    Record<string, string>
+  >({});
+
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function fetchAttendance() {
+      try {
+        setLoading(true);
+        setError("");
+
+        const attendanceRows = await loadAttendance();
+
+        if (!isMounted) {
+          return;
+        }
+
+        const nextRecords: Record<string, Status> =
+          Object.fromEntries(
+            students.map((student) => [
+              student.id,
+              "Present",
+            ]),
+          );
+
+        const nextRemarks: Record<string, string> = {};
+
+        attendanceRows
+          .filter(
+            (row) =>
+              row.date === date &&
+              row.className === cls,
+          )
+          .forEach((row) => {
+            if (
+              students.some(
+                (student) => student.id === row.studentId,
+              )
+            ) {
+              nextRecords[row.studentId] = row.status;
+
+              if (row.remarks) {
+                nextRemarks[row.studentId] = row.remarks;
+              }
+            }
+          });
+
+        setRecords(nextRecords);
+        setRemarks(nextRemarks);
+      } catch (cause: unknown) {
+        if (isMounted) {
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "Unable to load saved attendance.",
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void fetchAttendance();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [cls, date, students]);
+
+  const totals = statuses.map((status) => [
+    status,
+    Object.values(records).filter(
+      (value) => value === status,
+    ).length,
+  ] as const);
+
+  const updateMark = (
+    studentId: string,
+    status: Status,
+  ) => {
+    setRecords((previous) => ({
+      ...previous,
+      [studentId]: status,
+    }));
+
+    setSaved(false);
+  };
+
+  const markAllPresent = () => {
+    setRecords(
+      Object.fromEntries(
+        students.map((student) => [
+          student.id,
+          "Present",
+        ]),
+      ),
+    );
+
+    setSaved(false);
+  };
+
+  const resetAttendance = () => {
+    markAllPresent();
+    setRemarks({});
+  };
+
+  const save = async () => {
+    setSaving(true);
+    setError("");
+
+    try {
+      const attendanceRows: AttendanceRecord[] =
+        students.map((student) => ({
+          date,
+          studentId: student.id,
+          studentName: student.name,
+          className: cls,
+          status: records[student.id] ?? "Present",
+          remarks: remarks[student.id] ?? "",
+        }));
+
+      await saveClassAttendance(
+        date,
+        cls,
+        attendanceRows,
+      );
+
+      setSaved(true);
+    } catch (cause: unknown) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Unable to save attendance.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <>
-      <PageHeader title="Class-wise Attendance Report" onBack={onBack} />
-      <div className="page-content space-y-3 pb-6 pt-3">
-        <PrimaryButton variant="ghost" className="no-print border border-border bg-card text-primary" onClick={onBack}>← Back to Attendance</PrimaryButton>
-        <LoadState loading={loading} error={error} />
-        <div className="no-print filter-strip flex gap-2 overflow-x-auto pb-1">
-          {classes.map((item) => <Chip key={item} active={cls === item} onClick={() => setCls(item)}>{item}</Chip>)}
-        </div>
-        <div className="no-print">
-          <ReportPeriodControls period={period} today={today} onChange={setPeriod} />
-        </div>
-        <p className="text-[13px] font-semibold text-ink">{label}</p>
-        <Stats items={stats} />
-        <Actions onPdf={() => void downloadPdf("Class-wise Attendance Report", label, stats, ["Student", "Present", "Absent", "Leave", "Late", "Attendance %"], students.map((student) => [student.name, String(student.Present), String(student.Absent), String(student.Leave), String(student.Late), pct(student.percent)]), "class-attendance.pdf")} />
-        {students.length > 0 && (
-          <Card className="overflow-x-auto">
-            <table className="w-full min-w-[480px] text-left text-[12px]">
-              <thead className="bg-muted text-muted-foreground">
-                <tr>
-                  {['Student', 'Present', 'Absent', 'Leave', 'Late', 'Attendance'].map((heading) => (
-                    <th key={heading} className="px-3 py-2 font-semibold">{heading}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {students.map((student) => (
-                  <tr key={student.studentId} className="border-t border-border">
-                    <td className="px-3 py-2 font-semibold text-ink">{student.name}</td>
-                    <td className="px-3 py-2 text-income">{student.Present}</td>
-                    <td className="px-3 py-2 text-pending">{student.Absent}</td>
-                    <td className="px-3 py-2">{student.Leave}</td>
-                    <td className="px-3 py-2">{student.Late}</td>
-                    <td className="px-3 py-2">{pct(student.percent)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Card>
+      <PageHeader
+        title={`${cls} · Attendance sheet`}
+        onBack={onBack}
+        action={
+          <input
+            type="date"
+            value={date}
+            onChange={(event) => {
+              setDate(event.target.value);
+              setSaved(false);
+            }}
+            aria-label="Attendance date"
+            className="h-9 rounded-full bg-primary-soft px-3 text-[12px]"
+          />
+        }
+      />
+
+      <div className="page-content space-y-3 pt-3">
+        {error && (
+          <p
+            role="alert"
+            className="rounded-lg bg-pending-soft p-3 text-sm text-pending"
+          >
+            {error}
+          </p>
         )}
-        <p className="pt-1 text-[13px] font-bold text-ink">Date-wise attendance</p>
-        <DateTable rows={rows} />
+
+        <div className="grid grid-cols-4 gap-2">
+          {totals.map(([status, count]) => (
+            <div
+              key={status}
+              className={`rounded-[12px] py-2 text-center ${styles[status].soft}`}
+            >
+              <p
+                className={`text-lg font-bold ${styles[status].text}`}
+              >
+                {count}
+              </p>
+
+              <p
+                className={`text-[10px] font-semibold ${styles[status].text}`}
+              >
+                {status}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={markAllPresent}
+            disabled={loading || saving}
+            className="flex h-10 items-center justify-center gap-2 rounded-[10px] border border-income bg-income-soft px-4 text-[13px] font-bold text-income disabled:opacity-50"
+          >
+            <Check className="h-4 w-4" />
+            Mark all present
+          </button>
+
+          <button
+            type="button"
+            onClick={resetAttendance}
+            disabled={loading || saving}
+            className="flex h-10 items-center justify-center rounded-[10px] border border-border bg-card px-4 text-[13px] font-bold text-ink disabled:opacity-50"
+          >
+            Reset
+          </button>
+
+          <PrimaryButton
+            onClick={() => void save()}
+            disabled={
+              saving ||
+              loading ||
+              students.length === 0
+            }
+          >
+            {saving
+              ? "Saving…"
+              : saved
+                ? "✓ Attendance saved"
+                : "Save attendance"}
+          </PrimaryButton>
+        </div>
+
+        {loading ? (
+          <p className="text-sm text-muted-foreground">
+            Loading attendance…
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {students.map((student) => (
+              <Card
+                key={student.id}
+                className="space-y-3 p-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-ink">
+                      {student.name}
+                    </p>
+
+                    <p className="text-xs text-muted-foreground">
+                      {student.id} · {cls}
+                    </p>
+                  </div>
+
+                  <select
+                    aria-label={`${student.name} attendance`}
+                    value={
+                      records[student.id] ?? "Present"
+                    }
+                    onChange={(event) =>
+                      updateMark(
+                        student.id,
+                        event.target.value as AttendanceStatus,
+                      )
+                    }
+                    className="h-11 min-w-32 rounded-lg border border-border bg-card px-2 text-sm"
+                  >
+                    {statuses.map((status) => (
+                      <option
+                        key={status}
+                        value={status}
+                      >
+                        {status}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <input
+                  value={remarks[student.id] ?? ""}
+                  onChange={(event) => {
+                    setRemarks((previous) => ({
+                      ...previous,
+                      [student.id]: event.target.value,
+                    }));
+
+                    setSaved(false);
+                  }}
+                  placeholder="Add note (optional)"
+                  aria-label={`${student.name} note`}
+                  className="h-11 w-full rounded-lg border border-border px-3 text-sm"
+                />
+              </Card>
+            ))}
+
+            {!students.length && (
+              <Card className="p-6 text-center text-sm text-muted-foreground">
+                No active students in this class.
+              </Card>
+            )}
+          </div>
+        )}
       </div>
     </>
   );
