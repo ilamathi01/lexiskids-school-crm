@@ -1,32 +1,18 @@
-
 name: LexisKids CI
 
 on:
   push:
-    branches:
-      - master
-
+    branches: [master]
   pull_request:
-    branches:
-      - master
-
+    branches: [master]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: lexiskids-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-
-  # ============================================================
-  # JOB 1: FRONTEND + BACKEND VALIDATION
-  # ============================================================
-
   validate:
-    name: Validate Frontend and Backend
+    name: Validate application
     runs-on: ubuntu-latest
 
     outputs:
@@ -35,257 +21,115 @@ jobs:
     services:
       postgres:
         image: postgres:16
-
         env:
-          POSTGRES_DB: schoolcrm_test
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-
+          POSTGRES_DB: lexiskids
+          POSTGRES_USER: lexiskids
+          POSTGRES_PASSWORD: lexiskids_ci_password
         ports:
           - 5432:5432
-
         options: >-
-          --health-cmd "pg_isready -U postgres -d schoolcrm_test"
+          --health-cmd "pg_isready -U lexiskids -d lexiskids"
           --health-interval 10s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 10
 
     env:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/schoolcrm_test
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: postgres
-
+      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/lexiskids
+      SPRING_DATASOURCE_USERNAME: lexiskids
+      SPRING_DATASOURCE_PASSWORD: lexiskids_ci_password
       APP_JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
+      LOG_FILE: ${{ runner.temp }}/lexiskids-diagnostics.log
 
     steps:
-
-      # ----------------------------------------------------------
-      # Checkout
-      # ----------------------------------------------------------
-
-      - name: Checkout Repository
-        uses: actions/checkout@v7
-
-        with:
-          persist-credentials: false
-
-      # ----------------------------------------------------------
-      # Initialize Diagnostics Log
-      # ----------------------------------------------------------
-
-      - name: Initialize Diagnostics Log
-        shell: bash
-
-        run: |
-          LOG_FILE="$RUNNER_TEMP/lexiskids-diagnostics.log"
-
-          mkdir -p "$RUNNER_TEMP"
-
-          {
-            echo "=================================================="
-            echo "LexisKids CI Diagnostics"
-            echo "=================================================="
-            echo "Run ID: $GITHUB_RUN_ID"
-            echo "Commit: $GITHUB_SHA"
-            echo "Branch: $GITHUB_REF_NAME"
-            echo "Event: $GITHUB_EVENT_NAME"
-            echo "Started: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
-            echo "=================================================="
-            echo
-          } > "$LOG_FILE"
-
-          echo "Diagnostics log initialized."
-
-      # ----------------------------------------------------------
-      # Setup Node.js
-      # ----------------------------------------------------------
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
-
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      # ----------------------------------------------------------
-      # Setup Java
-      # ----------------------------------------------------------
-
       - name: Setup Java
-        uses: actions/setup-java@v6
-
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
           cache: maven
+          cache-dependency-path: backend/pom.xml
 
-      # ----------------------------------------------------------
-      # Verify PostgreSQL
-      # ----------------------------------------------------------
-
-      - name: Verify PostgreSQL Connection
+      - name: Initialize diagnostics log
         shell: bash
-
         run: |
-          LOG_FILE="$RUNNER_TEMP/lexiskids-diagnostics.log"
-
           {
-            echo "Checking PostgreSQL connection..."
-            echo
-          } | tee -a "$LOG_FILE"
+            echo "LexisKids CI diagnostics"
+            echo "UTC time: $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+            echo "Commit: $GITHUB_SHA"
+            echo "Event: $GITHUB_EVENT_NAME"
+            echo "Runner: $RUNNER_OS"
+            echo "----------------------------------------"
+          } | tee "$LOG_FILE"
 
-          for i in {1..30}; do
-
-            if (echo > /dev/tcp/localhost/5432) 2>/dev/null; then
-
-              {
-                echo "PostgreSQL port is reachable."
-                echo
-              } | tee -a "$LOG_FILE"
-
-              exit 0
+      - name: Verify required configuration
+        shell: bash
+        run: |
+          set -o pipefail
+          {
+            echo "Checking required configuration..."
+            if [[ -z "${APP_JWT_SECRET}" ]]; then
+              echo "ERROR: CI_JWT_SECRET is not configured."
+              exit 1
             fi
+            echo "Required configuration is present."
+          } 2>&1 | tee -a "$LOG_FILE"
 
-            {
-              echo "Waiting for PostgreSQL..."
-            } | tee -a "$LOG_FILE"
-
-            sleep 2
-          done
-
-          {
-            echo "ERROR: PostgreSQL did not become ready."
-            echo
-          } | tee -a "$LOG_FILE"
-
-          exit 1
-
-      # ----------------------------------------------------------
-      # Verify Required Configuration
-      # ----------------------------------------------------------
-
-      - name: Verify Required Configuration
+      - name: Wait for PostgreSQL
         shell: bash
-
         run: |
-          LOG_FILE="$RUNNER_TEMP/lexiskids-diagnostics.log"
-
+          set -o pipefail
           {
-            echo "Checking required CI configuration..."
-          echo
-          echo "Checking CI_JWT_SECRET..."
-          echo
-          echo "Checking OpenAI configuration..."
-            } | tee -a "$LOG_FILE"
-
-          if [ -z "$APP_JWT_SECRET" ]; then
-
-            {
-              echo "ERROR: Missing GitHub secret CI_JWT_SECRET."
-              echo
-            } | tee -a "$LOG_FILE"
-
+            echo "Checking PostgreSQL..."
+            for attempt in {1..30}; do
+              if (echo > /dev/tcp/127.0.0.1/5432) >/dev/null 2>&1; then
+                echo "PostgreSQL port is reachable."
+                exit 0
+              fi
+              echo "Waiting for PostgreSQL ($attempt/30)..."
+              sleep 2
+            done
+            echo "ERROR: PostgreSQL did not become reachable."
             exit 1
-          fi
+          } 2>&1 | tee -a "$LOG_FILE"
 
-          {
-            echo "CI_JWT_SECRET is configured."
-            echo
-          } | tee -a "$LOG_FILE"
-
-      # ----------------------------------------------------------
-      # Run Frontend + Backend Validation
-      # ----------------------------------------------------------
-
-      - name: Run Validation
+      - name: Run validation script
         id: validation
         shell: bash
-
         run: |
-          LOG_FILE="$RUNNER_TEMP/lexiskids-diagnostics.log"
-
-          {
-            echo
-            echo "=================================================="
-            echo "Starting Frontend and Backend Validation"
-            echo "=================================================="
-            echo
-          } | tee -a "$LOG_FILE"
-
           set +e
-
-          .github/scripts/validate.sh 2>&1 | tee -a "$LOG_FILE"
-
-          VALIDATION_STATUS=${PIPESTATUS[0]}
-
+          bash .github/scripts/validate.sh 2>&1 | tee -a "$LOG_FILE"
+          validation_status=${PIPESTATUS[0]}
           set -e
+          echo "Validation exit code: $validation_status" | tee -a "$LOG_FILE"
+          exit "$validation_status"
 
-          {
-            echo
-            echo "=================================================="
-            echo "Validation Summary"
-            echo "=================================================="
-            echo "Exit Code: $VALIDATION_STATUS"
-            echo "Finished: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
-            echo "=================================================="
-            echo
-          } | tee -a "$LOG_FILE"
-
-          if [ "$VALIDATION_STATUS" -eq 0 ]; then
-
-            {
-              echo "RESULT: VALIDATION PASSED"
-              echo
-            } | tee -a "$LOG_FILE"
-
-          else
-
-            {
-              echo "RESULT: VALIDATION FAILED"
-              echo
-            } | tee -a "$LOG_FILE"
-
-          fi
-
-          exit "$VALIDATION_STATUS"
-
-      # ----------------------------------------------------------
-      # Upload Diagnostics
-      # ----------------------------------------------------------
-
-      - name: Upload Validation Diagnostics
+      - name: Upload validation diagnostics
         if: always()
-
-        uses: actions/upload-artifact@v6
-
+        uses: actions/upload-artifact@v4
         with:
-          name: lexiskids-validation-${{ github.run_id }}
-
+          name: lexiskids-diagnostics
           path: ${{ runner.temp }}/lexiskids-diagnostics.log
-
           if-no-files-found: warn
-
-          retention-days: 7
-
-
-  # ============================================================
-  # JOB 2: AI REPAIR
-  # ============================================================
+          retention-days: 14
 
   ai-repair:
-    name: AI Repair
-
-    needs:
-      - validate
-
+    name: AI-assisted repair
+    needs: validate
     if: >-
       always() &&
       needs.validate.result == 'failure' &&
-      needs.validate.outputs.validation_outcome == 'failure' &&
       github.event_name != 'pull_request' &&
       github.ref == 'refs/heads/master'
-
     runs-on: ubuntu-latest
 
     permissions:
@@ -295,238 +139,121 @@ jobs:
     services:
       postgres:
         image: postgres:16
-
         env:
-          POSTGRES_DB: schoolcrm_test
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-
+          POSTGRES_DB: lexiskids
+          POSTGRES_USER: lexiskids
+          POSTGRES_PASSWORD: lexiskids_ci_password
         ports:
           - 5432:5432
-
         options: >-
-          --health-cmd "pg_isready -U postgres -d schoolcrm_test"
+          --health-cmd "pg_isready -U lexiskids -d lexiskids"
           --health-interval 10s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 10
 
     env:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/schoolcrm_test
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: postgres
-
+      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/lexiskids
+      SPRING_DATASOURCE_USERNAME: lexiskids
+      SPRING_DATASOURCE_PASSWORD: lexiskids_ci_password
       APP_JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+      DIAGNOSTICS_PATH: ${{ runner.temp }}/lexiskids-diagnostics.log
+      LOG_FILE: ${{ runner.temp }}/lexiskids-ai-repair.log
 
     steps:
-
-      # ----------------------------------------------------------
-      # Checkout Master
-      # ----------------------------------------------------------
-
-      - name: Checkout Master
-        uses: actions/checkout@v7
-
+      - name: Checkout master
+        uses: actions/checkout@v4
         with:
           ref: master
+          fetch-depth: 0
           persist-credentials: true
 
-      # ----------------------------------------------------------
-      # Initialize AI Repair Log
-      # ----------------------------------------------------------
-
-      - name: Initialize AI Repair Log
-        shell: bash
-
-        run: |
-          LOG_FILE="$RUNNER_TEMP/lexiskids-ai-repair.log"
-
-          {
-            echo "=================================================="
-            echo "LexisKids AI Repair Diagnostics"
-            echo "=================================================="
-            echo "Run ID: $GITHUB_RUN_ID"
-            echo "Commit: $GITHUB_SHA"
-            echo "Branch: $GITHUB_REF_NAME"
-            echo "Started: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
-            echo "=================================================="
-            echo
-          } > "$LOG_FILE"
-
-      # ----------------------------------------------------------
-      # Setup Node.js
-      # ----------------------------------------------------------
-
       - name: Setup Node.js
-        uses: actions/setup-node@v7
-
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      # ----------------------------------------------------------
-      # Setup Java
-      # ----------------------------------------------------------
-
       - name: Setup Java
-        uses: actions/setup-java@v6
-
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
           cache: maven
-
-      # ----------------------------------------------------------
-      # Setup Python
-      # ----------------------------------------------------------
+          cache-dependency-path: backend/pom.xml
 
       - name: Setup Python
-        uses: actions/setup-python@v7
-
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      # ----------------------------------------------------------
-      # Install OpenAI SDK
-      # ----------------------------------------------------------
-
       - name: Install OpenAI SDK
-        shell: bash
+        run: python -m pip install --upgrade openai
 
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install openai
-
-      # ----------------------------------------------------------
-      # Download Validation Diagnostics
-      # ----------------------------------------------------------
-
-      - name: Download Validation Diagnostics
-        uses: actions/download-artifact@v7
-
+      - name: Download validation diagnostics
+        uses: actions/download-artifact@v4
         with:
-          name: lexiskids-validation-${{ github.run_id }}
-          path: diagnostics
+          name: lexiskids-diagnostics
+          path: ${{ runner.temp }}
 
-      # ----------------------------------------------------------
-      # Run AI Repair
-      # ----------------------------------------------------------
-
-      - name: Run AI Repair
+      - name: Initialize AI repair log
         shell: bash
-
-        env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
-
-          DIAGNOSTICS_PATH: diagnostics/lexiskids-diagnostics.log
-
         run: |
-          LOG_FILE="$RUNNER_TEMP/lexiskids-ai-repair.log"
-
           {
-            echo "Starting AI repair..."
-            echo
-          } | tee -a "$LOG_FILE"
+            echo "LexisKids AI repair"
+            echo "UTC time: $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+            echo "Commit: $GITHUB_SHA"
+            echo "----------------------------------------"
+          } | tee "$LOG_FILE"
 
+      - name: Run AI repair
+        id: repair
+        shell: bash
+        run: |
           set +e
-
           python .github/scripts/ai_repair.py 2>&1 | tee -a "$LOG_FILE"
-
-          AI_REPAIR_STATUS=${PIPESTATUS[0]}
-
+          repair_status=${PIPESTATUS[0]}
           set -e
+          echo "AI repair exit code: $repair_status" | tee -a "$LOG_FILE"
+          exit "$repair_status"
 
-          {
-            echo
-            echo "=================================================="
-            echo "AI Repair Summary"
-            echo "=================================================="
-            echo "Exit Code: $AI_REPAIR_STATUS"
-            echo "Finished: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
-            echo "=================================================="
-            echo
-          } | tee -a "$LOG_FILE"
-
-          exit "$AI_REPAIR_STATUS"
-
-      # ----------------------------------------------------------
-      # Create Repair Branch and Commit
-      # ----------------------------------------------------------
-
-      - name: Create Repair Branch and Commit
-        if: success()
+      - name: Create repair branch and pull request
+        if: steps.repair.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
-
         run: |
+          set -euo pipefail
+          branch="ai-repair/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git config user.email \
-            "41898282+github-actions[bot]@users.noreply.github.com"
-
-          BRANCH="automation/lexiskids-ai-repair-${GITHUB_RUN_ID}"
-
-          git checkout -b "$BRANCH"
-
-          git add -- \
-            frontend/src \
-            backend/src/main/java \
-            backend/src/test/java
+          git switch -c "$branch"
+          git add frontend/src backend/src/main/java backend/src/test/java
 
           if git diff --cached --quiet; then
-
-            echo "No source changes generated."
-
-            exit 1
+            echo "No source changes to commit."
+            exit 0
           fi
 
-          git commit -m "fix: AI-generated CI repair"
-
-          git push origin "HEAD:$BRANCH"
-
-          echo "Repair branch created: $BRANCH"
-
-      # ----------------------------------------------------------
-      # Create Pull Request
-      # ----------------------------------------------------------
-
-      - name: Create Pull Request
-        if: success()
-
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-        shell: bash
-
-        run: |
-          BRANCH="automation/lexiskids-ai-repair-${GITHUB_RUN_ID}"
+          git commit -m "fix: apply validated AI repair"
+          git push origin "$branch"
 
           gh pr create \
             --base master \
-            --head "$BRANCH" \
-            --title "AI-generated CI repair" \
-            --body "This PR contains an AI-generated repair.
+            --head "$branch" \
+            --title "AI repair: CI validation failure" \
+            --body "Automated repair candidate generated from CI diagnostics. Please review the diff and CI results before merging."
 
-          Please review all changes and CI results before merging.
-
-          AI-generated changes must not be merged without human review."
-
-      # ----------------------------------------------------------
-      # Upload AI Repair Diagnostics
-      # ----------------------------------------------------------
-
-      - name: Upload AI Repair Diagnostics
+      - name: Upload AI repair logs and report
         if: always()
-
-        uses: actions/upload-artifact@v6
-
+        uses: actions/upload-artifact@v4
         with:
-          name: lexiskids-ai-repair-${{ github.run_id }}
-
+          name: lexiskids-ai-repair
           path: |
             ${{ runner.temp }}/lexiskids-ai-repair.log
             ${{ runner.temp }}/ai-repair-report.json
-
           if-no-files-found: warn
-
-          retention-days: 7
+          retention-days: 14
