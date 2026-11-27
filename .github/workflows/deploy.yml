@@ -15,70 +15,66 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: school-crm-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
-  # ==========================================
-  # FRONTEND BUILD
-  # ==========================================
-  frontend-validation:
-    name: Frontend Build
+  # -----------------------------------------
+  # Frontend validation
+  # -----------------------------------------
+  frontend:
+    name: Frontend Validation
     runs-on: ubuntu-latest
 
+    defaults:
+      run:
+        working-directory: frontend
+
     steps:
-      - name: Checkout Repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install Frontend Dependencies
-        working-directory: frontend
+      - name: Install dependencies
         run: npm ci
 
-      - name: Build Frontend
-        working-directory: frontend
-        env:
-          VITE_API_URL: /api
-          VITE_API_BASE_URL: /api
-        run: npm run build
+      - name: Lint
+        run: npm run lint --if-present
 
-      - name: Verify Frontend Build
+      - name: Type check
+        run: npm run typecheck --if-present
+
+      - name: Run tests
         run: |
-          if [ ! -d frontend/dist ]; then
-            echo "ERROR: frontend/dist directory not found."
-            exit 1
+          if npm run | grep -qE '^[[:space:]]*test([[:space:]]|$)'; then
+            CI=true npm test -- --run
+          else
+            echo "No frontend test script configured."
           fi
 
-      - name: Package Frontend
-        run: |
-          tar -czf frontend.tar.gz -C frontend/dist .
+      - name: Build frontend
+        run: npm run build
 
-      - name: Upload Frontend Artifact
+      - name: Upload frontend build
         uses: actions/upload-artifact@v4
         with:
           name: school-crm-frontend
-          path: frontend.tar.gz
+          path: frontend/dist
           if-no-files-found: error
-          retention-days: 1
 
-  # ==========================================
-  # BACKEND BUILD AND TEST
-  # ==========================================
-  backend-validation:
-    name: Backend Build and Test
+  # -----------------------------------------
+  # Backend validation
+  # -----------------------------------------
+  backend:
+    name: Backend Validation
     runs-on: ubuntu-latest
 
     services:
       postgres:
         image: postgres:16
-
         env:
           POSTGRES_DB: school_crm
           POSTGRES_USER: school_crm
@@ -94,411 +90,168 @@ jobs:
           --health-retries 5
 
     env:
-      # CI PostgreSQL
+      # Application properties
       DB_URL: jdbc:postgresql://localhost:5432/school_crm
       DB_USERNAME: school_crm
       DB_PASSWORD: school_crm_test_password
 
-      # Hibernate
+      # Spring datasource aliases
+      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/school_crm
+      SPRING_DATASOURCE_USERNAME: school_crm
+      SPRING_DATASOURCE_PASSWORD: school_crm_test_password
+
       DDL_AUTO: update
 
-      # JWT
       JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
       JWT_EXPIRATION_MS: 3600000
 
-      # Demo authentication
       DEMO_ENABLED: false
-      ADMIN_USERNAME: ""
-      ADMIN_PASSWORD: ""
 
-      # Email disabled in CI
+      MAIL_HOST: smtp.gmail.com
+      MAIL_PORT: 587
       MAIL_USERNAME: ""
       MAIL_PASSWORD: ""
       MAIL_FROM: ""
 
       PORT: 8080
 
+    defaults:
+      run:
+        working-directory: backend
+
     steps:
-      - name: Checkout Repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Java 21
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: 21
           cache: maven
           cache-dependency-path: backend/pom.xml
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
+      - name: Grant Maven Wrapper permission
+        run: chmod +x ./mvnw
 
-      - name: Install AI Dependencies
-        run: python -m pip install openai
+      - name: Run Maven validation
+        id: backend_test
+        run: ./mvnw --batch-mode --no-transfer-progress clean verify
 
-      - name: Verify Maven Wrapper
-        working-directory: backend
-        run: |
-          chmod +x mvnw
-          ./mvnw --version
-
-      - name: Run Backend Validation
-        working-directory: backend
-        run: |
-          set -o pipefail
-
-          ./mvnw \
-            --batch-mode \
-            --no-transfer-progress \
-            clean verify \
-            2>&1 | tee "$GITHUB_WORKSPACE/backend-test.log"
-
-      - name: Print Backend Diagnostics on Failure
-        if: failure()
-        working-directory: backend
-        run: |
-          echo "===== Surefire Reports ====="
-
-          if [ -d target/surefire-reports ]; then
-            for file in target/surefire-reports/*.txt; do
-              if [ -f "$file" ]; then
-                echo "===== $file ====="
-                cat "$file"
-              fi
-            done
-          fi
-
-          echo "===== Root Cause Excerpts ====="
-
-          if [ -f "$GITHUB_WORKSPACE/backend-test.log" ]; then
-            grep -n -A 8 -B 5 -E \
-              "Caused by:|PSQLException|Connection refused|FATAL:|BeanCreationException|Failed to load ApplicationContext" \
-              "$GITHUB_WORKSPACE/backend-test.log" || true
-          fi
-
-      - name: Upload Backend Diagnostics
+      - name: Upload backend diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: school-crm-backend-diagnostics
           path: |
-            backend-test.log
             backend/target/surefire-reports/
           if-no-files-found: warn
-          retention-days: 7
 
-      - name: Prepare Backend JAR
-        if: success()
-        working-directory: backend
-        run: |
-          JAR_FILE=$(find target \
-            -maxdepth 1 \
-            -type f \
-            -name '*.jar' \
-            ! -name 'original-*' \
-            -print -quit)
-
-          if [ -z "$JAR_FILE" ]; then
-            echo "ERROR: Backend JAR not found."
-            exit 1
-          fi
-
-          cp "$JAR_FILE" "$GITHUB_WORKSPACE/school-crm-backend.jar"
-
-      - name: Upload Backend Artifact
+      - name: Upload backend JAR
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: school-crm-backend
-          path: school-crm-backend.jar
+          path: backend/target/*.jar
           if-no-files-found: error
-          retention-days: 1
 
-      # ======================================
-      # AI ANALYSIS - MANUAL ONLY
-      # ======================================
-      - name: Run AI Analysis
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          OPENAI_MODEL: gpt-6.2-astra
-        run: python .github/scripts/ai_repair.py
-
-  # ==========================================
-  # DEPLOY FRONTEND + BACKEND TO EC2
-  # ==========================================
+  # -----------------------------------------
+  # Production deployment
+  # -----------------------------------------
   deploy:
     name: Deploy to EC2
     runs-on: ubuntu-latest
 
     needs:
-      - frontend-validation
-      - backend-validation
+      - frontend
+      - backend
 
-    # Deploy only after push to master.
-    # Pull requests and manual runs do not deploy.
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
 
     environment: production
 
     env:
-      EC2_HOST: ${{ secrets.EC2_HOST }}
-      EC2_PORT: ${{ secrets.EC2_PORT }}
-      EC2_USER: ${{ secrets.EC2_USER }}
-
-      # Production RDS
       DB_URL: ${{ secrets.DB_URL }}
       DB_USERNAME: ${{ secrets.DB_USERNAME }}
       DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
 
-      # Use the existing secret from your repository
-      JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
+      JWT_SECRET: ${{ secrets.JWT_SECRET }}
       JWT_EXPIRATION_MS: 3600000
 
-      # Production schema validation
       DDL_AUTO: validate
-
-      # Demo authentication disabled
       DEMO_ENABLED: false
-      ADMIN_USERNAME: ""
-      ADMIN_PASSWORD: ""
-
-      # Email configuration
-      MAIL_USERNAME: ""
-      MAIL_PASSWORD: ""
-      MAIL_FROM: ""
-
-      # AI integration
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-
-      PORT: 8080
 
     steps:
-      - name: Download Frontend Artifact
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download frontend artifact
         uses: actions/download-artifact@v4
         with:
           name: school-crm-frontend
-          path: deploy-package/frontend
+          path: frontend/dist
 
-      - name: Download Backend Artifact
+      - name: Download backend artifact
         uses: actions/download-artifact@v4
         with:
           name: school-crm-backend
-          path: deploy-package/backend
+          path: backend-artifact
+
+      - name: Verify artifacts
+        run: |
+          test -d frontend/dist
+          test -n "$(find backend-artifact -name '*.jar' -print -quit)"
+
+      - name: Package frontend
+        run: tar -czf frontend.tar.gz -C frontend/dist .
+
+      - name: Prepare backend JAR
+        run: |
+          mkdir -p deploy
+          cp "$(find backend-artifact -name '*.jar' -print -quit)" deploy/app.jar
 
       - name: Configure SSH
         env:
-          SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_PORT: ${{ secrets.EC2_PORT }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
         run: |
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
 
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
 
-          ssh-keyscan -H \
+          ssh-keyscan -p "$EC2_PORT" "$EC2_HOST" >> ~/.ssh/known_hosts
+
+      - name: Copy files to EC2
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_PORT: ${{ secrets.EC2_PORT }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+        run: |
+          scp -i ~/.ssh/deploy_key \
+            -P "$EC2_PORT" \
+            frontend.tar.gz \
+            "$EC2_USER@$EC2_HOST:/tmp/frontend.tar.gz"
+
+          scp -i ~/.ssh/deploy_key \
+            -P "$EC2_PORT" \
+            deploy/app.jar \
+            "$EC2_USER@$EC2_HOST:/tmp/app.jar"
+
+      - name: Deploy application
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_PORT: ${{ secrets.EC2_PORT }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+        run: |
+          ssh -i ~/.ssh/deploy_key \
             -p "$EC2_PORT" \
-            "$EC2_HOST" >> ~/.ssh/known_hosts
-
-          chmod 600 ~/.ssh/known_hosts
-
-      - name: Prepare Backend Environment File
-        run: |
-          {
-            printf 'DB_URL=%s\n' "$DB_URL"
-            printf 'DB_USERNAME=%s\n' "$DB_USERNAME"
-            printf 'DB_PASSWORD=%s\n' "$DB_PASSWORD"
-
-            printf 'JWT_SECRET=%s\n' "$JWT_SECRET"
-            printf 'JWT_EXPIRATION_MS=%s\n' "$JWT_EXPIRATION_MS"
-
-            printf 'DDL_AUTO=%s\n' "$DDL_AUTO"
-
-            printf 'DEMO_ENABLED=%s\n' "$DEMO_ENABLED"
-            printf 'ADMIN_USERNAME=%s\n' "$ADMIN_USERNAME"
-            printf 'ADMIN_PASSWORD=%s\n' "$ADMIN_PASSWORD"
-
-            printf 'MAIL_USERNAME=%s\n' "$MAIL_USERNAME"
-            printf 'MAIL_PASSWORD=%s\n' "$MAIL_PASSWORD"
-            printf 'MAIL_FROM=%s\n' "$MAIL_FROM"
-
-            printf 'OPENAI_API_KEY=%s\n' "$OPENAI_API_KEY"
-
-            printf 'PORT=%s\n' "$PORT"
-          } > deploy-package/backend.env
-
-          chmod 600 deploy-package/backend.env
-
-      - name: Create Backend Systemd Service
-        run: |
-          cat > deploy-package/school-crm-backend.service <<EOF
-          [Unit]
-          Description=School CRM Spring Boot Backend
-          After=network.target
-
-          [Service]
-          User=${EC2_USER}
-          WorkingDirectory=/opt/school-crm/backend
-          EnvironmentFile=/etc/school-crm/backend.env
-          ExecStart=/usr/bin/java -jar /opt/school-crm/backend/app.jar
-          Restart=always
-          RestartSec=10
-
-          [Install]
-          WantedBy=multi-user.target
-          EOF
-
-      - name: Copy Deployment Files to EC2
-        run: |
-          scp \
-            -i ~/.ssh/deploy_key \
-            -P "$EC2_PORT" \
-            -o StrictHostKeyChecking=yes \
-            deploy-package/frontend/frontend.tar.gz \
-            "$EC2_USER@$EC2_HOST:/tmp/school-crm-frontend.tar.gz"
-
-          scp \
-            -i ~/.ssh/deploy_key \
-            -P "$EC2_PORT" \
-            -o StrictHostKeyChecking=yes \
-            deploy-package/backend/school-crm-backend.jar \
-            "$EC2_USER@$EC2_HOST:/tmp/school-crm-backend.jar"
-
-          scp \
-            -i ~/.ssh/deploy_key \
-            -P "$EC2_PORT" \
-            -o StrictHostKeyChecking=yes \
-            deploy-package/backend.env \
-            "$EC2_USER@$EC2_HOST:/tmp/school-crm-backend.env"
-
-          scp \
-            -i ~/.ssh/deploy_key \
-            -P "$EC2_PORT" \
-            -o StrictHostKeyChecking=yes \
-            deploy-package/school-crm-backend.service \
-            "$EC2_USER@$EC2_HOST:/tmp/school-crm-backend.service"
-
-      - name: Deploy Frontend and Backend
-        run: |
-          ssh \
-            -i ~/.ssh/deploy_key \
-            -p "$EC2_PORT" \
-            -o StrictHostKeyChecking=yes \
-            "$EC2_USER@$EC2_HOST" <<'REMOTE_SCRIPT'
-
-          set -e
-
-          # ==================================
-          # Deploy frontend
-          # ==================================
-
-          sudo install -d /var/www/school-crm
-
-          sudo tar -xzf \
-            /tmp/school-crm-frontend.tar.gz \
-            -C /var/www/school-crm
-
-          sudo chown -R www-data:www-data /var/www/school-crm
-
-          # ==================================
-          # Deploy backend
-          # ==================================
-
-          sudo install -d /opt/school-crm/backend
-          sudo install -d /etc/school-crm
-
-          sudo install \
-            -m 0644 \
-            /tmp/school-crm-backend.jar \
-            /opt/school-crm/backend/app.jar
-
-          sudo install \
-            -o root \
-            -g root \
-            -m 0600 \
-            /tmp/school-crm-backend.env \
-            /etc/school-crm/backend.env
-
-          sudo install \
-            -o root \
-            -g root \
-            -m 0644 \
-            /tmp/school-crm-backend.service \
-            /etc/systemd/system/school-crm-backend.service
-
-          # ==================================
-          # Configure Nginx
-          # ==================================
-
-          sudo tee /etc/nginx/sites-available/school-crm > /dev/null <<'NGINX_CONFIG'
-          server {
-              listen 80;
-              server_name _;
-
-              root /var/www/school-crm;
-              index index.html;
-
-              location /api/ {
-                  proxy_pass http://127.0.0.1:8080;
-
-                  proxy_http_version 1.1;
-
-                  proxy_set_header Host $host;
-                  proxy_set_header X-Real-IP $remote_addr;
-                  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-                  proxy_set_header X-Forwarded-Proto $scheme;
-              }
-
-              location / {
-                  try_files $uri $uri/ /index.html;
-              }
-          }
-          NGINX_CONFIG
-
-          sudo ln -sfn \
-            /etc/nginx/sites-available/school-crm \
-            /etc/nginx/sites-enabled/school-crm
-
-          sudo rm -f /etc/nginx/sites-enabled/default
-
-          # Validate Nginx configuration
-          sudo nginx -t
-
-          # ==================================
-          # Restart services
-          # ==================================
-
-          sudo systemctl daemon-reload
-
-          sudo systemctl enable school-crm-backend
-
-          sudo systemctl restart school-crm-backend
-
-          sudo systemctl enable nginx
-
-          sudo systemctl reload nginx
-
-          # ==================================
-          # Verify backend service
-          # ==================================
-
-          sudo systemctl is-active school-crm-backend
-
-          # ==================================
-          # Cleanup temporary files
-          # ==================================
-
-          rm -f /tmp/school-crm-frontend.tar.gz
-          rm -f /tmp/school-crm-backend.jar
-          rm -f /tmp/school-crm-backend.env
-          rm -f /tmp/school-crm-backend.service
-
-          REMOTE_SCRIPT
-
-      - name: Cleanup SSH Key
-        if: always()
-        run: |
-          rm -f ~/.ssh/deploy_key
-          rm -f deploy-package/backend.env
+            "$EC2_USER@$EC2_HOST" \
+            'sudo mkdir -p /opt/school-crm/backend /var/www/school-crm &&
+             sudo cp /tmp/app.jar /opt/school-crm/backend/app.jar &&
+             sudo tar -xzf /tmp/frontend.tar.gz -C /var/www/school-crm &&
+             sudo systemctl restart school-crm-backend &&
+             sudo systemctl reload nginx'
