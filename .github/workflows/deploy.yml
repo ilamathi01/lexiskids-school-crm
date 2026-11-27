@@ -1,259 +1,154 @@
-name: LexisKids CI
+
+name: School CRM Backend CI
 
 on:
   push:
-    branches: [master]
+    branches:
+      - main
+      - develop
+
   pull_request:
-    branches: [master]
+    branches:
+      - main
+      - develop
+
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  validate:
-    name: Validate application
+  build-and-test:
+    name: Build and Test Backend
     runs-on: ubuntu-latest
-
-    outputs:
-      validation_outcome: ${{ steps.validation.outcome }}
 
     services:
       postgres:
         image: postgres:16
+
         env:
-          POSTGRES_DB: lexiskids
-          POSTGRES_USER: lexiskids
-          POSTGRES_PASSWORD: lexiskids_ci_password
+          POSTGRES_DB: school_crm
+          POSTGRES_USER: school_crm
+          POSTGRES_PASSWORD: school_crm_test_password
+
         ports:
           - 5432:5432
+
         options: >-
-          --health-cmd "pg_isready -U lexiskids -d lexiskids"
+          --health-cmd "pg_isready -U school_crm -d school_crm"
           --health-interval 10s
           --health-timeout 5s
-          --health-retries 10
+          --health-retries 5
 
     env:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/lexiskids
-      SPRING_DATASOURCE_USERNAME: lexiskids
-      SPRING_DATASOURCE_PASSWORD: lexiskids_ci_password
-      APP_JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
-      LOG_FILE: ${{ runner.temp }}/lexiskids-diagnostics.log
+      # Database configuration
+      DB_URL: jdbc:postgresql://localhost:5432/school_crm
+      DB_USERNAME: school_crm
+      DB_PASSWORD: school_crm_test_password
+
+      # Hibernate
+      DDL_AUTO: update
+
+      # JWT
+      JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
+      JWT_EXPIRATION_MS: 3600000
+
+      # Demo authentication disabled
+      DEMO_ENABLED: false
+      ADMIN_USERNAME: ""
+      ADMIN_PASSWORD: ""
+
+      # Email disabled for CI
+      MAIL_USERNAME: ""
+      MAIL_PASSWORD: ""
+      MAIL_FROM: ""
+
+      # Application
+      PORT: 8080
 
     steps:
+      # Checkout source code
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Setup Java
+      # Configure Java
+      - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: "21"
           cache: maven
           cache-dependency-path: backend/pom.xml
 
-      - name: Initialize diagnostics log
-        shell: bash
-        run: |
-          {
-            echo "LexisKids CI diagnostics"
-            echo "UTC time: $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-            echo "Commit: $GITHUB_SHA"
-            echo "Event: $GITHUB_EVENT_NAME"
-            echo "Runner: $RUNNER_OS"
-            echo "----------------------------------------"
-          } | tee "$LOG_FILE"
+      # Verify Java
+      - name: Verify Java version
+        run: java -version
 
-      - name: Verify required configuration
-        shell: bash
+      # Verify Maven wrapper
+      - name: Verify Maven wrapper
+        working-directory: backend
+        run: |
+          chmod +x mvnw
+          ./mvnw --version
+
+      # Build and test
+      - name: Build and test backend
+        working-directory: backend
         run: |
           set -o pipefail
-          {
-            echo "Checking required configuration..."
-            if [[ -z "${APP_JWT_SECRET}" ]]; then
-              echo "ERROR: CI_JWT_SECRET is not configured."
-              exit 1
-            fi
-            echo "Required configuration is present."
-          } 2>&1 | tee -a "$LOG_FILE"
 
-      - name: Wait for PostgreSQL
-        shell: bash
+          ./mvnw \
+            --batch-mode \
+            --no-transfer-progress \
+            clean verify \
+            2>&1 | tee "$GITHUB_WORKSPACE/schoolcrm-test.log"
+
+      # Print diagnostics if build or test fails
+      - name: Print diagnostics on failure
+        if: failure()
+        working-directory: backend
         run: |
-          set -o pipefail
-          {
-            echo "Checking PostgreSQL..."
-            for attempt in {1..30}; do
-              if (echo > /dev/tcp/127.0.0.1/5432) >/dev/null 2>&1; then
-                echo "PostgreSQL port is reachable."
-                exit 0
+          echo "======================================"
+          echo "Maven test diagnostics"
+          echo "======================================"
+
+          if [ -d target/surefire-reports ]; then
+            for file in target/surefire-reports/*.txt; do
+              if [ -f "$file" ]; then
+                echo "===== $file ====="
+                cat "$file"
               fi
-              echo "Waiting for PostgreSQL ($attempt/30)..."
-              sleep 2
             done
-            echo "ERROR: PostgreSQL did not become reachable."
-            exit 1
-          } 2>&1 | tee -a "$LOG_FILE"
-
-      - name: Run validation script
-        id: validation
-        shell: bash
-        run: |
-          set +e
-          bash .github/scripts/validate.sh 2>&1 | tee -a "$LOG_FILE"
-          validation_status=${PIPESTATUS[0]}
-          set -e
-          echo "Validation exit code: $validation_status" | tee -a "$LOG_FILE"
-          exit "$validation_status"
-
-      - name: Upload validation diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: lexiskids-diagnostics
-          path: ${{ runner.temp }}/lexiskids-diagnostics.log
-          if-no-files-found: warn
-          retention-days: 14
-
-  ai-repair:
-    name: AI-assisted repair
-    needs: validate
-    if: >-
-      always() &&
-      needs.validate.result == 'failure' &&
-      github.event_name != 'pull_request' &&
-      github.ref == 'refs/heads/master'
-    runs-on: ubuntu-latest
-
-    permissions:
-      contents: write
-      pull-requests: write
-
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_DB: lexiskids
-          POSTGRES_USER: lexiskids
-          POSTGRES_PASSWORD: lexiskids_ci_password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U lexiskids -d lexiskids"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
-
-    env:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/lexiskids
-      SPRING_DATASOURCE_USERNAME: lexiskids
-      SPRING_DATASOURCE_PASSWORD: lexiskids_ci_password
-      APP_JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-      OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
-      DIAGNOSTICS_PATH: ${{ runner.temp }}/lexiskids-diagnostics.log
-      LOG_FILE: ${{ runner.temp }}/lexiskids-ai-repair.log
-
-    steps:
-      - name: Checkout master
-        uses: actions/checkout@v4
-        with:
-          ref: master
-          fetch-depth: 0
-          persist-credentials: true
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-          cache: maven
-          cache-dependency-path: backend/pom.xml
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install OpenAI SDK
-        run: python -m pip install --upgrade openai
-
-      - name: Download validation diagnostics
-        uses: actions/download-artifact@v4
-        with:
-          name: lexiskids-diagnostics
-          path: ${{ runner.temp }}
-
-      - name: Initialize AI repair log
-        shell: bash
-        run: |
-          {
-            echo "LexisKids AI repair"
-            echo "UTC time: $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-            echo "Commit: $GITHUB_SHA"
-            echo "----------------------------------------"
-          } | tee "$LOG_FILE"
-
-      - name: Run AI repair
-        id: repair
-        shell: bash
-        run: |
-          set +e
-          python .github/scripts/ai_repair.py 2>&1 | tee -a "$LOG_FILE"
-          repair_status=${PIPESTATUS[0]}
-          set -e
-          echo "AI repair exit code: $repair_status" | tee -a "$LOG_FILE"
-          exit "$repair_status"
-
-      - name: Create repair branch and pull request
-        if: steps.repair.outcome == 'success'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          branch="ai-repair/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          git switch -c "$branch"
-          git add frontend/src backend/src/main/java backend/src/test/java
-
-          if git diff --cached --quiet; then
-            echo "No source changes to commit."
-            exit 0
           fi
 
-          git commit -m "fix: apply validated AI repair"
-          git push origin "$branch"
+          echo "======================================"
+          echo "Root cause excerpts"
+          echo "======================================"
 
-          gh pr create \
-            --base master \
-            --head "$branch" \
-            --title "AI repair: CI validation failure" \
-            --body "Automated repair candidate generated from CI diagnostics. Please review the diff and CI results before merging."
+          if [ -f "$GITHUB_WORKSPACE/schoolcrm-test.log" ]; then
+            grep -n -A 8 -B 5 -E \
+              "Caused by:|PSQLException|Connection refused|FATAL:|BeanCreationException|Failed to load ApplicationContext" \
+              "$GITHUB_WORKSPACE/schoolcrm-test.log" || true
+          fi
 
-      - name: Upload AI repair logs and report
+      # Upload diagnostics
+      - name: Upload test diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: lexiskids-ai-repair
+          name: schoolcrm-test-diagnostics
           path: |
-            ${{ runner.temp }}/lexiskids-ai-repair.log
-            ${{ runner.temp }}/ai-repair-report.json
+            schoolcrm-test.log
+            backend/target/surefire-reports/
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 7
+
+      # Upload generated backend JAR
+      - name: Upload backend JAR
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: schoolcrm-backend
+          path: backend/target/*.jar
+          if-no-files-found: error
+          retention-days: 7
