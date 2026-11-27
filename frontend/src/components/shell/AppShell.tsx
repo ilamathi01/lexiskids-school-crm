@@ -2,63 +2,21 @@
 import { useState, type ReactNode } from "react";
 
 import {
-  Home,
-  Users,
-  CalendarCheck,
-  IndianRupee,
-  UserPlus,
-  Receipt,
-  BadgeCheck,
-  CalendarDays,
-  BarChart3,
   LayoutGrid,
   X,
-  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
   LogOut,
-  type LucideIcon,
 } from "lucide-react";
 
 import { PrimaryButton } from "@/components/shell/ui";
 import { useLogout } from "@/hooks/use-logout";
+import { modules } from "./module-config";
+import type { ModuleId, ModuleItem } from "./module-types";
 
-export type ModuleId =
-  | "dashboard"
-  | "students"
-  | "attendance"
-  | "fees"
-  | "admissions"
-  | "expenses"
-  | "staff"
-  | "calendar"
-  | "reports"
-  | "messages"
-  | "more";
+export type { ModuleId } from "./module-types";
 
 type UserRole = "ADMIN" | "TEACHER" | "OFFICE" | "DEMO";
-
-type ModuleItem = {
-  id: Exclude<ModuleId, "more">;
-  label: string;
-  icon: LucideIcon;
-};
-
-/**
- * All available CRM modules.
- */
-export const modules: ModuleItem[] = [
-  { id: "dashboard", label: "Dashboard", icon: Home },
-  { id: "students", label: "Students", icon: Users },
-  { id: "attendance", label: "Attendance", icon: CalendarCheck },
-  { id: "fees", label: "Fees", icon: IndianRupee },
-  { id: "admissions", label: "Admissions", icon: UserPlus },
-  { id: "expenses", label: "Expenses", icon: Receipt },
-  { id: "staff", label: "Staff", icon: BadgeCheck },
-  { id: "calendar", label: "Calendar", icon: CalendarDays },
-  { id: "reports", label: "Reports", icon: BarChart3 },
-  { id: "messages", label: "Messages", icon: MessageSquare },
-];
 
 /**
  * Role-based navigation permissions.
