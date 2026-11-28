@@ -5,21 +5,31 @@ const tokenKey = "schoolCrmToken";
 const usernameKey = "schoolCrmUsername";
 const roleKey = "schoolCrmRole";
 
-/**
- * Local Demo checkbox is available in development environments.
- */
+export type DemoAuthenticationResponse = {
+  token: string;
+  username?: string;
+  role: string;
+};
+
+export type DemoAuthenticator = (
+  username: string,
+  password: string,
+) => Promise<DemoAuthenticationResponse | null>;
+
+/** Local demo is intentionally restricted to development builds. */
 export function localDemoAvailable(): boolean {
-  return Boolean(import.meta.env?.DEV) && typeof window !== "undefined";
+  return import.meta.env.DEV && typeof window !== "undefined";
 }
 
-/**
- * Enable or disable Local Demo mode.
- */
 export function enableLocalDemo(enabled: boolean): void {
-  if (typeof window === "undefined" || !localDemoAvailable()) return;
+  if (typeof window === "undefined") return;
+
+  if (enabled && !localDemoAvailable()) {
+    clearLocalDemo();
+    return;
+  }
 
   if (enabled) {
-    // Clear any previous session before switching login modes.
     clearAuthenticationSession();
     window.sessionStorage.setItem(enabledKey, "true");
     return;
@@ -28,35 +38,20 @@ export function enableLocalDemo(enabled: boolean): void {
   clearLocalDemo();
 }
 
-/**
- * Check whether the Local Demo checkbox is enabled.
- */
 export function localDemoEnabled(): boolean {
-  if (typeof window === "undefined" || !localDemoAvailable()) return false;
-
-  return window.sessionStorage.getItem(enabledKey) === "true";
+  return localDemoAvailable() &&
+    window.sessionStorage.getItem(enabledKey) === "true";
 }
 
-/**
- * Check whether a valid-looking Local Demo session exists.
- *
- * This is a frontend session check, not backend token validation.
- */
+/** A frontend presence check only; the backend remains token authority. */
 export function hasLocalDemoSession(): boolean {
   if (!localDemoEnabled()) return false;
 
-  const sessionActive =
-    window.sessionStorage.getItem(sessionKey) === "active";
-
-  const token = window.sessionStorage.getItem(tokenKey);
-  const role = window.sessionStorage.getItem(roleKey);
-
-  return sessionActive && Boolean(token) && role === "DEMO";
+  return window.sessionStorage.getItem(sessionKey) === "active" &&
+    Boolean(window.sessionStorage.getItem(tokenKey)?.trim()) &&
+    window.sessionStorage.getItem(roleKey) === "DEMO";
 }
 
-/**
- * Start a Local Demo session after successful backend authentication.
- */
 export function startLocalDemoSession(
   token: string,
   username = "local-demo",
@@ -64,73 +59,61 @@ export function startLocalDemoSession(
   if (typeof window === "undefined") {
     throw new Error("Local Demo requires a browser environment.");
   }
-
   if (!localDemoEnabled()) {
     throw new Error("Local Demo is not enabled.");
   }
-
-  if (!token || !token.trim()) {
+  if (!token?.trim()) {
     throw new Error("Demo authentication token is missing.");
   }
 
-  // Remove previous authentication values.
   clearAuthenticationSession();
-
   window.sessionStorage.setItem(sessionKey, "active");
   window.sessionStorage.setItem(tokenKey, token);
-  window.sessionStorage.setItem(usernameKey, username);
+  window.sessionStorage.setItem(usernameKey, username.trim() || "local-demo");
   window.sessionStorage.setItem(roleKey, "DEMO");
 }
 
-/**
- * Sign in using demo credentials with an optional authenticator function.
- */
+/** Authenticate through the supplied backend function before creating a session. */
 export async function signInLocalDemo(
   username: string,
   password: string,
-  authenticate?: (
-    username: string,
-    password: string,
-  ) => Promise<{ token?: string; username?: string; role?: string } | null>,
+  authenticate?: DemoAuthenticator,
 ): Promise<boolean> {
-  if (!localDemoEnabled()) return false;
-  if (!authenticate) return false;
+  if (!localDemoAvailable() || !localDemoEnabled()) return false;
+  if (typeof authenticate !== "function" || !username?.trim() || !password) {
+    return false;
+  }
 
   try {
-    const result = await authenticate(username, password);
-    if (!result || !result.token || !result.token.trim() || result.role !== "DEMO") {
+    const result = await authenticate(username.trim(), password);
+    const role = result?.role?.trim().toUpperCase().replace(/^ROLE_/, "");
+
+    if (!result || typeof result.token !== "string" || !result.token.trim() || role !== "DEMO") {
+      clearAuthenticationSession();
       return false;
     }
-    startLocalDemoSession(result.token, result.username || username);
+
+    startLocalDemoSession(result.token, result.username?.trim() || username.trim());
     return true;
   } catch {
+    clearAuthenticationSession();
     return false;
   }
 }
 
-/**
- * Clear authentication values from session storage.
- */
 export function clearAuthenticationSession(): void {
   if (typeof window === "undefined") return;
-
   window.sessionStorage.removeItem(tokenKey);
   window.sessionStorage.removeItem(usernameKey);
   window.sessionStorage.removeItem(roleKey);
   window.sessionStorage.removeItem(sessionKey);
 }
 
-/**
- * Clear Local Demo mode.
- *
- * Normal ADMIN, TEACHER and OFFICE sessions are preserved.
- */
+/** Clear demo opt-in/session without deleting normal staff sessions. */
 export function clearLocalDemo(): void {
   if (typeof window === "undefined") return;
-
   window.sessionStorage.removeItem(sessionKey);
   window.sessionStorage.removeItem(enabledKey);
-
   if (window.sessionStorage.getItem(roleKey) === "DEMO") {
     clearAuthenticationSession();
   }

@@ -9,7 +9,6 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { calendarQuery, saveCalendarEvent } from "@/lib/calendar-store";
 import { calendarMonth, deviceDate, eventCategories, eventsInMonth, eventsOnDate, monthGrid, pad, validateEvent, type CalendarEvent, type EventCategory, type EventDraft } from "@/lib/calendar-events";
 
-export { eventCategories } from "@/lib/calendar-events";
 const catCls: Record<EventCategory, { dot: string; pill: string }> = {
   "Government holidays": { dot: "bg-pending", pill: "bg-pending-soft text-pending" },
   "School holidays": { dot: "bg-expense", pill: "bg-expense-soft text-expense" },

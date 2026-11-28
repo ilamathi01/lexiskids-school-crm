@@ -1,29 +1,25 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
-import { Eye, EyeOff, LogIn, KeyRound, ArrowLeft } from "lucide-react";
-
+import { ArrowLeft, Eye, EyeOff, KeyRound, LogIn } from "lucide-react";
+import { PrimaryButton } from "@/components/shell/ui";
 import {
+  clearLocalDemo,
   enableLocalDemo,
   hasLocalDemoSession,
   localDemoAvailable,
   localDemoEnabled,
-  clearLocalDemo,
+  signInLocalDemo,
 } from "@/lib/local-demo";
 
-import { PrimaryButton } from "@/components/shell/ui";
-
-const API_BASE = "/api/auth";
-
-type ApiMessage = {
-  message?: string;
-};
-
+type ApiMessage = { message?: string };
 type LoginResponse = {
   token?: string;
   username?: string;
   role?: string;
   message?: string;
 };
+
+const API_BASE = "/api/auth";
 
 async function postAuth<T>(
   endpoint: string,
@@ -39,24 +35,23 @@ async function postAuth<T>(
   });
 
   const result = (await response.json().catch(() => ({}))) as T & ApiMessage;
-
   if (!response.ok) {
-    throw new Error(
-      result.message || `Request failed (${response.status})`,
-    );
+    throw new Error(result.message || `Request failed (${response.status})`);
   }
-
   return result;
 }
 
 export const Route = createFileRoute("/auth")({
-  head: () => ({ meta: [
-    { title: "Sign In · Playschool Management System" },
-    { name: "description", content: "Sign in to lexiskidsplayschool school and daycare management." },
-    { property: "og:title", content: "Sign In · Playschool Management System" },
-    { property: "og:description", content: "Secure staff sign-in for lexiskidsplayschool." },
-    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
-  ] }),
+  head: () => ({
+    meta: [
+      { title: "Sign In · Playschool Management System" },
+      { name: "description", content: "Sign in to Lexis Kids Playschool and daycare management." },
+      { property: "og:title", content: "Sign In · Playschool Management System" },
+      { property: "og:description", content: "Secure staff sign-in for Lexis Kids." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: Login,
 });
 
@@ -64,105 +59,86 @@ function Login() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-
   const [demoAvailable, setDemoAvailable] = useState(false);
   const [demo, setDemo] = useState(false);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
-
-  const [resetStep, setResetStep] = useState<
-    "email" | "otp" | "password"
-  >("email");
-
+  const [resetStep, setResetStep] = useState<"email" | "otp" | "password">("email");
   const [otp, setOtp] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [resetMessage, setResetMessage] = useState("");
 
   useEffect(() => {
-    let active = true;
     setDemoAvailable(localDemoAvailable());
     setDemo(localDemoEnabled());
-    if (hasLocalDemoSession()) { void navigate({ to: "/demo", replace: true }); return; }
-    if (typeof window !== "undefined" && window.sessionStorage.getItem("schoolCrmToken")) {
+
+    if (hasLocalDemoSession()) {
+      void navigate({ to: "/demo", replace: true });
+      return;
+    }
+
+    const token = window.sessionStorage.getItem("schoolCrmToken");
+    const role = window.sessionStorage.getItem("schoolCrmRole");
+    if (token && role && ["ADMIN", "TEACHER", "OFFICE"].includes(role)) {
       void navigate({ to: "/", replace: true });
     }
-    return () => { active = false; };
+
   }, [navigate]);
+
 
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
     setPending(true);
     setError("");
     setResetMessage("");
 
     try {
-      const endpoint = demo ? "demo-login" : "login";
-
-      const result = await postAuth<LoginResponse>(endpoint, {
-        username: email.trim(),
-        password,
-      });
-
-      if (!result.token || !result.role) {
-        setError(
-          "Login response is missing the token or role. Please check the backend response.",
-        );
-        return;
-      }
-
-      const role = result.role
-        .trim()
-        .toUpperCase()
-        .replace(/^ROLE_/, "");
-
       if (demo) {
-        if (role !== "DEMO") {
-          setError("Invalid demo authentication response.");
+        const authenticated = await signInLocalDemo(
+          email.trim(),
+          password,
+          (username, suppliedPassword) =>
+            postAuth<LoginResponse>("demo-login", {
+              username,
+              password: suppliedPassword,
+            }),
+        );
+
+        if (!authenticated) {
+          setError("Incorrect demo username or password.");
           return;
         }
-
-        sessionStorage.setItem(
-          "playschool-local-demo-session",
-          "active",
-        );
-
-        sessionStorage.setItem("schoolCrmToken", result.token);
-        sessionStorage.setItem(
-          "schoolCrmUsername",
-          result.username || "local-demo",
-        );
-        sessionStorage.setItem("schoolCrmRole", "DEMO");
 
         await navigate({ to: "/demo", replace: true });
         return;
       }
 
+      const result = await postAuth<LoginResponse>("login", {
+        username: email.trim(),
+        password,
+      });
+
+      if (!result.token?.trim() || !result.role?.trim()) {
+        setError("Login response is missing the token or role.");
+        return;
+      }
+
+      const role = result.role.trim().toUpperCase().replace(/^ROLE_/, "");
       if (!["ADMIN", "TEACHER", "OFFICE"].includes(role)) {
         setError(`Unsupported account role: ${result.role}`);
         return;
       }
 
       clearLocalDemo();
-
-      sessionStorage.setItem("schoolCrmToken", result.token);
-      sessionStorage.setItem(
-        "schoolCrmUsername",
-        result.username || email.trim(),
-      );
-      sessionStorage.setItem("schoolCrmRole", role);
-
+      window.sessionStorage.setItem("schoolCrmToken", result.token);
+      window.sessionStorage.setItem("schoolCrmUsername", result.username || email.trim());
+      window.sessionStorage.setItem("schoolCrmRole", role);
       await navigate({ to: "/", replace: true });
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to connect to the backend.",
-      );
+      setError(err instanceof Error ? err.message : "Unable to connect to the backend.");
     } finally {
       setPending(false);
     }

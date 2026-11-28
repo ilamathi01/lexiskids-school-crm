@@ -1,3 +1,4 @@
+
 package com.schoolcrm.service;
 
 import com.schoolcrm.dto.OtpRequest;
@@ -108,10 +109,9 @@ public class RegistrationService {
                         .trim()
                         .toUpperCase(Locale.ROOT);
 
-        if ("OFFICE_ADMIN".equals(role)) {
-            role = "OFFICE";
-        }
-
+        // ADMIN registration is allowed only as a pending account.
+        // The first ADMIN can be activated only through the configured
+        // bootstrap email after successful OTP verification.
         if (!role.equals("ADMIN")
                 && !role.equals("TEACHER")
                 && !role.equals("OFFICE")) {
@@ -219,9 +219,6 @@ public class RegistrationService {
         }
 
         String role = verification.getPendingRole();
-        if ("OFFICE_ADMIN".equals(role)) {
-            role = "OFFICE";
-        }
 
         if (!StringUtils.hasText(verification.getPendingFullName())
                 || !StringUtils.hasText(
@@ -256,14 +253,15 @@ public class RegistrationService {
                 verification.getPendingPasswordHash());
         user.setRole(role);
 
-        // Anyone may request any advertised staff role. Publicly requested
-        // ADMIN accounts must not grant themselves administrative access.
-        // Bootstrap is restricted to the configured email and only while no
-        // active ADMIN exists; all later ADMIN requests need admin approval.
+        // ADMIN accounts must not become active merely because someone
+        // requested ADMIN during public registration.
+        // The configured bootstrap email can create the first active ADMIN.
+        // Later ADMIN accounts remain inactive until approved.
         boolean bootstrapAdmin = "ADMIN".equals(role)
                 && StringUtils.hasText(bootstrapAdminEmail)
                 && email.equalsIgnoreCase(bootstrapAdminEmail.trim())
                 && !userRepository.existsByRoleAndActiveTrue("ADMIN");
+
         user.setActive(!"ADMIN".equals(role) || bootstrapAdmin);
 
         try {

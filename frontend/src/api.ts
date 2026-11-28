@@ -1,52 +1,115 @@
+
 /**
  * Central REST client.
- * Production business data must always be read/written through Spring Boot.
- * The only browser persistence retained by the app is the short-lived auth token.
+ * All production business data is handled by Spring Boot.
  */
-const configuredBaseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
-export const API_BASE_URL = (configuredBaseUrl || "/api").replace(/\/+$/, "");
+
+const configuredBaseUrl = (
+  import.meta.env.VITE_API_BASE_URL as string | undefined
+)?.trim();
+
+export const API_BASE_URL = (configuredBaseUrl || "/api").replace(
+  /\/+$/,
+  "",
+);
 
 type ApiOptions = RequestInit & {
   token?: string;
-  /** Set false only for public endpoints such as login/OTP. */
+  /**
+   * Set false only for public endpoints such as login and OTP.
+   */
   authenticated?: boolean;
 };
 
 function getAuthToken(explicitToken?: string): string | null {
-  if (explicitToken) return explicitToken;
-  if (typeof window === "undefined") return null;
+  if (explicitToken?.trim()) {
+    return explicitToken;
+  }
+
+  if (typeof window === "undefined") {
+    return null;
+  }
+
   return window.sessionStorage.getItem("schoolCrmToken");
 }
 
-async function readError(response: Response): Promise<string> {
-  const body = await response.text().catch(() => "");
-  if (!body) return `Request failed (${response.status} ${response.statusText})`;
-  try {
-    const parsed = JSON.parse(body) as { message?: string; error?: string; detail?: string };
-    return parsed.message || parsed.error || parsed.detail || body;
-  } catch {
-    return body;
+async function readResponseBody(response: Response): Promise<unknown> {
+  const body = await response.text();
+
+  if (!body) {
+    return undefined;
   }
+
+  const contentType = response.headers.get("content-type") || "";
+
+  if (contentType.includes("application/json")) {
+    try {
+      return JSON.parse(body) as unknown;
+    } catch {
+      return body;
+    }
+  }
+
+  return body;
 }
 
-export async function apiRequest<T>(path: string, options: ApiOptions = {}): Promise<T> {
-  const { token, authenticated = true, headers, ...requestOptions } = options;
-  const authToken = authenticated ? getAuthToken(token) : (token || null);
+function getErrorMessage(body: unknown, response: Response): string {
+  if (typeof body === "string" && body.trim()) {
+    return body;
+  }
 
-  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  if (body && typeof body === "object") {
+    const record = body as Record<string, unknown>;
+
+    for (const key of ["message", "error", "detail"]) {
+      const value = record[key];
+
+      if (typeof value === "string" && value.trim()) {
+        return value;
+      }
+    }
+  }
+
+  return `Request failed (${response.status} ${response.statusText})`;
+}
+
+export async function apiRequest<T>(
+  path: string,
+  options: ApiOptions = {},
+): Promise<T> {
+  const {
+    token,
+    authenticated = true,
+    headers,
+    ...requestOptions
+  } = options;
+
+  const authToken = authenticated ? getAuthToken(token) : null;
+
+  if (authenticated && !authToken) {
+    throw new Error("Your session has expired. Please sign in again.");
+  }
+
   const requestHeaders = new Headers(headers);
 
   requestHeaders.set("Accept", "application/json");
 
-  if (requestOptions.body && !(requestOptions.body instanceof FormData)) {
-    if (!requestHeaders.has("Content-Type")) {
-      requestHeaders.set("Content-Type", "application/json");
-    }
+  const hasBody =
+    requestOptions.body !== undefined && requestOptions.body !== null;
+
+  const isFormData =
+    typeof FormData !== "undefined" &&
+    requestOptions.body instanceof FormData;
+
+  if (hasBody && !isFormData && !requestHeaders.has("Content-Type")) {
+    requestHeaders.set("Content-Type", "application/json");
   }
 
   if (authToken) {
     requestHeaders.set("Authorization", `Bearer ${authToken}`);
   }
+
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
 
   const response = await fetch(`${API_BASE_URL}${normalizedPath}`, {
     ...requestOptions,
@@ -57,63 +120,49 @@ export async function apiRequest<T>(path: string, options: ApiOptions = {}): Pro
     return undefined as T;
   }
 
-  const responseText = await response.text();
-  let responseData: unknown = {};
-
-  if (responseText) {
-    try {
-      responseData = JSON.parse(responseText);
-    } catch {
-      responseData = { message: responseText };
-    }
-  }
+  const responseBody = await readResponseBody(response);
 
   if (!response.ok) {
-    const message =
-      typeof responseData === "object" &&
-      responseData !== null &&
-      "message" in responseData &&
-      typeof (responseData as { message: unknown }).message === "string"
-        ? (responseData as { message: string }).message
-        : `Request failed (${response.status})`;
-
-    throw new Error(message);
+    throw new Error(getErrorMessage(responseBody, response));
   }
 
-  return responseData as T;
+  return responseBody as T;
 }
 
-export const apiGet = <T>(path: string, token?: string) =>
-  apiRequest<T>(path, { method: "GET", token });
+export const apiGet = <T>(path: string) =>
+  apiRequest<T>(path, {
+    method: "GET",
+  });
 
-export const apiPost = <T, B>(path: string, body: B, token?: string) =>
+export const apiPost = <T, B>(path: string, body: B) =>
   apiRequest<T>(path, {
     method: "POST",
-    body: body instanceof FormData ? body : JSON.stringify(body),
-    token,
+    body: JSON.stringify(body),
   });
 
-export const apiPut = <T, B>(path: string, body: B, token?: string) =>
+export const apiPut = <T, B>(path: string, body: B) =>
   apiRequest<T>(path, {
     method: "PUT",
-    body: body instanceof FormData ? body : JSON.stringify(body),
-    token,
+    body: JSON.stringify(body),
   });
 
-export const apiPatch = <T, B>(path: string, body: B, token?: string) =>
+export const apiPatch = <T, B>(path: string, body: B) =>
   apiRequest<T>(path, {
     method: "PATCH",
-    body: body instanceof FormData ? body : JSON.stringify(body),
-    token,
+    body: JSON.stringify(body),
   });
 
-export const apiDelete = (path: string, token?: string) =>
-  apiRequest<void>(path, { method: "DELETE", token });
+export const apiDelete = (path: string) =>
+  apiRequest<void>(path, {
+    method: "DELETE",
+  });
 
-/** Public endpoints must opt out of auth explicitly. */
+/**
+ * Public endpoints: login, OTP and registration.
+ */
 export const publicApiPost = <T, B>(path: string, body: B) =>
   apiRequest<T>(path, {
     method: "POST",
-    body: body instanceof FormData ? body : JSON.stringify(body),
+    body: JSON.stringify(body),
     authenticated: false,
   });

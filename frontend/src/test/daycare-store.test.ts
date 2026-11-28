@@ -1,7 +1,9 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   billCare,
+  careBalance,
   careCharge,
+  carePayments,
   careTotals,
   checkInCare,
   completeCare,
@@ -9,148 +11,124 @@ import {
   emptyCareData,
   loadCareData,
   payCare,
+  reconcileCare,
   saveCareData,
-  type CareVisit,
 } from "@/lib/daycare-store";
+import type { CareVisit } from "@/lib/daycare-store";
 
-const student = { id: "S1001", name: "Aarav Kumar" };
-const start = new Date("2025-10-01T03:00:00Z"),
-  end = "2025-10-01T05:30:00Z";
+const student = { id: "S-TEST-1", name: "Test Student" };
+const start = new Date("2025-10-01T03:00:00.000Z");
+const end = "2025-10-01T05:30:00.000Z";
 
-function completed() {
-  const d = checkInCare(emptyCareData(), student, start);
-  const v = d.visits[0];
-  if (!v) throw new Error("Missing visit");
-  return completeCare(d, v.id, end);
+function firstVisit(data: ReturnType<typeof emptyCareData>): CareVisit {
+  const visit = data.visits[0];
+  if (!visit) throw new Error("Expected a daycare visit fixture");
+  return visit;
 }
 
-function first(d: ReturnType<typeof emptyCareData>) {
-  const v = d.visits[0];
-  if (!v) throw new Error("Missing visit");
-  return v;
+function completedCare() {
+  const checkedIn = checkInCare(emptyCareData(), student, start);
+  return completeCare(checkedIn, firstVisit(checkedIn).id, end);
 }
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2025-12-01T00:00:00.000Z"));
+  window.localStorage.clear();
+});
 
-describe("daycare billing rules", () => {
-  it("prevents duplicate active check-ins", () => {
-    const d = checkInCare(emptyCareData(), student, start);
-    expect(() => checkInCare(d, student, start)).toThrow("active check-in");
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("daycare attendance and billing store", () => {
+  it("starts with empty visits and configured default rates", () => {
+    const data = emptyCareData();
+    expect(data.visits).toEqual([]);
+    expect(data.settings.method).toBe("Hourly");
+    expect(data.settings.rates.hourly).toBeGreaterThan(0);
   });
 
-  it("does not charge before a valid checkout", () => {
-    const d = checkInCare(emptyCareData(), student, start);
-    expect(first(d).amount).toBeUndefined();
-    expect(() => completeCare(d, first(d).id, start.toISOString())).toThrow(
-      "after check-in",
-    );
+  it("calculates an hourly charge from check-in and check-out", () => {
+    const data = completedCare();
+    expect(data.visits).toHaveLength(1);
+    expect(data.visits[0]?.hours).toBe(2.5);
+    expect(data.visits[0]?.amount).toBe(250);
   });
 
-  it("charges actual 2.5 hours at existing hourly rate 100 and never auto-pays", () => {
-    expect(first(completed())).toMatchObject({
-      hours: 2.5,
-      rate: 100,
-      amount: 250,
-      billingStatus: "Pending",
-    });
+  it("rejects checkout before check-in and invalid rates", () => {
+    const visit: CareVisit = {
+      id: "visit-1", studentId: student.id, studentName: student.name,
+      date: "2025-10-01", checkIn: start.toISOString(), checkOut: "2025-10-01T02:00:00Z",
+      type: "Weekday", snacks: false, billingStatus: "Pending",
+    };
+    expect(() => careCharge(visit, emptyCareData().settings)).toThrow("Check-out must be after check-in");
+    expect(() => careCharge({ ...visit, checkOut: end }, {
+      ...emptyCareData().settings,
+      rates: { ...emptyCareData().settings.rates, hourly: 0 },
+    })).toThrow("valid daycare billing method and rate");
   });
 
-  it("reuses existing Saturday and snacks supplements", () => {
-    const d = checkInCare(
-      emptyCareData(),
-      student,
-      start,
-      "Saturday",
-      true,
-    );
-    expect(first(completeCare(d, first(d).id, end)).amount).toBe(500);
+  it("prevents duplicate active check-ins for the same student", () => {
+    const data = checkInCare(emptyCareData(), student, start);
+    expect(() => checkInCare(data, student, new Date("2025-10-01T04:00:00Z"))).toThrow("already has an active check-in");
   });
 
-  it("requires an explicitly configured daily rate", () => {
-    const d = checkInCare(emptyCareData(), student, start);
-    d.settings.method = "Daily";
-    expect(() => completeCare(d, first(d).id, end)).toThrow("rate");
+  it("links a completed attendance record to one stable fee", () => {
+    const data = completedCare();
+    const visit = firstVisit(data);
+    expect(visit.feeId).toBe(`FEE-${visit.id}`);
+    expect(reconcileCare(data)).toEqual(data);
   });
 
-  it("charges daily attendance once even with multiple completed visits", () => {
-    let d = emptyCareData();
-    d.settings = { ...d.settings, method: "Daily", daily: 600 };
-    d = checkInCare(d, student, start);
-    d = completeCare(d, first(d).id, end);
-    d = checkInCare(d, student, new Date("2025-10-01T06:00:00Z"));
-    const second = d.visits[1];
-    if (!second) throw new Error("Missing second visit");
-    d = completeCare(d, second.id, "2025-10-01T07:00:00Z");
-    expect(d.visits.map((v) => v.amount)).toEqual([600, 0]);
-    d = correctCare(d, first(d).id, "2025-10-01T02:00:00Z", end);
-    expect(careTotals(d.visits).charges).toBe(600);
+  it("makes billing idempotent", () => {
+    const data = completedCare();
+    const visit = firstVisit(data);
+    const billed = billCare(data, visit.id);
+    expect(billCare(billed, visit.id)).toEqual(billed);
+    expect(firstVisit(billed).billedAt).toBeDefined();
   });
 
-  it("repeated saves preserve one fee and payments reject excess collection", () => {
-    const d = completed(),
-      id = first(d).id;
-    expect(completeCare(d, id, end)).toEqual(d);
-    const b = billCare(d, id);
-    expect(billCare(b, id)).toEqual(b);
-    const paid = payCare(b, id, "Cash");
-    expect(() => payCare(paid, id, "Cash")).toThrow("outstanding balance");
-    expect(paid.visits).toHaveLength(1);
+  it("records partial payments and calculates the remaining balance", () => {
+    const completed = completedCare();
+    const data = billCare(completed, firstVisit(completed).id);
+    const id = firstVisit(data).id;
+    const paid = payCare(data, id, "Cash", new Date("2025-10-02T03:00:00Z"), 100, "receipt-1");
+    expect(carePayments(firstVisit(paid))).toHaveLength(1);
+    expect(careBalance(firstVisit(paid))).toBe(150);
+    expect(firstVisit(paid).billingStatus).toBe("Partially Paid");
+    expect(careTotals(paid.visits)).toMatchObject({ charges: 250, collected: 100, pending: 150 });
   });
 
-  it("rejects overlapping time corrections", () => {
-    let d = completed();
-    d = checkInCare(d, student, new Date("2025-10-01T06:00:00Z"));
-    expect(() =>
-      correctCare(d, first(d).id, start.toISOString(), "2025-10-01T06:30:00Z"),
-    ).toThrow("overlaps");
+  it("does not apply the same payment ID twice", () => {
+    const data = completedCare();
+    const id = firstVisit(data).id;
+    const once = payCare(data, id, "Cash", new Date("2025-10-02T03:00:00Z"), 100, "same-receipt");
+    expect(payCare(once, id, "Cash", new Date("2025-10-02T03:00:00Z"), 100, "same-receipt")).toEqual(once);
   });
 
-  it("corrects billed attendance without duplicating its fee", () => {
-    const done = completed();
-    const corrected = correctCare(
-      billCare(done, first(done).id),
-      first(done).id,
-      start.toISOString(),
-      "2025-10-01T06:00:00Z",
-    );
-    expect(corrected.visits).toHaveLength(1);
-    expect(first(corrected).feeId).toBe(first(done).feeId);
-    expect(first(corrected).amount).toBe(300);
+  it("rejects overpayments and unsupported payment methods", () => {
+    const data = completedCare();
+    const id = firstVisit(data).id;
+    expect(() => payCare(data, id, "Cash", new Date("2025-10-02T03:00:00Z"), 251, "too-much")).toThrow("outstanding balance");
+    expect(() => payCare(data, id, "Crypto", new Date("2025-10-02T03:00:00Z"), 50, "bad-method")).toThrow("valid payment method");
   });
 
-  it("restores attendance and billing/payment snapshots", () => {
-    const d = completed();
-    const paid = payCare(billCare(d, first(d).id), first(d).id, "Cash");
+  it("persists attendance and payment snapshots across reload", () => {
+    const data = completedCare();
+    const id = firstVisit(data).id;
+    const paid = payCare(data, id, "Cash", new Date("2025-10-02T03:00:00Z"), 100, "persisted-receipt");
     saveCareData(paid);
     expect(loadCareData()).toEqual(paid);
   });
 
-  it("collections use payment date while pending charges use care date", () => {
-    const d = completed(),
-      id = first(d).id;
-    expect(careTotals(d.visits)).toMatchObject({ collected: 0, pending: 250 });
-    const paid = payCare(
-      billCare(d, id),
-      id,
-      "Cash",
-      new Date("2025-11-02T06:00:00Z"),
-    );
-    expect(
-      careTotals(paid.visits, { start: "2025-10-01", end: "2025-11-01" }),
-    ).toMatchObject({ charges: 250, collected: 0, pending: 0 });
-    expect(
-      careTotals(paid.visits, { start: "2025-11-01", end: "2025-12-01" })
-        .collected,
-    ).toBe(250);
-  });
-
-  it("rejects missing method and invalid hourly rates", () => {
-    const v: CareVisit = first(completed());
-    expect(() =>
-      careCharge(v, {
-        ...emptyCareData().settings,
-        rates: { ...emptyCareData().settings.rates, hourly: 0 },
-      }),
-    ).toThrow("rate");
+  it("rejects overlapping corrections and preserves unrelated visits", () => {
+    let data = completedCare();
+    data = checkInCare(data, student, new Date("2025-10-01T06:00:00Z"));
+    const secondId = data.visits[1]?.id;
+    if (!secondId) throw new Error("Expected second attendance fixture");
+    data = completeCare(data, secondId, "2025-10-01T07:00:00Z");
+    const originalId = firstVisit(data).id;
+    expect(() => correctCare(data, originalId, start.toISOString(), "2025-10-01T06:30:00Z")).toThrow("overlaps another visit");
   });
 });

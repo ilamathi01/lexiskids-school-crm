@@ -1,0 +1,59 @@
+
+name: Student Management - Daily Cron
+
+on:
+  schedule:
+    # Every day at 7:30 AM IST
+    - cron: "0 2 * * *"
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  student-management-cron:
+    name: Run Student Management Script
+    runs-on: ubuntu-latest
+
+    steps:
+      # -----------------------------------------
+      # 1. Checkout repository
+      # -----------------------------------------
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # -----------------------------------------
+      # 2. Run Student Management script
+      # -----------------------------------------
+      - name: Run daily script and generate log
+        shell: bash
+        run: |
+          bash .github/scripts/student-management/daily-cron.sh
+
+      # -----------------------------------------
+      # 3. Verify log file
+      # -----------------------------------------
+      - name: Verify Student Management log
+        if: always()
+        shell: bash
+        run: |
+          if [[ -n "${LOG_FILE:-}" && -f "$LOG_FILE" ]]; then
+            echo "Student Management log generated successfully"
+            echo "Log path: $LOG_FILE"
+          else
+            echo "ERROR: Student Management log was not generated"
+            exit 1
+          fi
+
+      # -----------------------------------------
+      # 4. Upload log to GitHub Actions
+      # -----------------------------------------
+      - name: Upload Student Management log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: student-management-daily-log-${{ github.run_id }}
+          path: .github/scripts/student-management/logs/*.log
+          if-no-files-found: error
+          retention-days: 14

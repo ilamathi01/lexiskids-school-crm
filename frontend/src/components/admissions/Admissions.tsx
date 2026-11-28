@@ -2,7 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 import { Check, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Avatar, Card, Chip, Field, PageHeader, PrimaryButton, Sheet, inputCls } from "@/components/shell/ui";
 import { classes } from "@/data/students";
-import { buildMessage, followUpStatus, sources, stages, templates, todayIso, type Enquiry, type Stage } from "@/data/enquiries";
+import {
+  buildMessage,
+  followUpStatus,
+  sources,
+  stages,
+  templates,
+  todayIso,
+  type Enquiry,
+  type Stage,
+} from "@/data/enquiries";
 import { createEnquiry, deleteEnquiry, loadEnquiries, updateEnquiry } from "@/lib/enquiry-store";
 
 const stageCls: Record<Stage, string> = {
@@ -31,9 +40,13 @@ export function AdmissionsModule({ initialTab }: { initialTab?: string | undefin
   async function refresh() {
     setError("");
     setLoading(true);
-    try { setList(await loadEnquiries()); }
-    catch (e) { setError(e instanceof Error ? e.message : "Unable to load enquiries."); }
-    finally { setLoading(false); }
+    try {
+      setList(await loadEnquiries());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to load enquiries.");
+    } finally {
+      setLoading(false);
+    }
   }
   useEffect(() => { void refresh(); }, []);
 
