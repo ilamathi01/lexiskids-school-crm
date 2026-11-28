@@ -1,0 +1,4 @@
+# Paths relative to frontend/
+src/components/calendar/Calendar.tsx
+src/lib/calendar-events.ts
+src/lib/calendar-store.ts

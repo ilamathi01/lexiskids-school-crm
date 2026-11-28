@@ -1,0 +1,7 @@
+# Paths relative to frontend/
+src/components/attendance/DaycareAttendance.tsx
+src/components/attendance/DaycareMonthlyReport.tsx
+src/components/fees/DaycarePaymentForm.tsx
+src/lib/daycare-store.ts
+src/lib/daycare-payment.ts
+src/lib/daycare-report.ts

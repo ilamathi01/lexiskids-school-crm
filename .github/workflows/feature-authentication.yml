@@ -1,0 +1,98 @@
+name: Feature - authentication
+
+on:
+  push:
+    branches: [master, main]
+    paths:
+      - 'frontend/src/routes/auth.tsx'
+      - 'frontend/src/routes/signup.tsx'
+      - 'frontend/src/lib/local-demo.ts'
+      - 'frontend/src/lib/local-demo-credentials.ts'
+      - 'backend/src/main/java/com/schoolcrm/controller/AuthController.java'
+      - 'backend/src/main/java/com/schoolcrm/controller/RegistrationController.java'
+      - 'backend/src/main/java/com/schoolcrm/controller/PasswordResetController.java'
+      - 'backend/src/main/java/com/schoolcrm/service/AuthService.java'
+      - 'backend/src/main/java/com/schoolcrm/service/RegistrationService.java'
+      - 'backend/src/main/java/com/schoolcrm/service/PasswordResetService.java'
+      - 'backend/src/main/java/com/schoolcrm/entity/AuthUser.java'
+      - 'backend/src/main/java/com/schoolcrm/entity/OtpVerification.java'
+      - 'backend/src/main/java/com/schoolcrm/entity/PasswordResetOtp.java'
+      - '.github/features/authentication/**'
+      - '.github/scripts/run-feature-*.sh'
+      - '.github/workflows/feature-authentication.yml'
+  pull_request:
+    branches: [master, main]
+    paths:
+      - 'frontend/src/routes/auth.tsx'
+      - 'frontend/src/routes/signup.tsx'
+      - 'frontend/src/lib/local-demo.ts'
+      - 'frontend/src/lib/local-demo-credentials.ts'
+      - 'backend/src/main/java/com/schoolcrm/controller/AuthController.java'
+      - 'backend/src/main/java/com/schoolcrm/controller/RegistrationController.java'
+      - 'backend/src/main/java/com/schoolcrm/controller/PasswordResetController.java'
+      - 'backend/src/main/java/com/schoolcrm/service/AuthService.java'
+      - 'backend/src/main/java/com/schoolcrm/service/RegistrationService.java'
+      - 'backend/src/main/java/com/schoolcrm/service/PasswordResetService.java'
+      - 'backend/src/main/java/com/schoolcrm/entity/AuthUser.java'
+      - 'backend/src/main/java/com/schoolcrm/entity/OtpVerification.java'
+      - 'backend/src/main/java/com/schoolcrm/entity/PasswordResetOtp.java'
+      - '.github/features/authentication/**'
+      - '.github/scripts/run-feature-*.sh'
+      - '.github/workflows/feature-authentication.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: authentication - frontend validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Run feature frontend script
+        run: bash .github/features/authentication/frontend/run-tests.sh
+
+  backend:
+    name: authentication - backend validation
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: schoolcrm_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d schoolcrm_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/schoolcrm_test
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Run feature backend script
+        run: bash .github/features/authentication/backend/run-tests.sh

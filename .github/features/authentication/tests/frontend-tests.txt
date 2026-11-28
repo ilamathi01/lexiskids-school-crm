@@ -1,0 +1,3 @@
+# Existing frontend test paths relative to frontend/
+src/test/local-demo.test.ts
+src/test/app-routing.test.tsx

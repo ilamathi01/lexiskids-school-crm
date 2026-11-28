@@ -1,0 +1,2 @@
+# Existing backend test paths; Maven executes the configured test suite.
+

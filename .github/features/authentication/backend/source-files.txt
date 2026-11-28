@@ -1,0 +1,10 @@
+# Paths relative to backend/src/main/java/com/schoolcrm/
+controller/AuthController.java
+controller/RegistrationController.java
+controller/PasswordResetController.java
+service/AuthService.java
+service/RegistrationService.java
+service/PasswordResetService.java
+entity/AuthUser.java
+entity/OtpVerification.java
+entity/PasswordResetOtp.java

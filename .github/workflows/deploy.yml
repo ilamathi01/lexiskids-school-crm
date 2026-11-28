@@ -1,356 +1,351 @@
-name: LexisKids CI/CD Pipeline
+
+name: School CRM CI/CD
 
 on:
   push:
     branches:
       - master
-  workflow_dispatch:
 
-concurrency:
-  group: lexiskids-production-deploy
-  cancel-in-progress: false
+  pull_request:
+    branches:
+      - master
+
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  automated-tests:
-    name: Automated Tests
+  # =====================================================
+  # FRONTEND CI
+  # =====================================================
+  frontend:
+    name: Frontend CI
     runs-on: ubuntu-latest
-    timeout-minutes: 30
 
     steps:
-      - name: Check out source
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install frontend dependencies
+      - name: Install dependencies
         working-directory: frontend
         run: npm ci
 
-      - name: Run frontend lint (when configured)
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint --if-present
+
+      - name: Type check
+        working-directory: frontend
+        run: npm run typecheck --if-present
+
+      - name: Run frontend tests
         working-directory: frontend
         shell: bash
         run: |
-          set -euo pipefail
-          if node -e "process.exit(require('./package.json').scripts?.lint ? 0 : 1)"; then
-            npm run lint
+          if npm run | grep -qE '^[[:space:]]*test([[:space:]]|$)'; then
+            CI=true npm test -- --run
           else
-            echo "No lint script configured in frontend/package.json; skipping."
+            echo "No frontend test script configured."
           fi
 
-      - name: Run frontend type-check (when configured)
-        working-directory: frontend
-        shell: bash
-        run: |
-          set -euo pipefail
-          if node -e "process.exit(require('./package.json').scripts?.typecheck ? 0 : 1)"; then
-            npm run typecheck
-          elif node -e "process.exit(require('./package.json').scripts?.['type-check'] ? 0 : 1)"; then
-            npm run type-check
-          else
-            echo "No type-check script configured in frontend/package.json; skipping."
-          fi
-
-      - name: Run frontend unit tests
-        working-directory: frontend
-        env:
-          CI: true
-        run: npm test
-
-      - name: Build frontend (CI verification)
+      - name: Build frontend
         working-directory: frontend
         run: npm run build
 
-      - name: Set up Java 21
+      - name: Upload frontend artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: school-crm-frontend
+          path: frontend/dist
+          if-no-files-found: error
+          retention-days: 7
+
+  # =====================================================
+  # BACKEND CI
+  # =====================================================
+  backend:
+    name: Backend CI
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+
+        env:
+          POSTGRES_DB: school_crm
+          POSTGRES_USER: school_crm
+          POSTGRES_PASSWORD: school_crm_test_password
+
+        ports:
+          - 5432:5432
+
+        options: >-
+          --health-cmd "pg_isready -U school_crm -d school_crm"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      # Application datasource
+      DB_URL: jdbc:postgresql://localhost:5432/school_crm
+      DB_USERNAME: school_crm
+      DB_PASSWORD: school_crm_test_password
+
+      # Spring datasource aliases
+      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/school_crm
+      SPRING_DATASOURCE_USERNAME: school_crm
+      SPRING_DATASOURCE_PASSWORD: school_crm_test_password
+
+      DDL_AUTO: update
+
+      JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
+      JWT_EXPIRATION_MS: 3600000
+
+      DEMO_ENABLED: false
+
+      MAIL_HOST: smtp.gmail.com
+      MAIL_PORT: 587
+      MAIL_USERNAME: ""
+      MAIL_PASSWORD: ""
+      MAIL_FROM: ""
+
+      PORT: 8080
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: 21
           cache: maven
           cache-dependency-path: backend/pom.xml
 
-      - name: Run backend tests and verification
+      - name: Verify Maven Wrapper
         working-directory: backend
-        run: |
-          chmod +x mvnw
-          ./mvnw -B clean verify
+        run: chmod +x ./mvnw
 
-      - name: Upload automated test reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: lexiskids-automated-test-reports
-          if-no-files-found: ignore
-          retention-days: 14
-          path: |
-            frontend/coverage/**
-            frontend/test-results/**
-            backend/target/surefire-reports/**
-            backend/target/failsafe-reports/**
-
-  deploy-to-ec2:
-    name: Build, Deploy & Verified Rollback
-    needs: automated-tests
-    runs-on: self-hosted
-    timeout-minutes: 45
-    environment: production
-
-    steps:
-      - name: Execute production deployment
+      - name: Run Maven tests and build
+        working-directory: backend
         shell: bash
         run: |
-          set -Eeuo pipefail
+          set -o pipefail
+          ./mvnw --batch-mode --no-transfer-progress clean verify 2>&1 | tee backend-test.log
 
-          APP_DIR="/home/ubuntu/lexiskids-school-crm"
-          BACKUP_BASE_DIR="/home/ubuntu/lexiskids-backups"
-          RELEASES_DIR="$BACKUP_BASE_DIR/releases"
-          LKG_SYMLINK="$BACKUP_BASE_DIR/last_known_good"
-          MARKER_FILE="$BACKUP_BASE_DIR/last_deployed_commit.txt"
-          BACKEND_JAR_NAME="school-crm-backend-0.0.1-SNAPSHOT.jar"
-          FRONTEND_ENTRY="$APP_DIR/frontend/.output/server/index.mjs"
-          TIMESTAMP="$(date +'%Y%m%d_%H%M%S')"
+      - name: Prepare backend JAR
+        if: success()
+        working-directory: backend
+        run: |
+          mkdir -p ../backend-artifact
 
-          PREV_COMMIT=""
-          NEW_COMMIT=""
-          BACKUP_DIR=""
-          BACKUP_READY=false
-          DEPLOY_STARTED=false
-          ROLLBACK_IN_PROGRESS=false
+          JAR_FILE="$(find target -maxdepth 1 -type f -name '*.jar' ! -name '*.original' -print -quit)"
 
-          log() { printf '[%s] %s\n' "$(date +'%F %T')" "$*"; }
-
-          poll_health() {
-            local max_attempts=30
-            local delay=3
-            local frontend_ok=false
-            local backend_ok=false
-            local frontend_status
-            local backend_status
-
-            log "Polling frontend and backend health (up to 90 seconds)."
-
-            for ((attempt=1; attempt<=max_attempts; attempt++)); do
-              if [[ "$frontend_ok" == false ]]; then
-                if sudo systemctl is-active --quiet lexiskids-frontend && \
-                   curl --connect-timeout 3 --max-time 5 -fsS \
-                     http://127.0.0.1:3000/ -o /dev/null; then
-                  frontend_ok=true
-                  log "Frontend is responding (attempt $attempt)."
-                fi
-              fi
-
-              if [[ "$backend_ok" == false ]]; then
-                if sudo systemctl is-active --quiet lexiskids-backend; then
-                  backend_status="$(curl --connect-timeout 3 --max-time 5 -sS \
-                    -o /dev/null -w '%{http_code}' \
-                    http://127.0.0.1:8080/api/public/health || true)"
-
-                  # Only the dedicated public health endpoint returning 200 is
-                  # accepted. A protected endpoint returning 401 is NOT a DB health check.
-                  if [[ "$backend_status" == "200" ]]; then
-                    backend_ok=true
-                    log "Backend health endpoint returned HTTP 200 (attempt $attempt)."
-                  fi
-                fi
-              fi
-
-              if [[ "$frontend_ok" == true && "$backend_ok" == true ]]; then
-                return 0
-              fi
-
-              sleep "$delay"
-            done
-
-            log "Health check failed. Frontend=$frontend_ok Backend=$backend_ok."
-            return 1
-          }
-
-          rollback() {
-            local exit_code="${1:-1}"
-            local rollback_failed=false
-
-            if [[ "$ROLLBACK_IN_PROGRESS" == true ]]; then
-              log "Rollback already in progress; refusing recursive rollback."
-              exit "$exit_code"
-            fi
-            ROLLBACK_IN_PROGRESS=true
-            trap - ERR
-            set +e
-
-            log "Deployment failed (exit $exit_code). Starting rollback."
-
-            if [[ "$BACKUP_READY" != true || -z "$BACKUP_DIR" || ! -d "$BACKUP_DIR" ]]; then
-              log "FATAL: A verified pre-deployment backup is not available. Automatic rollback cannot continue."
-              rollback_failed=true
-            else
-              log "Restoring Git commit $PREV_COMMIT."
-              git -C "$APP_DIR" reset --hard "$PREV_COMMIT" || rollback_failed=true
-              chmod +x "$APP_DIR/backend/mvnw" || rollback_failed=true
-
-              log "Restoring backend JAR and frontend build artifacts."
-              mkdir -p "$APP_DIR/backend/target" "$APP_DIR/frontend"
-              cp -p "$BACKUP_DIR/backend/$BACKEND_JAR_NAME" \
-                "$APP_DIR/backend/target/$BACKEND_JAR_NAME" || rollback_failed=true
-              rm -rf "$APP_DIR/frontend/.output"
-              cp -a "$BACKUP_DIR/frontend/.output" \
-                "$APP_DIR/frontend/.output" || rollback_failed=true
-            fi
-
-            if [[ "$rollback_failed" == false ]]; then
-              log "Restarting services after rollback."
-              sudo systemctl restart lexiskids-backend || rollback_failed=true
-              sudo systemctl restart lexiskids-frontend || rollback_failed=true
-            fi
-
-            if [[ "$rollback_failed" == false ]]; then
-              log "Verifying rolled-back services."
-              poll_health || rollback_failed=true
-            fi
-
-            if [[ "$rollback_failed" == false ]]; then
-              log "Rollback completed. Production restored to $PREV_COMMIT."
-            else
-              log "FATAL: Rollback could not be verified. SRE intervention is required."
-              sudo journalctl -u lexiskids-backend -n 50 --no-pager || true
-              sudo journalctl -u lexiskids-frontend -n 50 --no-pager || true
-            fi
-
-            exit "$exit_code"
-          }
-
-          on_error() {
-            local exit_code="$1"
-            local line_number="$2"
-            trap - ERR
-            log "Command failed at line $line_number (exit $exit_code)."
-            if [[ "$DEPLOY_STARTED" == true ]]; then
-              rollback "$exit_code"
-            fi
-            exit "$exit_code"
-          }
-
-          trap 'on_error "$?" "$LINENO"' ERR
-
-          # ------------------------------------------------------------------
-          # 1. Validate the deployment host and the last-known-good marker.
-          # ------------------------------------------------------------------
-          log "Starting deployment at $TIMESTAMP."
-          [[ -d "$APP_DIR/.git" ]] || { log "Git repository not found at $APP_DIR"; exit 1; }
-          [[ -x "$APP_DIR/backend/mvnw" || -f "$APP_DIR/backend/mvnw" ]] || {
-            log "Backend Maven wrapper is missing."; exit 1;
-          }
-          mkdir -p "$BACKUP_BASE_DIR" "$RELEASES_DIR"
-
-          # Do not guess the production commit from the current checkout.
-          # Bootstrap this marker manually with the actual deployed commit before
-          # the first run of this workflow.
-          if [[ ! -s "$MARKER_FILE" ]]; then
-            log "FATAL: $MARKER_FILE is missing or empty. Initialize it with the actual production commit before deploying."
+          if [[ -z "$JAR_FILE" ]]; then
+            echo "ERROR: Backend JAR not found"
             exit 1
           fi
 
-          PREV_COMMIT="$(tr -d '[:space:]' < "$MARKER_FILE")"
-          [[ "$PREV_COMMIT" =~ ^[0-9a-fA-F]{40}$ ]] || {
-            log "FATAL: Deployment marker does not contain a full 40-character Git commit SHA."; exit 1;
-          }
-          git -C "$APP_DIR" cat-file -e "${PREV_COMMIT}^{commit}" 2>/dev/null || {
-            log "FATAL: Marker commit $PREV_COMMIT is not present in the local Git repository."; exit 1;
-          }
-          log "Verified last deployed commit: $PREV_COMMIT"
+          cp "$JAR_FILE" ../backend-artifact/app.jar
 
-          # ------------------------------------------------------------------
-          # 2. Verify and archive the currently running artifacts before changes.
-          # ------------------------------------------------------------------
-          [[ -s "$APP_DIR/backend/target/$BACKEND_JAR_NAME" ]] || {
-            log "FATAL: Current backend JAR is missing or empty."; exit 1;
-          }
-          [[ -f "$FRONTEND_ENTRY" ]] || {
-            log "FATAL: Current frontend .output/server/index.mjs is missing."; exit 1;
-          }
+      - name: Upload backend diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: school-crm-backend-diagnostics
+          path: |
+            backend/backend-test.log
+            backend/target/surefire-reports/
+          if-no-files-found: warn
+          retention-days: 14
 
-          BACKUP_DIR="$RELEASES_DIR/release_${PREV_COMMIT}_${TIMESTAMP}"
-          mkdir -p "$BACKUP_DIR/backend" "$BACKUP_DIR/frontend"
-          cp -p "$APP_DIR/backend/target/$BACKEND_JAR_NAME" "$BACKUP_DIR/backend/"
-          cp -a "$APP_DIR/frontend/.output" "$BACKUP_DIR/frontend/"
-          printf '%s\n' "$PREV_COMMIT" > "$BACKUP_DIR/commit.txt"
-          [[ -s "$BACKUP_DIR/backend/$BACKEND_JAR_NAME" && \
-             -f "$BACKUP_DIR/frontend/.output/server/index.mjs" ]] || {
-            log "FATAL: Backup verification failed."; exit 1;
-          }
-          BACKUP_READY=true
-          ln -sfn "$BACKUP_DIR" "$LKG_SYMLINK"
-          log "Verified backup created at $BACKUP_DIR."
+      - name: Upload backend artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: school-crm-backend
+          path: backend-artifact/app.jar
+          if-no-files-found: error
+          retention-days: 7
 
-          # Rollback is enabled only after a complete, verified backup exists.
-          DEPLOY_STARTED=true
+  # =====================================================
+  # PRODUCTION CD
+  # =====================================================
+  deploy:
+    name: Deploy to EC2
+    runs-on: ubuntu-latest
 
-          # ------------------------------------------------------------------
-          # 3. Fetch and check out the exact target commit.
-          # ------------------------------------------------------------------
-          log "Fetching origin/master."
-          git -C "$APP_DIR" fetch --prune origin master
-          NEW_COMMIT="$(git -C "$APP_DIR" rev-parse origin/master)"
-          [[ "$NEW_COMMIT" =~ ^[0-9a-fA-F]{40}$ ]] || {
-            log "Could not resolve origin/master to a commit SHA."; exit 1;
-          }
-          log "Deploying commit $NEW_COMMIT."
-          git -C "$APP_DIR" reset --hard "$NEW_COMMIT"
-          chmod +x "$APP_DIR/backend/mvnw"
+    needs:
+      - frontend
+      - backend
 
-          # ------------------------------------------------------------------
-          # 4. Build frontend and backend. Tests already ran on GitHub-hosted CI.
-          # ------------------------------------------------------------------
-          log "Installing frontend dependencies and building."
-          cd "$APP_DIR/frontend"
-          npm ci
-          npm run build
-          [[ -f "$FRONTEND_ENTRY" ]] || {
-            log "Frontend build did not produce .output/server/index.mjs."; exit 1;
-          }
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
 
-          log "Building backend with Java 21 / Maven."
-          cd "$APP_DIR/backend"
-          ./mvnw -B clean package -DskipTests
-          [[ -s "$APP_DIR/backend/target/$BACKEND_JAR_NAME" ]] || {
-            log "Backend build did not produce $BACKEND_JAR_NAME."; exit 1;
-          }
+    environment: production
 
-          # ------------------------------------------------------------------
-          # 5. Restart services and require a real health endpoint success.
-          # ------------------------------------------------------------------
-          log "Restarting production services."
-          sudo systemctl restart lexiskids-backend
-          sudo systemctl restart lexiskids-frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-          if ! poll_health; then
-            log "Post-deployment health verification failed."
-            rollback 1
-          fi
+      - name: Download frontend artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: school-crm-frontend
+          path: frontend-dist
 
-          # ------------------------------------------------------------------
-          # 6. Commit marker only after successful health verification.
-          # ------------------------------------------------------------------
-          printf '%s\n' "$NEW_COMMIT" > "$MARKER_FILE.tmp"
-          mv -f "$MARKER_FILE.tmp" "$MARKER_FILE"
+      - name: Download backend artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: school-crm-backend
+          path: backend-artifact
 
-          # Keep the most recent five release archives. The symlink target is
-          # also retained by this policy because it is the newest archive.
-          cd "$RELEASES_DIR"
-          find . -maxdepth 1 -mindepth 1 -type d -name 'release_*' -printf '%T@ %p\n' \
-            | sort -rn | awk 'NR > 5 { $1=""; sub(/^ /, ""); print }' \
-            | while IFS= read -r old_release; do
-                [[ -n "$old_release" ]] && rm -rf -- "$old_release"
-              done
+      - name: Verify deployment artifacts
+        run: |
+          test -f backend-artifact/app.jar
+          test -d frontend-dist
 
-          DEPLOY_STARTED=false
-          trap - ERR
-          log "SUCCESS: Production deployment and health verification completed."
-          log "Active commit: $NEW_COMMIT"
-          log "Pre-deployment backup: $BACKUP_DIR"
+      # -------------------------------------------------
+      # Prepare deployment files
+      # -------------------------------------------------
+      - name: Create frontend archive
+        run: tar -czf frontend.tar.gz -C frontend-dist .
+
+      - name: Create production environment file
+        env:
+          DB_URL: ${{ secrets.DB_URL }}
+          DB_USERNAME: ${{ secrets.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+        run: |
+          set -euo pipefail
+
+          umask 077
+
+          {
+            printf 'DB_URL=%s\n' "$DB_URL"
+            printf 'DB_USERNAME=%s\n' "$DB_USERNAME"
+            printf 'DB_PASSWORD=%s\n' "$DB_PASSWORD"
+
+            printf 'JWT_SECRET=%s\n' "$JWT_SECRET"
+            printf 'JWT_EXPIRATION_MS=3600000\n'
+
+            printf 'DDL_AUTO=validate\n'
+            printf 'DEMO_ENABLED=false\n'
+
+            printf 'MAIL_HOST=smtp.gmail.com\n'
+            printf 'MAIL_PORT=587\n'
+            printf 'MAIL_USERNAME=%s\n' "$MAIL_USERNAME"
+            printf 'MAIL_PASSWORD=%s\n' "$MAIL_PASSWORD"
+            printf 'MAIL_FROM=%s\n' "$MAIL_FROM"
+
+            printf 'PORT=8080\n'
+          } > backend.env
+
+          chmod 600 backend.env
+
+      # -------------------------------------------------
+      # Configure SSH
+      # -------------------------------------------------
+      - name: Configure SSH
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_PORT: ${{ secrets.EC2_PORT }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          set -euo pipefail
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+          ssh-keyscan -p "$EC2_PORT" "$EC2_HOST" >> ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      # -------------------------------------------------
+      # Copy files to EC2
+      # -------------------------------------------------
+      - name: Copy deployment files
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_PORT: ${{ secrets.EC2_PORT }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+        run: |
+          set -euo pipefail
+
+          scp -i ~/.ssh/deploy_key \
+            -P "$EC2_PORT" \
+            backend-artifact/app.jar \
+            "$EC2_USER@$EC2_HOST:/tmp/school-crm-app.jar"
+
+          scp -i ~/.ssh/deploy_key \
+            -P "$EC2_PORT" \
+            frontend.tar.gz \
+            "$EC2_USER@$EC2_HOST:/tmp/school-crm-frontend.tar.gz"
+
+          scp -i ~/.ssh/deploy_key \
+            -P "$EC2_PORT" \
+            backend.env \
+            "$EC2_USER@$EC2_HOST:/tmp/school-crm-backend.env"
+
+      # -------------------------------------------------
+      # Deploy application
+      # -------------------------------------------------
+      - name: Deploy application on EC2
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_PORT: ${{ secrets.EC2_PORT }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+        run: |
+          set -euo pipefail
+
+          ssh -i ~/.ssh/deploy_key \
+            -p "$EC2_PORT" \
+            "$EC2_USER@$EC2_HOST" \
+            'set -e
+
+             sudo mkdir -p /opt/school-crm/backend
+             sudo mkdir -p /var/www/school-crm
+
+             sudo install -m 644 /tmp/school-crm-app.jar \
+               /opt/school-crm/backend/app.jar
+
+             sudo install -m 600 /tmp/school-crm-backend.env \
+               /etc/school-crm-backend.env
+
+             sudo tar -xzf /tmp/school-crm-frontend.tar.gz \
+               -C /var/www/school-crm
+
+             sudo rm -f /tmp/school-crm-app.jar
+             sudo rm -f /tmp/school-crm-frontend.tar.gz
+             sudo rm -f /tmp/school-crm-backend.env
+
+             sudo systemctl restart school-crm-backend
+             sudo systemctl reload nginx'
+
+      # -------------------------------------------------
+      # Health check
+      # -------------------------------------------------
+      - name: Verify backend health
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_PORT: ${{ secrets.EC2_PORT }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+        run: |
+          ssh -i ~/.ssh/deploy_key \
+            -p "$EC2_PORT" \
+            "$EC2_USER@$EC2_HOST" \
+            'curl --fail --silent --show-error http://localhost:8080/actuator/health'

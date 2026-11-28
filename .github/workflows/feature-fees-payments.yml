@@ -1,0 +1,98 @@
+name: Feature - fees-payments
+
+on:
+  push:
+    branches: [master, main]
+    paths:
+      - 'frontend/src/components/fees/Fees.tsx'
+      - 'frontend/src/components/fees/LinkedDaycareBills.tsx'
+      - 'frontend/src/lib/daycare-payment.ts'
+      - 'frontend/src/data/fees.ts'
+      - 'backend/src/main/java/com/schoolcrm/controller/FeeController.java'
+      - 'backend/src/main/java/com/schoolcrm/controller/FeePaymentController.java'
+      - 'backend/src/main/java/com/schoolcrm/service/FeeService.java'
+      - 'backend/src/main/java/com/schoolcrm/service/FeePaymentService.java'
+      - 'backend/src/main/java/com/schoolcrm/repository/FeeRepository.java'
+      - 'backend/src/main/java/com/schoolcrm/repository/FeePaymentRepository.java'
+      - 'backend/src/main/java/com/schoolcrm/entity/Fee.java'
+      - 'backend/src/main/java/com/schoolcrm/entity/FeePayment.java'
+      - 'backend/src/main/java/com/schoolcrm/dto/FeePaymentRequest.java'
+      - '.github/features/fees-payments/**'
+      - '.github/scripts/run-feature-*.sh'
+      - '.github/workflows/feature-fees-payments.yml'
+  pull_request:
+    branches: [master, main]
+    paths:
+      - 'frontend/src/components/fees/Fees.tsx'
+      - 'frontend/src/components/fees/LinkedDaycareBills.tsx'
+      - 'frontend/src/lib/daycare-payment.ts'
+      - 'frontend/src/data/fees.ts'
+      - 'backend/src/main/java/com/schoolcrm/controller/FeeController.java'
+      - 'backend/src/main/java/com/schoolcrm/controller/FeePaymentController.java'
+      - 'backend/src/main/java/com/schoolcrm/service/FeeService.java'
+      - 'backend/src/main/java/com/schoolcrm/service/FeePaymentService.java'
+      - 'backend/src/main/java/com/schoolcrm/repository/FeeRepository.java'
+      - 'backend/src/main/java/com/schoolcrm/repository/FeePaymentRepository.java'
+      - 'backend/src/main/java/com/schoolcrm/entity/Fee.java'
+      - 'backend/src/main/java/com/schoolcrm/entity/FeePayment.java'
+      - 'backend/src/main/java/com/schoolcrm/dto/FeePaymentRequest.java'
+      - '.github/features/fees-payments/**'
+      - '.github/scripts/run-feature-*.sh'
+      - '.github/workflows/feature-fees-payments.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: fees-payments - frontend validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Run feature frontend script
+        run: bash .github/features/fees-payments/frontend/run-tests.sh
+
+  backend:
+    name: fees-payments - backend validation
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: schoolcrm_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d schoolcrm_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/schoolcrm_test
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Run feature backend script
+        run: bash .github/features/fees-payments/backend/run-tests.sh

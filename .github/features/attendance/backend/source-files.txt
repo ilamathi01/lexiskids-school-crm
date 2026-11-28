@@ -1,0 +1,7 @@
+# Paths relative to backend/src/main/java/com/schoolcrm/
+controller/AttendanceController.java
+service/AttendanceService.java
+repository/AttendanceRepository.java
+entity/Attendance.java
+dto/AttendanceRequest.java
+dto/ClassAttendanceRequest.java

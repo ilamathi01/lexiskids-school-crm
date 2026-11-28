@@ -1,0 +1,3 @@
+# Paths relative to backend/src/main/java/com/schoolcrm/
+controller/HealthController.java
+controller/AdminApprovalController.java

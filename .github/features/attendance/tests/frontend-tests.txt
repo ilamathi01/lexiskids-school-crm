@@ -1,0 +1,2 @@
+# Existing frontend test paths relative to frontend/
+src/test/attendance-report.test.ts

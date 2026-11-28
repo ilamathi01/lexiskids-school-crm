@@ -1,0 +1,9 @@
+# Paths relative to backend/src/main/java/com/schoolcrm/
+controller/StaffController.java
+controller/SalaryController.java
+service/StaffService.java
+service/SalaryService.java
+repository/StaffRepository.java
+repository/SalaryRepository.java
+entity/Staff.java
+entity/Salary.java

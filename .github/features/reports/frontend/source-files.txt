@@ -1,0 +1,5 @@
+# Paths relative to frontend/
+src/components/reports/Reports.tsx
+src/components/reports/ReportPeriodControls.tsx
+src/lib/report-period.ts
+src/data/reports.ts

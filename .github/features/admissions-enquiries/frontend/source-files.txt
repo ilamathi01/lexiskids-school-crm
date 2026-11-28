@@ -1,0 +1,4 @@
+# Paths relative to frontend/
+src/components/admissions/Admissions.tsx
+src/data/enquiries.ts
+src/lib/enquiry-store.ts

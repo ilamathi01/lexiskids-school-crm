@@ -1,0 +1,5 @@
+# Existing frontend test paths relative to frontend/
+src/test/daycare-integration.test.ts
+src/test/daycare-payment.test.ts
+src/test/daycare-report.test.ts
+src/test/daycare-store.test.ts

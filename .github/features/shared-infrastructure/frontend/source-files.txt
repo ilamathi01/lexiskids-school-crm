@@ -1,0 +1,6 @@
+# Paths relative to frontend/
+src/api.ts
+src/router.tsx
+src/routes/_authenticated/index.tsx
+src/components/shell/AppShell.tsx
+src/lib/utils.ts
