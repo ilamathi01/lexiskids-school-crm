@@ -1,46 +1,59 @@
 
-
 name: Student Management - Daily Cron
 
 on:
   schedule:
-    # 7:30 AM IST = 02:00 UTC
+    # Every day at 7:30 AM IST
     - cron: "0 2 * * *"
 
-  # GitHub Actions tab-ல் manual-ஆக run செய்ய
   workflow_dispatch:
 
 permissions:
-  actions: write
   contents: read
 
 jobs:
-  daily-student-management:
-    name: Trigger Student Management Workflows
+  student-management-cron:
+    name: Run Student Management Script
     runs-on: ubuntu-latest
 
     steps:
-      - name: Trigger Frontend Workflow
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh workflow run frontend.yml --ref master
+      # -----------------------------------------
+      # 1. Checkout repository
+      # -----------------------------------------
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Trigger Backend Workflow
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh workflow run backend.yml --ref master
+      # -----------------------------------------
+      # 2. Run Student Management script
+      # -----------------------------------------
+      - name: Run daily script and generate log
+        shell: bash
+        run: |
+          bash .github/scripts/student-management/daily-cron.sh
 
-      - name: Trigger Database Workflow
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh workflow run database.yml --ref master
+      # -----------------------------------------
+      # 3. Verify log file
+      # -----------------------------------------
+      - name: Verify Student Management log
+        if: always()
+        shell: bash
+        run: |
+          if [[ -n "${LOG_FILE:-}" && -f "$LOG_FILE" ]]; then
+            echo "Student Management log generated successfully"
+            echo "Log path: $LOG_FILE"
+          else
+            echo "ERROR: Student Management log was not generated"
+            exit 1
+          fi
 
-      - name: Trigger Full CI Workflow
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh workflow run full.yml --ref master
-
-      - name: Trigger Deployment Workflow
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh workflow run deploy.yml --ref master
+      # -----------------------------------------
+      # 4. Upload log to GitHub Actions
+      # -----------------------------------------
+      - name: Upload Student Management log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: student-management-daily-log-${{ github.run_id }}
+          path: .github/scripts/student-management/logs/*.log
+          if-no-files-found: error
+          retention-days: 14
