@@ -1,53 +1,124 @@
 
 #!/usr/bin/env bash
+
 set -euo pipefail
 
-FEATURE="${1:?Usage: run-feature-frontend.sh <feature>}"
+# --------------------------------------------------
+# Feature-wise Frontend Test Runner
+# Usage:
+#   bash .github/scripts/run-feature-frontend.sh <feature>
+# Example:
+#   bash .github/scripts/run-feature-frontend.sh expenses
+# --------------------------------------------------
+
+FEATURE="${1:-}"
+
+if [[ -z "$FEATURE" ]]; then
+  echo "ERROR: Feature name is required."
+  echo "Usage: bash .github/scripts/run-feature-frontend.sh <feature>"
+  exit 1
+fi
 
 ROOT="$(git rev-parse --show-toplevel)"
-MANIFEST="$ROOT/.github/features/$FEATURE/frontend/source-files.txt"
-TEST_MANIFEST="$ROOT/.github/features/$FEATURE/tests/frontend-tests.txt"
+FRONTEND_DIR="$ROOT/frontend"
+FEATURE_DIR="$ROOT/.github/features/$FEATURE/frontend"
+SOURCE_MANIFEST="$FEATURE_DIR/source-files.txt"
+TEST_MANIFEST="$FEATURE_DIR/test-files.txt"
 
-cd "$ROOT/frontend"
+echo "=========================================="
+echo "Frontend Feature Validation: $FEATURE"
+echo "=========================================="
 
-echo "======================================"
-echo "Feature frontend validation: $FEATURE"
-echo "======================================"
-
-if [[ ! -f "$MANIFEST" ]]; then
-  echo "ERROR: Frontend source manifest not found:"
-  echo "$MANIFEST"
-  exit 2
+# Validate frontend directory
+if [[ ! -d "$FRONTEND_DIR" ]]; then
+  echo "ERROR: Frontend directory not found: $FRONTEND_DIR"
+  exit 1
 fi
 
-while IFS= read -r file; do
-  [[ -z "$file" || "$file" == \#* ]] && continue
+# Validate feature configuration directory
+if [[ ! -d "$FEATURE_DIR" ]]; then
+  echo "ERROR: Feature frontend directory not found: $FEATURE_DIR"
+  exit 1
+fi
 
-  if [[ ! -f "$file" ]]; then
-    echo "ERROR: Missing frontend source file:"
-    echo "frontend/$file"
+# Validate source manifest
+if [[ ! -f "$SOURCE_MANIFEST" ]]; then
+  echo "ERROR: Source manifest not found: $SOURCE_MANIFEST"
+  exit 1
+fi
+
+# Validate test manifest
+if [[ ! -f "$TEST_MANIFEST" ]]; then
+  echo "ERROR: Test manifest not found: $TEST_MANIFEST"
+  exit 1
+fi
+
+cd "$FRONTEND_DIR"
+
+# Install dependencies if node_modules is missing
+if [[ ! -d "node_modules" ]]; then
+  echo "Installing frontend dependencies..."
+  npm ci
+fi
+
+# Validate feature source files
+echo
+echo "Checking feature source files..."
+
+while IFS= read -r file || [[ -n "$file" ]]; do
+  # Skip blank lines and comments
+  [[ -z "$file" || "$file" =~ ^[[:space:]]*# ]] && continue
+
+  if [[ ! -f "$ROOT/$file" ]]; then
+    echo "ERROR: Feature source file not found: $file"
     exit 1
   fi
-done < "$MANIFEST"
 
-echo "Frontend source files verified."
+  echo "OK: $file"
+done < "$SOURCE_MANIFEST"
 
-if [[ -f "$TEST_MANIFEST" ]]; then
-  mapfile -t TESTS < <(
-    grep -vE '^[[:space:]]*(#|$)' "$TEST_MANIFEST" || true
-  )
+# Validate and run feature test files
+echo
+echo "Checking feature test files..."
 
-  if [[ "${#TESTS[@]}" -gt 0 ]]; then
-    echo "Running feature tests:"
-    printf '%s\n' "${TESTS[@]}"
+TEST_FILES=()
 
-    npx vitest run "${TESTS[@]}"
-  else
-    echo "No dedicated frontend tests mapped for '$FEATURE'."
-    echo "The complete frontend test suite runs in the main CI workflow."
+while IFS= read -r file || [[ -n "$file" ]]; do
+  # Skip blank lines and comments
+  [[ -z "$file" || "$file" =~ ^[[:space:]]*# ]] && continue
+
+  if [[ ! -f "$ROOT/$file" ]]; then
+    echo "ERROR: Feature test file not found: $file"
+    exit 1
   fi
-else
-  echo "Test manifest not found:"
-  echo "$TEST_MANIFEST"
-  exit 2
+
+  echo "OK: $file"
+  TEST_FILES+=("$file")
+done < "$TEST_MANIFEST"
+
+if [[ "${#TEST_FILES[@]}" -eq 0 ]]; then
+  echo "ERROR: No test files configured for feature: $FEATURE"
+  exit 1
 fi
+
+# Convert repository-relative paths into frontend-relative paths
+VITEST_FILES=()
+
+for file in "${TEST_FILES[@]}"; do
+  if [[ "$file" == frontend/* ]]; then
+    VITEST_FILES+=("${file#frontend/}")
+  else
+    echo "ERROR: Test file must be inside frontend/: $file"
+    exit 1
+  fi
+done
+
+echo
+echo "Running Vitest for feature: $FEATURE"
+echo "Test files:"
+printf '  - %s\n' "${VITEST_FILES[@]}"
+
+npx vitest run "${VITEST_FILES[@]}"
+
+echo
+echo "SUCCESS: Frontend feature validation passed: $FEATURE"
