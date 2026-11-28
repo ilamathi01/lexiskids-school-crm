@@ -1,25 +1,53 @@
+
 #!/usr/bin/env bash
 set -euo pipefail
+
 FEATURE="${1:?Usage: run-feature-backend.sh <feature>}"
+
 ROOT="$(git rev-parse --show-toplevel)"
 MANIFEST="$ROOT/.github/features/$FEATURE/backend/source-files.txt"
 TEST_MANIFEST="$ROOT/.github/features/$FEATURE/tests/backend-tests.txt"
+
 cd "$ROOT/backend"
 
-echo "=== Feature backend validation: $FEATURE ==="
-if [[ ! -f "$MANIFEST" ]]; then echo "Missing backend source manifest: $MANIFEST" >&2; exit 2; fi
+echo "======================================"
+echo "Feature backend validation: $FEATURE"
+echo "======================================"
+
+if [[ ! -f "$MANIFEST" ]]; then
+  echo "ERROR: Backend source manifest not found:"
+  echo "$MANIFEST"
+  exit 2
+fi
+
 while IFS= read -r file; do
   [[ -z "$file" || "$file" == \#* ]] && continue
+
   if [[ ! -f "src/main/java/com/schoolcrm/$file" ]]; then
-    echo "Missing backend source file: backend/src/main/java/com/schoolcrm/$file" >&2; exit 1
+    echo "ERROR: Missing backend source file:"
+    echo "backend/src/main/java/com/schoolcrm/$file"
+    exit 1
   fi
 done < "$MANIFEST"
-echo "Backend source files exist."
 
-if [[ -f "$TEST_MANIFEST" ]] && grep -qvE '^(\s*#|\s*$)' "$TEST_MANIFEST"; then
-  echo "Running backend test suite because this feature is mapped to existing backend tests."
+echo "Backend source files verified."
+
+if [[ ! -f "$TEST_MANIFEST" ]]; then
+  echo "ERROR: Backend test manifest not found:"
+  echo "$TEST_MANIFEST"
+  exit 2
+fi
+
+mapfile -t TESTS < <(
+  grep -vE '^[[:space:]]*(#|$)' "$TEST_MANIFEST" || true
+)
+
+if [[ "${#TESTS[@]}" -gt 0 ]]; then
+  echo "Backend tests are mapped for '$FEATURE'."
+  echo "Running Maven test suite..."
+
   mvn --batch-mode --no-transfer-progress test
 else
-  echo "No dedicated backend feature test currently mapped for '$FEATURE'."
-  echo "The full backend Maven test suite is run by .github/workflows/crm-test-suite.yml."
+  echo "No dedicated backend feature tests mapped for '$FEATURE'."
+  echo "The complete backend Maven test suite runs in the main CI workflow."
 fi
