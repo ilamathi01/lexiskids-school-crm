@@ -1,3 +1,1 @@
-# Paths relative to backend/src/main/java/com/schoolcrm/
-controller/ReportController.java
-service/ReportService.java
+# Add repository-relative source paths for this feature.

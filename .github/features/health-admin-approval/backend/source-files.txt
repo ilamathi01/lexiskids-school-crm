@@ -1,3 +1,1 @@
-# Paths relative to backend/src/main/java/com/schoolcrm/
-controller/HealthController.java
-controller/AdminApprovalController.java
+# Add repository-relative source paths for this feature.

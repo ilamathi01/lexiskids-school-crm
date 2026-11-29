@@ -1,34 +1,9 @@
 name: Feature - admissions-enquiries
 
 on:
+  pull_request:
   push:
     branches: [master, main]
-    paths:
-      - 'frontend/src/components/admissions/Admissions.tsx'
-      - 'frontend/src/data/enquiries.ts'
-      - 'frontend/src/lib/enquiry-store.ts'
-      - 'backend/src/main/java/com/schoolcrm/controller/EnquiryController.java'
-      - 'backend/src/main/java/com/schoolcrm/service/EnquiryService.java'
-      - 'backend/src/main/java/com/schoolcrm/repository/EnquiryRepository.java'
-      - 'backend/src/main/java/com/schoolcrm/entity/Enquiry.java'
-      - 'backend/src/main/java/com/schoolcrm/dto/EnquiryRequest.java'
-      - '.github/features/admissions-enquiries/**'
-      - '.github/scripts/run-feature-*.sh'
-      - '.github/workflows/feature-admissions-enquiries.yml'
-  pull_request:
-    branches: [master, main]
-    paths:
-      - 'frontend/src/components/admissions/Admissions.tsx'
-      - 'frontend/src/data/enquiries.ts'
-      - 'frontend/src/lib/enquiry-store.ts'
-      - 'backend/src/main/java/com/schoolcrm/controller/EnquiryController.java'
-      - 'backend/src/main/java/com/schoolcrm/service/EnquiryService.java'
-      - 'backend/src/main/java/com/schoolcrm/repository/EnquiryRepository.java'
-      - 'backend/src/main/java/com/schoolcrm/entity/Enquiry.java'
-      - 'backend/src/main/java/com/schoolcrm/dto/EnquiryRequest.java'
-      - '.github/features/admissions-enquiries/**'
-      - '.github/scripts/run-feature-*.sh'
-      - '.github/workflows/feature-admissions-enquiries.yml'
   workflow_dispatch:
 
 permissions:
@@ -36,53 +11,26 @@ permissions:
 
 jobs:
   frontend:
-    name: admissions-enquiries - frontend validation
+    name: admissions-enquiries - frontend
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Install frontend dependencies
-        working-directory: frontend
-        run: npm ci
-      - name: Run feature frontend script
+      - name: Run feature frontend checks
         run: bash .github/features/admissions-enquiries/frontend/run-tests.sh
 
   backend:
-    name: admissions-enquiries - backend validation
+    name: admissions-enquiries - backend
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_DB: schoolcrm_test
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d schoolcrm_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/schoolcrm_test
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: postgres
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
-          cache: maven
-          cache-dependency-path: backend/pom.xml
-      - name: Run feature backend script
+      - name: Run backend tests
         run: bash .github/features/admissions-enquiries/backend/run-tests.sh

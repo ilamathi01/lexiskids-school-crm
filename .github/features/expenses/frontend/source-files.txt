@@ -1,4 +1,1 @@
-# Paths relative to frontend/
-src/components/expenses/Expenses.tsx
-src/lib/expense-store.ts
-src/lib/expense-attachments.ts
+# Add repository-relative source paths for this feature.

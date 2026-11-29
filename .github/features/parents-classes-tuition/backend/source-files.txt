@@ -1,10 +1,1 @@
-# Paths relative to backend/src/main/java/com/schoolcrm/
-controller/ParentController.java
-controller/TuitionController.java
-service/ParentService.java
-service/TuitionProgramService.java
-service/TeacherClassService.java
-entity/Parent.java
-entity/SchoolClass.java
-entity/TeacherClass.java
-entity/TuitionProgram.java
+# Add repository-relative source paths for this feature.

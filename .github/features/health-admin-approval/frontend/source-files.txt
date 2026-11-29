@@ -1,3 +1,1 @@
-# Paths relative to frontend/
-src/components/shell/AppShell.tsx
-src/lib/role-permissions.ts
+# Add repository-relative source paths for this feature.

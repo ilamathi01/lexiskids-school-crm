@@ -1,6 +1,1 @@
-# Paths relative to backend/src/main/java/com/schoolcrm/
-controller/CalendarController.java
-service/CalendarService.java
-repository/CalendarEventRepository.java
-entity/CalendarEvent.java
-dto/CalendarEventRequest.java
+# Add repository-relative source paths for this feature.

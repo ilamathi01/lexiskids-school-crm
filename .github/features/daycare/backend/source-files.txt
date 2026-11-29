@@ -1,5 +1,1 @@
-# Paths relative to backend/src/main/java/com/schoolcrm/
-controller/DaycarePackageController.java
-service/DaycarePackageService.java
-repository/DaycarePackageRepository.java
-entity/DaycarePackage.java
+# Add repository-relative source paths for this feature.

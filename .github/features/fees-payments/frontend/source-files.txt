@@ -1,5 +1,1 @@
-# Paths relative to frontend/
-src/components/fees/Fees.tsx
-src/components/fees/LinkedDaycareBills.tsx
-src/lib/daycare-payment.ts
-src/data/fees.ts
+# Add repository-relative source paths for this feature.

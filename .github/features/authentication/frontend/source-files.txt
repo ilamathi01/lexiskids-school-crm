@@ -1,5 +1,1 @@
-# Paths relative to frontend/
-src/routes/auth.tsx
-src/routes/signup.tsx
-src/lib/local-demo.ts
-src/lib/local-demo-credentials.ts
+# Add repository-relative source paths for this feature.

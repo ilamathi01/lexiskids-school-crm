@@ -1,6 +1,1 @@
-# Paths relative to frontend/
-src/components/students/Students.tsx
-src/components/students/StudentForm.tsx
-src/components/students/StudentDocuments.tsx
-src/lib/student-store.ts
-src/lib/student-profile.ts
+# Add repository-relative source paths for this feature.

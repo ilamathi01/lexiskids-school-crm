@@ -1,34 +1,9 @@
 name: Feature - calendar
 
 on:
+  pull_request:
   push:
     branches: [master, main]
-    paths:
-      - 'frontend/src/components/calendar/Calendar.tsx'
-      - 'frontend/src/lib/calendar-events.ts'
-      - 'frontend/src/lib/calendar-store.ts'
-      - 'backend/src/main/java/com/schoolcrm/controller/CalendarController.java'
-      - 'backend/src/main/java/com/schoolcrm/service/CalendarService.java'
-      - 'backend/src/main/java/com/schoolcrm/repository/CalendarEventRepository.java'
-      - 'backend/src/main/java/com/schoolcrm/entity/CalendarEvent.java'
-      - 'backend/src/main/java/com/schoolcrm/dto/CalendarEventRequest.java'
-      - '.github/features/calendar/**'
-      - '.github/scripts/run-feature-*.sh'
-      - '.github/workflows/feature-calendar.yml'
-  pull_request:
-    branches: [master, main]
-    paths:
-      - 'frontend/src/components/calendar/Calendar.tsx'
-      - 'frontend/src/lib/calendar-events.ts'
-      - 'frontend/src/lib/calendar-store.ts'
-      - 'backend/src/main/java/com/schoolcrm/controller/CalendarController.java'
-      - 'backend/src/main/java/com/schoolcrm/service/CalendarService.java'
-      - 'backend/src/main/java/com/schoolcrm/repository/CalendarEventRepository.java'
-      - 'backend/src/main/java/com/schoolcrm/entity/CalendarEvent.java'
-      - 'backend/src/main/java/com/schoolcrm/dto/CalendarEventRequest.java'
-      - '.github/features/calendar/**'
-      - '.github/scripts/run-feature-*.sh'
-      - '.github/workflows/feature-calendar.yml'
   workflow_dispatch:
 
 permissions:
@@ -36,53 +11,26 @@ permissions:
 
 jobs:
   frontend:
-    name: calendar - frontend validation
+    name: calendar - frontend
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Install frontend dependencies
-        working-directory: frontend
-        run: npm ci
-      - name: Run feature frontend script
+      - name: Run feature frontend checks
         run: bash .github/features/calendar/frontend/run-tests.sh
 
   backend:
-    name: calendar - backend validation
+    name: calendar - backend
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_DB: schoolcrm_test
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d schoolcrm_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/schoolcrm_test
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: postgres
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
-          cache: maven
-          cache-dependency-path: backend/pom.xml
-      - name: Run feature backend script
+      - name: Run backend tests
         run: bash .github/features/calendar/backend/run-tests.sh

@@ -1,0 +1,2 @@
+frontend/src/test/report-period.test.ts
+frontend/src/test/daycare-report.test.ts

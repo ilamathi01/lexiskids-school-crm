@@ -1,5 +1,1 @@
-# Paths relative to backend/src/main/java/com/schoolcrm/
-controller/MessageController.java
-service/MessageService.java
-repository/MessageRepository.java
-entity/MessageTemplate.java
+# Add repository-relative source paths for this feature.

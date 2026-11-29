@@ -1,0 +1,4 @@
+frontend/src/test/daycare-integration.test.ts
+frontend/src/test/daycare-payment.test.ts
+frontend/src/test/daycare-report.test.ts
+frontend/src/test/daycare-store.test.ts

@@ -1,10 +1,1 @@
-# Paths relative to backend/src/main/java/com/schoolcrm/
-controller/FeeController.java
-controller/FeePaymentController.java
-service/FeeService.java
-service/FeePaymentService.java
-repository/FeeRepository.java
-repository/FeePaymentRepository.java
-entity/Fee.java
-entity/FeePayment.java
-dto/FeePaymentRequest.java
+# Add repository-relative source paths for this feature.

@@ -1,36 +1,9 @@
 name: Feature - shared-infrastructure
 
 on:
+  pull_request:
   push:
     branches: [master, main]
-    paths:
-      - 'frontend/src/api.ts'
-      - 'frontend/src/router.tsx'
-      - 'frontend/src/routes/_authenticated/index.tsx'
-      - 'frontend/src/components/shell/AppShell.tsx'
-      - 'frontend/src/lib/utils.ts'
-      - 'backend/src/main/java/com/schoolcrm/config/SecurityConfig.java'
-      - 'backend/src/main/java/com/schoolcrm/config/JwtConfig.java'
-      - 'backend/src/main/java/com/schoolcrm/exception/GlobalExceptionHandler.java'
-      - 'backend/src/main/java/com/schoolcrm/SchoolCrmBackendApplication.java'
-      - '.github/features/shared-infrastructure/**'
-      - '.github/scripts/run-feature-*.sh'
-      - '.github/workflows/feature-shared-infrastructure.yml'
-  pull_request:
-    branches: [master, main]
-    paths:
-      - 'frontend/src/api.ts'
-      - 'frontend/src/router.tsx'
-      - 'frontend/src/routes/_authenticated/index.tsx'
-      - 'frontend/src/components/shell/AppShell.tsx'
-      - 'frontend/src/lib/utils.ts'
-      - 'backend/src/main/java/com/schoolcrm/config/SecurityConfig.java'
-      - 'backend/src/main/java/com/schoolcrm/config/JwtConfig.java'
-      - 'backend/src/main/java/com/schoolcrm/exception/GlobalExceptionHandler.java'
-      - 'backend/src/main/java/com/schoolcrm/SchoolCrmBackendApplication.java'
-      - '.github/features/shared-infrastructure/**'
-      - '.github/scripts/run-feature-*.sh'
-      - '.github/workflows/feature-shared-infrastructure.yml'
   workflow_dispatch:
 
 permissions:
@@ -38,53 +11,26 @@ permissions:
 
 jobs:
   frontend:
-    name: shared-infrastructure - frontend validation
+    name: shared-infrastructure - frontend
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Install frontend dependencies
-        working-directory: frontend
-        run: npm ci
-      - name: Run feature frontend script
+      - name: Run feature frontend checks
         run: bash .github/features/shared-infrastructure/frontend/run-tests.sh
 
   backend:
-    name: shared-infrastructure - backend validation
+    name: shared-infrastructure - backend
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_DB: schoolcrm_test
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d schoolcrm_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/schoolcrm_test
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: postgres
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
-          cache: maven
-          cache-dependency-path: backend/pom.xml
-      - name: Run feature backend script
+      - name: Run backend tests
         run: bash .github/features/shared-infrastructure/backend/run-tests.sh

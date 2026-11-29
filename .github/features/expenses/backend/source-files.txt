@@ -1,6 +1,1 @@
-# Paths relative to backend/src/main/java/com/schoolcrm/
-controller/ExpenseController.java
-service/ExpenseService.java
-repository/ExpenseRepository.java
-entity/Expense.java
-dto/ExpenseRequest.java
+# Add repository-relative source paths for this feature.

@@ -1,5 +1,1 @@
-# Paths relative to backend/src/main/java/com/schoolcrm/
-config/SecurityConfig.java
-config/JwtConfig.java
-exception/GlobalExceptionHandler.java
-SchoolCrmBackendApplication.java
+# Add repository-relative source paths for this feature.

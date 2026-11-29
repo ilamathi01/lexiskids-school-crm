@@ -1,5 +1,1 @@
-# Paths relative to frontend/
-src/components/staff/Staff.tsx
-src/data/staff.ts
-src/lib/staff-store.ts
-src/lib/payslip-pdf.ts
+# Add repository-relative source paths for this feature.

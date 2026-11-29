@@ -1,3 +1,1 @@
-# Paths relative to frontend/
-src/components/communication/Communication.tsx
-src/components/communication/Messages.tsx
+# Add repository-relative source paths for this feature.

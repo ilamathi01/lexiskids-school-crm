@@ -1,24 +1,26 @@
 #!/usr/bin/env bash
 set -euo pipefail
-FEATURE="${1:?Usage: run-feature-frontend.sh <feature>}"
+FEATURE="${1:-}"
+if [[ -z "$FEATURE" ]]; then echo "Usage: bash .github/scripts/run-feature-frontend.sh <feature>"; exit 2; fi
 ROOT="$(git rev-parse --show-toplevel)"
-MANIFEST="$ROOT/.github/features/$FEATURE/frontend/source-files.txt"
-TEST_MANIFEST="$ROOT/.github/features/$FEATURE/tests/frontend-tests.txt"
-cd "$ROOT/frontend"
-
-echo "=== Feature frontend validation: $FEATURE ==="
-if [[ ! -f "$MANIFEST" ]]; then echo "Missing frontend source manifest: $MANIFEST" >&2; exit 2; fi
-while IFS= read -r file; do
-  [[ -z "$file" || "$file" == \#* ]] && continue
-  if [[ ! -f "$file" ]]; then echo "Missing source file: frontend/$file" >&2; exit 1; fi
+FRONTEND="$ROOT/frontend"
+CONFIG="$ROOT/.github/features/$FEATURE/frontend"
+MANIFEST="$CONFIG/test-files.txt"
+[[ -d "$FRONTEND" ]] || { echo "ERROR: frontend directory missing"; exit 1; }
+[[ -f "$MANIFEST" ]] || { echo "ERROR: test manifest missing for $FEATURE"; exit 1; }
+cd "$FRONTEND"
+[[ -d node_modules ]] || npm ci
+tests=()
+while IFS= read -r file || [[ -n "$file" ]]; do
+  [[ -z "$file" || "$file" =~ ^[[:space:]]*# ]] && continue
+  [[ "$file" == frontend/* ]] || { echo "ERROR: expected frontend-relative repo path: $file"; exit 1; }
+  [[ -f "$ROOT/$file" ]] || { echo "ERROR: missing test file: $file"; exit 1; }
+  tests+=("${file#frontend/}")
 done < "$MANIFEST"
-echo "Frontend source files exist."
-
-if [[ -f "$TEST_MANIFEST" ]] && grep -qvE '^(\s*#|\s*$)' "$TEST_MANIFEST"; then
-  mapfile -t TESTS < <(grep -vE '^(\s*#|\s*$)' "$TEST_MANIFEST")
-  echo "Running feature-specific existing tests: ${TESTS[*]}"
-  npx vitest run "${TESTS[@]}"
-else
-  echo "No dedicated frontend test file currently mapped for '$FEATURE'."
-  echo "The full frontend test suite is run by .github/workflows/crm-test-suite.yml."
+if [[ ${#tests[@]} -eq 0 ]]; then
+  echo "NOTICE: No dedicated frontend tests mapped for '$FEATURE'. Running lint and build only; feature functional coverage is not established."
+  npm run lint
+  npm run build
+  exit 0
 fi
+npx vitest run "${tests[@]}"

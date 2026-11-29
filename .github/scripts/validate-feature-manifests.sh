@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
+FEATURES="$ROOT/.github/features"
+[[ -d "$FEATURES" ]] || { echo "ERROR: features directory missing"; exit 1; }
 fail=0
-for dir in "$ROOT"/.github/features/*; do
-  [[ -d "$dir" ]] || continue
-  feature="$(basename "$dir")"
-  for layer in frontend backend; do
-    file="$dir/$layer/source-files.txt"
-    [[ -f "$file" ]] || { echo "Missing: $file"; fail=1; }
-  done
-  [[ -f "$dir/tests/frontend-tests.txt" ]] || { echo "Missing frontend test manifest: $feature"; fail=1; }
-  [[ -f "$dir/tests/backend-tests.txt" ]] || { echo "Missing backend test manifest: $feature"; fail=1; }
-done
-if [[ "$fail" -ne 0 ]]; then exit 1; fi
-echo "All feature frontend/backend manifests are present."
+while IFS= read -r manifest; do
+  while IFS= read -r path || [[ -n "$path" ]]; do
+    [[ -z "$path" || "$path" =~ ^[[:space:]]*# ]] && continue
+    if [[ ! -f "$ROOT/$path" ]]; then echo "ERROR: $manifest references missing file: $path"; fail=1; fi
+  done < "$manifest"
+done < <(find "$FEATURES" -name 'test-files.txt' -o -name 'source-files.txt')
+if [[ $fail -ne 0 ]]; then exit 1; fi
+echo "Feature manifest validation passed."

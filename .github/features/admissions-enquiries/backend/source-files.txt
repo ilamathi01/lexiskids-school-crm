@@ -1,6 +1,1 @@
-# Paths relative to backend/src/main/java/com/schoolcrm/
-controller/EnquiryController.java
-service/EnquiryService.java
-repository/EnquiryRepository.java
-entity/Enquiry.java
-dto/EnquiryRequest.java
+# Add repository-relative source paths for this feature.

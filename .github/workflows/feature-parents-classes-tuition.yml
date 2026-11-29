@@ -1,38 +1,9 @@
 name: Feature - parents-classes-tuition
 
 on:
+  pull_request:
   push:
     branches: [master, main]
-    paths:
-      - 'frontend/src/lib/parent-store.ts'
-      - 'backend/src/main/java/com/schoolcrm/controller/ParentController.java'
-      - 'backend/src/main/java/com/schoolcrm/controller/TuitionController.java'
-      - 'backend/src/main/java/com/schoolcrm/service/ParentService.java'
-      - 'backend/src/main/java/com/schoolcrm/service/TuitionProgramService.java'
-      - 'backend/src/main/java/com/schoolcrm/service/TeacherClassService.java'
-      - 'backend/src/main/java/com/schoolcrm/entity/Parent.java'
-      - 'backend/src/main/java/com/schoolcrm/entity/SchoolClass.java'
-      - 'backend/src/main/java/com/schoolcrm/entity/TeacherClass.java'
-      - 'backend/src/main/java/com/schoolcrm/entity/TuitionProgram.java'
-      - '.github/features/parents-classes-tuition/**'
-      - '.github/scripts/run-feature-*.sh'
-      - '.github/workflows/feature-parents-classes-tuition.yml'
-  pull_request:
-    branches: [master, main]
-    paths:
-      - 'frontend/src/lib/parent-store.ts'
-      - 'backend/src/main/java/com/schoolcrm/controller/ParentController.java'
-      - 'backend/src/main/java/com/schoolcrm/controller/TuitionController.java'
-      - 'backend/src/main/java/com/schoolcrm/service/ParentService.java'
-      - 'backend/src/main/java/com/schoolcrm/service/TuitionProgramService.java'
-      - 'backend/src/main/java/com/schoolcrm/service/TeacherClassService.java'
-      - 'backend/src/main/java/com/schoolcrm/entity/Parent.java'
-      - 'backend/src/main/java/com/schoolcrm/entity/SchoolClass.java'
-      - 'backend/src/main/java/com/schoolcrm/entity/TeacherClass.java'
-      - 'backend/src/main/java/com/schoolcrm/entity/TuitionProgram.java'
-      - '.github/features/parents-classes-tuition/**'
-      - '.github/scripts/run-feature-*.sh'
-      - '.github/workflows/feature-parents-classes-tuition.yml'
   workflow_dispatch:
 
 permissions:
@@ -40,53 +11,26 @@ permissions:
 
 jobs:
   frontend:
-    name: parents-classes-tuition - frontend validation
+    name: parents-classes-tuition - frontend
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Install frontend dependencies
-        working-directory: frontend
-        run: npm ci
-      - name: Run feature frontend script
+      - name: Run feature frontend checks
         run: bash .github/features/parents-classes-tuition/frontend/run-tests.sh
 
   backend:
-    name: parents-classes-tuition - backend validation
+    name: parents-classes-tuition - backend
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_DB: schoolcrm_test
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d schoolcrm_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/schoolcrm_test
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: postgres
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
-          cache: maven
-          cache-dependency-path: backend/pom.xml
-      - name: Run feature backend script
+      - name: Run backend tests
         run: bash .github/features/parents-classes-tuition/backend/run-tests.sh

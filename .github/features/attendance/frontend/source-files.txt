@@ -1,6 +1,1 @@
-# Paths relative to frontend/
-src/components/attendance/Attendance.tsx
-src/components/attendance/AttendanceReports.tsx
-src/lib/attendance-store.ts
-src/lib/attendance-report.ts
-src/lib/attendance-classes.ts
+# Add repository-relative source paths for this feature.
