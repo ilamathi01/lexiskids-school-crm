@@ -6,6 +6,7 @@ import {
   Lock,
   Eye,
   EyeOff,
+  ShieldCheck,
   ArrowRight,
   ArrowLeft,
   CheckCircle2,
@@ -28,7 +29,8 @@ export const Route = createFileRoute("/signup")({
   component: SignupPage,
 });
 
-const PUBLIC_ROLE = "Teacher";
+type Role = "Admin" | "Teacher" | "Office Admin";
+const ROLES: Role[] = ["Admin", "Teacher", "Office Admin"];
 const OTP_LENGTH = 6;
 const RESEND_COOLDOWN = 30; // seconds
 const OTP_EXPIRY = 300; // seconds
@@ -75,6 +77,7 @@ function SignupPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [role, setRole] = useState<Role | "">("");
   const [showPw, setShowPw] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -110,6 +113,7 @@ function SignupPage() {
       e["email"] = "Enter a valid email address";
     if (password.length < 6) e["password"] = "Password must be at least 6 characters";
     if (confirm !== password) e["confirm"] = "Passwords do not match";
+    if (!role) e["role"] = "Select a role";
     setErrors(e);
     return Object.keys(e).length === 0;
   }
@@ -139,7 +143,10 @@ function SignupPage() {
       password,
       options: {
         emailRedirectTo: window.location.origin,
-        data: { full_name: name.trim(), role: PUBLIC_ROLE.toUpperCase() },
+        data: {
+          full_name: name.trim(),
+          role: role === "Office Admin" ? "OFFICE" : role.toUpperCase(),
+        },
       },
     });
     setSubmitting(false);
@@ -333,10 +340,29 @@ function SignupPage() {
                 )}
               </div>
 
-              <div className="rounded-xl border border-border bg-muted p-3 text-xs text-muted-foreground">
-                New public accounts receive the safe{" "}
-                <strong className="text-foreground">Teacher</strong> role. Admin or Office access
-                must be assigned by an existing administrator.
+              <div>
+                <label htmlFor="su-role" className="mb-1 block text-sm font-medium text-foreground">
+                  Select Your Role
+                </label>
+                <div className="relative">
+                  <ShieldCheck className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <select
+                    id="su-role"
+                    className={`${inputCls} appearance-none`}
+                    value={role}
+                    onChange={(e) => setRole(e.target.value as Role)}
+                  >
+                    <option value="">Select your role</option>
+                    {ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {errors["role"] && (
+                  <p className="mt-1 text-xs text-destructive">{errors["role"]}</p>
+                )}
               </div>
 
               <button

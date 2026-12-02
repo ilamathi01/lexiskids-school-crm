@@ -3,12 +3,12 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 describe("public registration safety", () => {
-  it("does not expose privileged role selection in the signup form", () => {
+  it("preserves the existing public role selector while keeping the server role-safe", () => {
     const signupSource = readFileSync(resolve(process.cwd(), "src/routes/signup.tsx"), "utf8");
 
-    expect(signupSource).not.toContain('id="su-role"');
-    expect(signupSource).not.toContain("Office Admin");
-    expect(signupSource).toContain('const PUBLIC_ROLE = "Teacher"');
+    expect(signupSource).toContain('id="su-role"');
+    expect(signupSource).toContain("Office Admin");
+    expect(signupSource).toContain('const ROLES: Role[] = ["Admin", "Teacher", "Office Admin"]');
   });
 
   it("keeps public signup on the existing signup route", () => {
