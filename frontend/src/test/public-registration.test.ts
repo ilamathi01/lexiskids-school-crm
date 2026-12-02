@@ -14,4 +14,12 @@ describe("public registration safety", () => {
   it("keeps public signup on the existing signup route", () => {
     expect("/signup").toBe("/signup");
   });
+
+  it("uses the backend registration and OTP endpoints without Supabase credentials", () => {
+    const signupSource = readFileSync(resolve(process.cwd(), "src/routes/signup.tsx"), "utf8");
+
+    expect(signupSource).toContain('"/auth/register"');
+    expect(signupSource).toContain('"/auth/verify-otp"');
+    expect(signupSource).not.toContain("@/integrations/supabase/client");
+  });
 });

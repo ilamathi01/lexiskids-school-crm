@@ -53,6 +53,19 @@ export function hasLocalDemoSession(): boolean {
   );
 }
 
+export function hasRegisteredSession(): boolean {
+  if (typeof window === "undefined") return false;
+
+  const token = window.sessionStorage.getItem(tokenKey);
+  const role = window.sessionStorage
+    .getItem(roleKey)
+    ?.trim()
+    .toUpperCase()
+    .replace(/^ROLE_/, "");
+
+  return Boolean(token?.trim()) && ["ADMIN", "TEACHER", "OFFICE"].includes(role ?? "");
+}
+
 export function startLocalDemoSession(token: string, username = "local-demo"): void {
   if (typeof window === "undefined") {
     throw new Error("Local Demo requires a browser environment.");

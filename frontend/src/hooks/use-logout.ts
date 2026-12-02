@@ -5,14 +5,7 @@ import { useNavigate, useRouter } from "@tanstack/react-router";
 
 import { toast } from "sonner";
 
-import { supabase } from "@/integrations/supabase/client";
-
-import {
-  clearAuthenticationSession,
-  clearDemoData,
-  clearLocalDemo,
-  hasLocalDemoSession,
-} from "@/lib/local-demo";
+import { clearAuthenticationSession, clearDemoData, clearLocalDemo } from "@/lib/local-demo";
 
 export function useLogout() {
   const queryClient = useQueryClient();
@@ -32,31 +25,6 @@ export function useLogout() {
 
     try {
       await queryClient.cancelQueries();
-
-      const isDemoSession =
-        hasLocalDemoSession() ||
-        (typeof window !== "undefined" &&
-          window.sessionStorage.getItem("schoolCrmRole") === "DEMO");
-
-      // Local Demo uses backend-issued demo credentials.
-      // It does not require a Supabase sign-out.
-      if (!isDemoSession) {
-        const { data, error: sessionError } = await supabase.auth.getSession();
-
-        if (sessionError) {
-          throw sessionError;
-        }
-
-        // Only sign out from Supabase when a Supabase
-        // session actually exists.
-        if (data.session) {
-          const { error: signOutError } = await supabase.auth.signOut();
-
-          if (signOutError) {
-            throw signOutError;
-          }
-        }
-      }
     } catch (cause: unknown) {
       logoutError = cause;
     } finally {
@@ -86,7 +54,7 @@ export function useLogout() {
     }
 
     if (logoutError) {
-      toast.error("Local session cleared, but server sign-out could not be confirmed.");
+      toast.error("Your session was cleared, but logout did not finish cleanly.");
     } else {
       toast.success("Logged out successfully");
     }

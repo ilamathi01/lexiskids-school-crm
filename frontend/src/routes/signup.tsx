@@ -12,7 +12,7 @@ import {
   CheckCircle2,
   Clock,
 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { publicApiPost } from "@/api";
 import logoAsset from "@/assets/lexis-kids-logo.png.asset.json";
 
 export const Route = createFileRoute("/signup")({
@@ -83,7 +83,7 @@ function SignupPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
 
-  // otp state (simulated — no backend yet)
+  // OTP state
   const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(""));
 
   const [otpError, setOtpError] = useState("");
@@ -111,52 +111,61 @@ function SignupPage() {
     if (name.trim().length < 2) e["name"] = "Enter your full name";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
       e["email"] = "Enter a valid email address";
-    if (password.length < 6) e["password"] = "Password must be at least 6 characters";
+    if (password.length < 8) e["password"] = "Password must be at least 8 characters";
     if (confirm !== password) e["confirm"] = "Passwords do not match";
     if (!role) e["role"] = "Select a role";
     setErrors(e);
     return Object.keys(e).length === 0;
   }
 
-  async function sendCode() {
-    const { error } = await supabase.auth.resend({
-      type: "signup",
+  function getRegistrationPayload() {
+    return {
+      fullName: name.trim(),
       email: email.trim(),
-      options: { emailRedirectTo: window.location.origin },
-    });
-    if (error) {
-      setOtpError(error.message);
-      return;
+      password,
+      confirmPassword: confirm,
+      requestedRole: role === "Office Admin" ? "OFFICE" : role.toUpperCase(),
+    };
+  }
+
+  async function sendCode() {
+    setSubmitting(true);
+    try {
+      await publicApiPost<{ message: string }, ReturnType<typeof getRegistrationPayload>>(
+        "/auth/register",
+        getRegistrationPayload(),
+      );
+      setOtp(Array(OTP_LENGTH).fill(""));
+      setOtpError("");
+      setExpiresIn(OTP_EXPIRY);
+      setCooldown(RESEND_COOLDOWN);
+    } catch (error) {
+      setOtpError(error instanceof Error ? error.message : "Unable to resend verification code.");
+    } finally {
+      setSubmitting(false);
     }
-    setOtp(Array(OTP_LENGTH).fill(""));
-    setOtpError("");
-    setExpiresIn(OTP_EXPIRY);
-    setCooldown(RESEND_COOLDOWN);
   }
 
   async function onSubmit(ev: React.FormEvent) {
     ev.preventDefault();
     if (submitting || !validate()) return;
     setSubmitting(true);
-    const { error } = await supabase.auth.signUp({
-      email: email.trim(),
-      password,
-      options: {
-        emailRedirectTo: window.location.origin,
-        data: {
-          full_name: name.trim(),
-          role: role === "Office Admin" ? "OFFICE" : role.toUpperCase(),
-        },
-      },
-    });
-    setSubmitting(false);
-    if (error) {
-      setErrors({ email: error.message });
-      return;
+    try {
+      await publicApiPost<{ message: string }, ReturnType<typeof getRegistrationPayload>>(
+        "/auth/register",
+        getRegistrationPayload(),
+      );
+      setStep("otp");
+      setCooldown(RESEND_COOLDOWN);
+      setExpiresIn(OTP_EXPIRY);
+      setOtpError("");
+    } catch (error) {
+      setErrors({
+        email: error instanceof Error ? error.message : "Unable to create your account.",
+      });
+    } finally {
+      setSubmitting(false);
     }
-    setStep("otp");
-    setCooldown(RESEND_COOLDOWN);
-    setExpiresIn(OTP_EXPIRY);
   }
 
   function setOtpDigit(i: number, v: string) {
@@ -198,17 +207,17 @@ function SignupPage() {
     }
     setVerifying(true);
     setOtpError("");
-    const { error } = await supabase.auth.verifyOtp({
-      email: email.trim(),
-      token: code,
-      type: "signup",
-    });
-    setVerifying(false);
-    if (error) {
-      setOtpError(error.message);
-      return;
+    try {
+      await publicApiPost<{ message: string }, { email: string; code: string }>(
+        "/auth/verify-otp",
+        { email: email.trim(), code },
+      );
+      setStep("done");
+    } catch (error) {
+      setOtpError(error instanceof Error ? error.message : "Unable to verify your email.");
+    } finally {
+      setVerifying(false);
     }
-    setStep("done");
   }
 
   const mm = String(Math.floor(expiresIn / 60));
@@ -289,7 +298,7 @@ function SignupPage() {
                     id="su-password"
                     type={showPw ? "text" : "password"}
                     className={`${inputCls} pr-10`}
-                    placeholder="Minimum 6 characters"
+                    placeholder="Minimum 8 characters"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     autoComplete="new-password"
@@ -395,12 +404,8 @@ function SignupPage() {
               <div>
                 <h1 className="text-2xl font-bold text-foreground">Verify your email</h1>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Check the confirmation email sent to{" "}
+                  Enter the 6-digit code sent to{" "}
                   <span className="font-medium text-foreground">{email}</span>
-                </p>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Use the confirmation link in your email. If your email contains a code, enter it
-                  below.
                 </p>
               </div>
 
@@ -441,10 +446,14 @@ function SignupPage() {
               <button
                 type="button"
                 onClick={sendCode}
-                disabled={cooldown > 0}
+                disabled={cooldown > 0 || submitting}
                 className="text-sm font-medium text-primary hover:underline disabled:text-muted-foreground disabled:no-underline"
               >
-                {cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
+                {submitting
+                  ? "Sending code…"
+                  : cooldown > 0
+                    ? `Resend code in ${cooldown}s`
+                    : "Resend code"}
               </button>
             </div>
           )}

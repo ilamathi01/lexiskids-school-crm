@@ -5,6 +5,7 @@ import {
   clearDemoData,
   enableLocalDemo,
   hasLocalDemoSession,
+  hasRegisteredSession,
   localDemoAvailable,
   localDemoEnabled,
   signInLocalDemo,
@@ -170,6 +171,21 @@ describe("Local-only demo authentication", () => {
     expect(window.sessionStorage.getItem("schoolCrmToken")).toBe("admin-token");
 
     expect(window.sessionStorage.getItem("schoolCrmRole")).toBe("ADMIN");
+  });
+
+  it("recognizes a registered backend session without Supabase", () => {
+    startRegisteredSession("registered-token", "teacher@example.com", "TEACHER");
+
+    expect(hasRegisteredSession()).toBe(true);
+  });
+
+  it("does not accept missing credentials or a demo role as a registered session", () => {
+    expect(hasRegisteredSession()).toBe(false);
+
+    window.sessionStorage.setItem("schoolCrmToken", "demo-token");
+    window.sessionStorage.setItem("schoolCrmRole", "DEMO");
+
+    expect(hasRegisteredSession()).toBe(false);
   });
 
   it("clears previous authentication when enabling demo mode", () => {
