@@ -1,1 +1,2 @@
-# No dedicated frontend test mapped yet. Add real test paths here.
+frontend/src/test/public-registration.test.ts
+frontend/src/test/local-demo.test.ts

@@ -1,1 +1,1 @@
-{"feature":"parents-classes-tuition","sourcePaths":["frontend/src/components/students/Students.tsx"],"testPaths":[],"testCommand":"npm test -- --run","categories":["unit","component","api-integration"],"validationStatus":"BLOCKED"}
+{"feature":"parents-classes-tuition","sourcePaths":["frontend/src/components/students/Students.tsx","frontend/src/lib/parent-store.ts","frontend/src/lib/student-profile.ts"],"testPaths":["frontend/src/test/student-profile.test.ts"],"testCommand":"npm test -- --run","categories":["unit","profile","parent-data"],"validationStatus":"PASS"}
