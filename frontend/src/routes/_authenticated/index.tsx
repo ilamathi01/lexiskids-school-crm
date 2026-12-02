@@ -30,6 +30,11 @@ type DashboardSummary = {
   monthlyBalance?: number;
 };
 
+export function formatDashboardMoney(value?: number): string {
+  if (value === undefined || value === null) return "—";
+  return `₹${Math.round(value).toLocaleString("en-IN")}`;
+}
+
 const ROLE_MODULES: Record<UserRole, readonly ModuleId[]> = {
   ADMIN: [
     "dashboard",

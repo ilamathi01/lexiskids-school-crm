@@ -1,1 +1,1 @@
-{"feature":"dashboard","sourcePaths":["frontend/src/routes/_authenticated/index.tsx","frontend/src/components/dashboard/Dashboard.tsx"],"testPaths":[],"testCommand":"npm test -- --run","categories":["component","integration"],"validationStatus":"BLOCKED"}
+{"feature":"dashboard","sourcePaths":["frontend/src/routes/_authenticated/index.tsx","frontend/src/components/dashboard/Dashboard.tsx"],"testPaths":["frontend/src/test/dashboard.test.ts"],"testCommand":"npm test -- --run","categories":["unit","component","financial-summary"],"validationStatus":"PASS"}
