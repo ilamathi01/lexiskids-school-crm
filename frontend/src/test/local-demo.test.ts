@@ -9,6 +9,7 @@ import {
   localDemoAvailable,
   localDemoEnabled,
   signInLocalDemo,
+  setServerLocalDemoAvailability,
   startLocalDemoSession,
   startRegisteredSession,
 } from "@/lib/local-demo";
@@ -37,6 +38,29 @@ describe("Local-only demo authentication", () => {
 
     expect(localDemoEnabled()).toBe(false);
     expect(hasLocalDemoSession()).toBe(false);
+  });
+
+  it("allows demo when the backend explicitly enables it", () => {
+    vi.stubEnv("DEV", false);
+    setServerLocalDemoAvailability(true);
+
+    enableLocalDemo(true);
+
+    expect(localDemoAvailable()).toBe(true);
+    expect(localDemoEnabled()).toBe(true);
+  });
+
+  it("clears a demo session when the backend disables demo", () => {
+    vi.stubEnv("DEV", false);
+    setServerLocalDemoAvailability(true);
+    enableLocalDemo(true);
+    startLocalDemoSession("demo-token");
+
+    setServerLocalDemoAvailability(false);
+
+    expect(localDemoAvailable()).toBe(false);
+    expect(hasLocalDemoSession()).toBe(false);
+    expect(window.sessionStorage.getItem("schoolCrmToken")).toBeNull();
   });
 
   it("requires explicit enabling before sign in", async () => {
@@ -97,6 +121,17 @@ describe("Local-only demo authentication", () => {
     enableLocalDemo(true);
 
     const result = await signInLocalDemo("demo-user", "password");
+
+    expect(result).toBe(false);
+    expect(hasLocalDemoSession()).toBe(false);
+  });
+
+  it("does not use local hardcoded credentials outside development", async () => {
+    vi.stubEnv("DEV", false);
+    setServerLocalDemoAvailability(true);
+    enableLocalDemo(true);
+
+    const result = await signInLocalDemo("playschooladmin", "admin");
 
     expect(result).toBe(false);
     expect(hasLocalDemoSession()).toBe(false);

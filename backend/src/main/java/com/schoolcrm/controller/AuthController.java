@@ -44,6 +44,11 @@ public class AuthController {
                 demoAuthService.login(request));
     }
 
+    @GetMapping("/demo-status")
+    public DemoStatusResponse demoStatus() {
+        return new DemoStatusResponse(demoAuthService.isEnabled());
+    }
+
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<ErrorResponse> handleBadCredentials(
             BadCredentialsException exception) {
@@ -55,5 +60,8 @@ public class AuthController {
     }
 
     public record ErrorResponse(String message) {
+    }
+
+    public record DemoStatusResponse(boolean enabled) {
     }
 }

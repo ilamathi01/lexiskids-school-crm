@@ -9,7 +9,9 @@ import {
   localDemoAvailable,
   localDemoEnabled,
   signInLocalDemo,
+  setServerLocalDemoAvailability,
   startRegisteredSession,
+  type DemoAuthenticationResponse,
 } from "@/lib/local-demo";
 
 type ApiMessage = { message?: string };
@@ -70,19 +72,46 @@ function Login() {
   const [resetMessage, setResetMessage] = useState("");
 
   useEffect(() => {
-    setDemoAvailable(localDemoAvailable());
-    setDemo(localDemoEnabled());
-
-    if (hasLocalDemoSession()) {
-      void navigate({ to: "/demo", replace: true });
-      return;
-    }
-
     const token = window.sessionStorage.getItem("schoolCrmToken");
     const role = window.sessionStorage.getItem("schoolCrmRole");
     if (token && role && ["ADMIN", "TEACHER", "OFFICE"].includes(role)) {
       void navigate({ to: "/", replace: true });
+      return;
     }
+
+    let cancelled = false;
+    const initializeDemoAvailability = async () => {
+      if (!import.meta.env.DEV) {
+        try {
+          const response = await fetch(`${API_BASE}/demo-status`, {
+            headers: { Accept: "application/json" },
+          });
+          const result = (await response.json().catch(() => ({}))) as { enabled?: boolean };
+          if (!response.ok) {
+            throw new Error(`Request failed (${response.status})`);
+          }
+          setServerLocalDemoAvailability(result.enabled === true);
+        } catch (availabilityError) {
+          console.error("Unable to check Local Demo availability.", availabilityError);
+          setServerLocalDemoAvailability(false);
+        }
+      }
+
+      if (cancelled) return;
+
+      setDemoAvailable(localDemoAvailable());
+      setDemo(localDemoEnabled());
+
+      if (hasLocalDemoSession()) {
+        void navigate({ to: "/demo", replace: true });
+      }
+    };
+
+    void initializeDemoAvailability();
+
+    return () => {
+      cancelled = true;
+    };
   }, [navigate]);
 
   async function login(event: FormEvent<HTMLFormElement>) {
@@ -93,7 +122,14 @@ function Login() {
 
     try {
       if (demo) {
-        const authenticated = await signInLocalDemo(email.trim(), password);
+        const authenticate = import.meta.env.DEV
+          ? undefined
+          : (username: string, demoPassword: string) =>
+              postAuth<DemoAuthenticationResponse>("demo-login", {
+                username,
+                password: demoPassword,
+              });
+        const authenticated = await signInLocalDemo(email.trim(), password, authenticate);
 
         if (!authenticated) {
           setError("Incorrect demo username or password.");

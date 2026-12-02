@@ -29,7 +29,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/", "/api/public/health").permitAll()
+                .requestMatchers(HttpMethod.GET, "/", "/api/public/health", "/api/auth/demo-status").permitAll()
                 .requestMatchers(HttpMethod.POST,
                     "/api/auth/login", "/api/auth/demo-login", "/api/auth/register",
                     "/api/auth/verify-otp", "/api/auth/forgot-password",

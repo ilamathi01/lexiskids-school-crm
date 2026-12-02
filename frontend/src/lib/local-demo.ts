@@ -1,5 +1,6 @@
 const enabledKey = "playschool-local-demo-enabled";
 const sessionKey = "playschool-local-demo-session";
+const serverAvailabilityKey = "playschool-local-demo-server-available";
 
 const tokenKey = "schoolCrmToken";
 const usernameKey = "schoolCrmUsername";
@@ -16,9 +17,26 @@ export type DemoAuthenticator = (
   password: string,
 ) => Promise<DemoAuthenticationResponse | null>;
 
-/** Local demo is intentionally restricted to development builds. */
+/** Demo is available in development or when the backend explicitly enables it. */
 export function localDemoAvailable(): boolean {
-  return import.meta.env.DEV && typeof window !== "undefined";
+  return (
+    typeof window !== "undefined" &&
+    (import.meta.env.DEV || window.sessionStorage.getItem(serverAvailabilityKey) === "true")
+  );
+}
+
+export function setServerLocalDemoAvailability(available: boolean): void {
+  if (typeof window === "undefined") return;
+
+  if (available) {
+    window.sessionStorage.setItem(serverAvailabilityKey, "true");
+    return;
+  }
+
+  window.sessionStorage.removeItem(serverAvailabilityKey);
+  if (window.sessionStorage.getItem(roleKey) === "DEMO") {
+    clearLocalDemo();
+  }
 }
 
 export function enableLocalDemo(enabled: boolean): void {
@@ -95,6 +113,8 @@ export async function signInLocalDemo(
 
   try {
     if (typeof authenticate !== "function") {
+      if (!import.meta.env.DEV) return false;
+
       const { checkDemoCredentials } = await import("./local-demo-credentials");
       if (!checkDemoCredentials(username.trim(), password)) {
         clearAuthenticationSession();

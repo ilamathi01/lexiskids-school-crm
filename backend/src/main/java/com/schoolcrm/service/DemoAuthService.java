@@ -58,6 +58,10 @@ public class DemoAuthService {
         }
     }
 
+    public boolean isEnabled() {
+        return demoEnabled;
+    }
+
     public LoginResponse login(LoginRequest request) {
 
         if (!demoEnabled) {
