@@ -9,6 +9,7 @@ import {
   localDemoAvailable,
   localDemoEnabled,
   signInLocalDemo,
+  startRegisteredSession,
 } from "@/lib/local-demo";
 
 type ApiMessage = { message?: string };
@@ -122,10 +123,11 @@ function Login() {
         return;
       }
 
-      clearLocalDemo();
-      window.sessionStorage.setItem("schoolCrmToken", result.token);
-      window.sessionStorage.setItem("schoolCrmUsername", result.username || email.trim());
-      window.sessionStorage.setItem("schoolCrmRole", role);
+      startRegisteredSession(
+        result.token,
+        result.username || email.trim(),
+        role as "ADMIN" | "TEACHER" | "OFFICE",
+      );
       await navigate({ to: "/", replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to connect to the backend.");

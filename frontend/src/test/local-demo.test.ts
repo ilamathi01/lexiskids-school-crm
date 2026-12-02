@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   clearLocalDemo,
+  clearDemoData,
   enableLocalDemo,
   hasLocalDemoSession,
   localDemoAvailable,
   localDemoEnabled,
   signInLocalDemo,
   startLocalDemoSession,
+  startRegisteredSession,
 } from "@/lib/local-demo";
 
 describe("Local-only demo authentication", () => {
@@ -180,6 +182,33 @@ describe("Local-only demo authentication", () => {
     expect(window.sessionStorage.getItem("schoolCrmToken")).toBeNull();
 
     expect(localDemoEnabled()).toBe(true);
+  });
+
+  it("clears demo state before starting a registered session", () => {
+    enableLocalDemo(true);
+    startLocalDemoSession("demo-token", "demo-user");
+    window.localStorage.setItem("playschool-students", '[{"id":"DEMO"}]');
+    window.localStorage.setItem("lexis-expenses-v1", '[{"id":"DEMO"}]');
+
+    startRegisteredSession("registered-token", "registered@example.com", "TEACHER");
+
+    expect(localDemoEnabled()).toBe(false);
+    expect(hasLocalDemoSession()).toBe(false);
+    expect(window.sessionStorage.getItem("schoolCrmRole")).toBe("TEACHER");
+    expect(window.localStorage.getItem("playschool-students")).toBeNull();
+    expect(window.localStorage.getItem("lexis-expenses-v1")).toBeNull();
+  });
+
+  it("clearDemoData removes only isolated demo records", () => {
+    window.localStorage.setItem("playschool-students", "demo");
+    window.localStorage.setItem("lexis-expenses-v1", "demo");
+    window.localStorage.setItem("production-unrelated-key", "keep");
+
+    clearDemoData();
+
+    expect(window.localStorage.getItem("playschool-students")).toBeNull();
+    expect(window.localStorage.getItem("lexis-expenses-v1")).toBeNull();
+    expect(window.localStorage.getItem("production-unrelated-key")).toBe("keep");
   });
 
   it("uses only a DEMO role after enabling local demo", () => {

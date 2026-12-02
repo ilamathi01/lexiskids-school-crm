@@ -7,7 +7,12 @@ import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
 
-import { clearAuthenticationSession, clearLocalDemo, hasLocalDemoSession } from "@/lib/local-demo";
+import {
+  clearAuthenticationSession,
+  clearDemoData,
+  clearLocalDemo,
+  hasLocalDemoSession,
+} from "@/lib/local-demo";
 
 export function useLogout() {
   const queryClient = useQueryClient();
@@ -58,6 +63,7 @@ export function useLogout() {
       // Clear both Local Demo and API authentication state.
       clearLocalDemo();
       clearAuthenticationSession();
+      clearDemoData();
 
       // Remove cached user-specific application data.
       queryClient.clear();

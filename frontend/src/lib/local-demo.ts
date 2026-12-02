@@ -118,6 +118,37 @@ export function clearAuthenticationSession(): void {
   window.sessionStorage.removeItem(sessionKey);
 }
 
+export function clearDemoData(): void {
+  if (typeof window === "undefined") return;
+  const demoKeys = [
+    "playschool-students",
+    "playschool-attendance-records",
+    "playschool-enquiries",
+    "lexis-expenses-v1",
+    "playschool-daycare-register",
+    "demo_parents",
+  ];
+  for (const key of demoKeys) {
+    window.localStorage.removeItem(key);
+  }
+}
+
+export function startRegisteredSession(
+  token: string,
+  username: string,
+  role: "ADMIN" | "TEACHER" | "OFFICE",
+): void {
+  if (!token?.trim()) {
+    throw new Error("Authentication token is missing.");
+  }
+  clearLocalDemo();
+  clearAuthenticationSession();
+  clearDemoData();
+  window.sessionStorage.setItem(tokenKey, token);
+  window.sessionStorage.setItem(usernameKey, username);
+  window.sessionStorage.setItem(roleKey, role);
+}
+
 /** Clear demo opt-in/session without deleting normal staff sessions. */
 export function clearLocalDemo(): void {
   if (typeof window === "undefined") return;
