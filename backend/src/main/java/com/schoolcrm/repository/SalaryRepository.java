@@ -11,6 +11,8 @@ public interface SalaryRepository extends JpaRepository<Salary, Long> {
 
     List<Salary> findByStaffId(Long staffId);
 
+    boolean existsByStaffId(Long staffId);
+
     List<Salary> findByYear(Integer year);
 
     List<Salary> findByMonthIgnoreCase(String month);

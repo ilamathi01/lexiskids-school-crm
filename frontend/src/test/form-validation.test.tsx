@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AdmissionsModule } from "@/components/admissions/Admissions";
 import { StudentForm } from "@/components/students/StudentForm";
 import { createEnquiry, deleteEnquiry, loadEnquiries, updateEnquiry } from "@/lib/enquiry-store";
+import { loadParents } from "@/lib/parent-store";
 
 vi.mock("@/lib/enquiry-store", () => ({
   createEnquiry: vi.fn(),
@@ -11,12 +12,19 @@ vi.mock("@/lib/enquiry-store", () => ({
   updateEnquiry: vi.fn(),
 }));
 
+vi.mock("@/lib/parent-store", () => ({
+  loadParents: vi.fn(),
+}));
+
 describe("admission and student form validation", () => {
   beforeEach(() => {
     vi.mocked(createEnquiry).mockReset();
     vi.mocked(deleteEnquiry).mockReset();
     vi.mocked(loadEnquiries).mockReset().mockResolvedValue([]);
     vi.mocked(updateEnquiry).mockReset();
+    vi.mocked(loadParents).mockResolvedValue([
+      { id: 1, name: "Asha", phone: "", whatsappNumber: "", email: "", address: "" },
+    ]);
   });
 
   afterEach(cleanup);
@@ -69,6 +77,8 @@ describe("admission and student form validation", () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<StudentForm onClose={vi.fn()} onSave={onSave} />);
 
+    await screen.findByRole("option", { name: /Asha/ });
+    fireEvent.change(screen.getByLabelText("Parent / guardian"), { target: { value: "1" } });
     fireEvent.click(screen.getByRole("button", { name: "Save Student" }));
     const name = screen.getByLabelText("Student name", { exact: false });
     expect(name).toHaveAttribute("aria-invalid", "true");

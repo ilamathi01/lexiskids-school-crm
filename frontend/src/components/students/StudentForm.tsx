@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { classes, type Student, type ClassName } from "@/data/students";
 import { Field, inputCls, PrimaryButton, Sheet } from "@/components/shell/ui";
+import { loadParents, type Parent } from "@/lib/parent-store";
 
 function inputDate(value: string) {
   return /^\d{2}\/\d{2}\/\d{4}$/.test(value)
@@ -41,6 +42,25 @@ export function StudentForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [parents, setParents] = useState<Parent[]>([]);
+  const [parentsLoading, setParentsLoading] = useState(true);
+  const [parentsError, setParentsError] = useState("");
+  useEffect(() => {
+    let active = true;
+    loadParents()
+      .then((loadedParents) => {
+        if (active) setParents(loadedParents);
+      })
+      .catch(() => {
+        if (active) setParentsError("Could not load parents from the server. Refresh to retry.");
+      })
+      .finally(() => {
+        if (active) setParentsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const updateText = (key: string, value: string) => {
     setForm((current) => ({ ...current, [key]: value }));
     setFieldErrors((current) => ({ ...current, [key]: "" }));
@@ -72,6 +92,7 @@ export function StudentForm({
           e.preventDefault();
           const errors: Record<string, string> = {};
           if (!form.name.trim()) errors.name = "Enter the student's name.";
+          if (!form.parentId) errors.parentId = "Select a parent or guardian.";
           for (const [key, label] of [
             ["phone", "Phone"],
             ["whatsapp", "WhatsApp"],
@@ -134,7 +155,52 @@ export function StudentForm({
         ))}
         {text("gender", "Gender")}
         {text("admissionNumber", "Admission number")}
-        {text("parent", "Parent / guardian name")}
+        <Field
+          t="Parent / guardian"
+          error={parentsError || fieldErrors.parentId}
+          errorId="student-parentId-error"
+        >
+          <select
+            className={inputCls}
+            id="student-parentId"
+            value={form.parentId ? String(form.parentId) : ""}
+            disabled={parentsLoading || Boolean(parentsError)}
+            required
+            aria-invalid={Boolean(parentsError || fieldErrors.parentId)}
+            aria-describedby={
+              parentsError || fieldErrors.parentId ? "student-parentId-error" : undefined
+            }
+            onChange={(e) => {
+              const parent = parents.find((candidate) => String(candidate.id) === e.target.value);
+              setForm((current) => ({
+                ...current,
+                parentId: parent?.id,
+                parent: parent?.name ?? "",
+                phone: parent?.phone ?? "",
+                whatsapp: parent?.whatsappNumber ?? "",
+              }));
+              setFieldErrors((current) => ({ ...current, parentId: "" }));
+            }}
+          >
+            <option value="">
+              {parentsLoading
+                ? "Loading parents…"
+                : parents.length
+                  ? "Select a parent or guardian"
+                  : "No parents available"}
+            </option>
+            {parents.map((parent) => (
+              <option key={parent.id} value={parent.id}>
+                {parent.name} · {parent.phone}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {!parentsLoading && !parentsError && parents.length === 0 && (
+          <p role="alert" className="text-[13px] text-expense">
+            Add a parent or guardian before adding a student.
+          </p>
+        )}
         {text("guardianRelationship", "Guardian relationship")}
         {text("phone", "Phone", "tel")}
         {text("whatsapp", "WhatsApp", "tel")}

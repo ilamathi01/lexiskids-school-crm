@@ -27,6 +27,15 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void reportsStaffDeletionConflict() {
+        ResponseEntity<Map<String, String>> response =
+                new GlobalExceptionHandler().handleStaffInUse(new StaffInUseException());
+
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertEquals(new StaffInUseException().getMessage(), response.getBody().get("error"));
+    }
+
+    @Test
     void wrapsFieldValidationErrorsInTheStandardErrorShape() throws Exception {
         Method method = SampleRequest.class.getDeclaredMethod("submit", String.class);
         MethodParameter parameter = new MethodParameter(method, 0);

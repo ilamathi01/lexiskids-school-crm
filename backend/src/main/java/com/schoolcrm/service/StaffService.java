@@ -4,7 +4,10 @@ package com.schoolcrm.service;
 import com.schoolcrm.entity.Staff;
 import com.schoolcrm.exception.StaffNotFoundException;
 import com.schoolcrm.exception.DuplicateEmailException;
+import com.schoolcrm.exception.StaffInUseException;
+import com.schoolcrm.repository.SalaryRepository;
 import com.schoolcrm.repository.StaffRepository;
+import com.schoolcrm.repository.TeacherClassRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,9 +19,14 @@ import java.util.List;
 public class StaffService {
 
     private final StaffRepository staffRepository;
+    private final SalaryRepository salaryRepository;
+    private final TeacherClassRepository teacherClassRepository;
 
-    public StaffService(StaffRepository staffRepository) {
+    public StaffService(StaffRepository staffRepository, SalaryRepository salaryRepository,
+                        TeacherClassRepository teacherClassRepository) {
         this.staffRepository = staffRepository;
+        this.salaryRepository = salaryRepository;
+        this.teacherClassRepository = teacherClassRepository;
     }
 
     @Transactional(readOnly = true)
@@ -154,8 +162,10 @@ public class StaffService {
 
         Staff existing = getStaffById(id);
 
-        // Soft delete
-        existing.setActive(0);
+        if (salaryRepository.existsByStaffId(id) || teacherClassRepository.existsByStaffId(id)) {
+            throw new StaffInUseException();
+        }
+        staffRepository.delete(existing);
     }
 
     private void normalizeEmail(Staff staff) {

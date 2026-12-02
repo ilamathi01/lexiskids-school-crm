@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiRequest } from "@/api";
-import { addStaff, loadStaff, newStaff, saveStaff } from "@/lib/staff-store";
+import { addStaff, deleteStaff, loadStaff, newStaff, saveStaff } from "@/lib/staff-store";
 
 vi.mock("@/api", () => ({
   apiRequest: vi.fn(),
@@ -99,5 +99,15 @@ describe("backend staff store", () => {
       expect.objectContaining({ method: "PUT" }),
     );
     expect(updated.basic).toBe(30000);
+  });
+
+  it("deletes a persisted staff record and propagates errors", async () => {
+    request.mockResolvedValueOnce(undefined as never);
+    await deleteStaff("12");
+    expect(request).toHaveBeenCalledWith("/staff/12", { method: "DELETE" });
+
+    request.mockRejectedValueOnce(new Error("Staff has linked records"));
+    await expect(deleteStaff("12")).rejects.toThrow("Staff has linked records");
+    await expect(deleteStaff("T12")).rejects.toThrow("invalid ID");
   });
 });

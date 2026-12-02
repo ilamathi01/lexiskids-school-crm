@@ -1,0 +1,51 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StaffModule } from "@/components/staff/Staff";
+import { deleteStaff, loadStaff, normalizeStaff } from "@/lib/staff-store";
+import { toast } from "sonner";
+
+vi.mock("@/lib/staff-store", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/staff-store")>()),
+  loadStaff: vi.fn(),
+  deleteStaff: vi.fn(),
+}));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+describe("staff deletion", () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    vi.mocked(loadStaff).mockResolvedValue({
+      staff: [normalizeStaff("12", { name: "Rani", phone: "9876543210" })],
+      canManage: true,
+    });
+    vi.mocked(deleteStaff).mockReset();
+    vi.mocked(toast.error).mockClear();
+  });
+
+  afterEach(cleanup);
+
+  async function openConfirmation() {
+    fireEvent.click(await screen.findByRole("button", { name: /Rani/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete Staff" }));
+    return screen.getByRole("dialog", { name: "Delete staff?" });
+  }
+
+  it("deletes only after confirmation and removes the profile", async () => {
+    vi.mocked(deleteStaff).mockResolvedValue();
+    render(<StaffModule />);
+    const dialog = await openConfirmation();
+    expect(deleteStaff).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(deleteStaff).toHaveBeenCalledWith("12"));
+    await waitFor(() => expect(screen.queryByText("Rani")).not.toBeInTheDocument());
+  });
+
+  it("keeps the profile when deletion fails", async () => {
+    vi.mocked(deleteStaff).mockRejectedValue(new Error("Linked salary records"));
+    render(<StaffModule />);
+    const dialog = await openConfirmation();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Linked salary records"));
+    expect(screen.getByRole("dialog", { name: "Rani" })).toBeInTheDocument();
+  });
+});

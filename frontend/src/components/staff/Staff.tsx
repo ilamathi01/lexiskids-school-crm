@@ -5,6 +5,7 @@ import {
   Avatar,
   Card,
   Chip,
+  ConfirmDialog,
   Field,
   PageHeader,
   PrimaryButton,
@@ -18,6 +19,7 @@ import {
   addStaff,
   newStaff,
   createPayslip,
+  deleteStaff,
   defaultSalaryParts,
   listPayslips,
   loadStaff,
@@ -76,6 +78,8 @@ export function StaffModule() {
   const [tab, setTab] = useState<(typeof tabs)[number]>("Profiles");
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<StaffRecord | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<StaffRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [isNew, setIsNew] = useState(false);
   const [paying, setPaying] = useState<StaffRecord | null>(null);
   const [slipFor, setSlipFor] = useState<string | null>(null);
@@ -299,6 +303,15 @@ export function StaffModule() {
               Edit Profile
             </PrimaryButton>
           )}
+          {canManage && (
+            <PrimaryButton
+              variant="ghost"
+              className="w-full border border-border font-bold text-destructive"
+              onClick={() => setDeleteTarget(open)}
+            >
+              Delete Staff
+            </PrimaryButton>
+          )}
           <div className="text-[12px]">
             {(
               [
@@ -413,6 +426,34 @@ export function StaffModule() {
         />
       )}
       {historyFor && <PayslipHistory s={historyFor} onClose={() => setHistoryFor(null)} />}
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="Delete staff?"
+        description={
+          deleteTarget ? `Permanently delete ${deleteTarget.name}? This cannot be undone.` : ""
+        }
+        confirmLabel="Delete"
+        destructive
+        busy={deleting}
+        onCancel={() => {
+          if (!deleting) setDeleteTarget(null);
+        }}
+        onConfirm={async () => {
+          if (!deleteTarget || deleting) return;
+          setDeleting(true);
+          try {
+            await deleteStaff(deleteTarget.id);
+            setStaff((all) => all.filter((s) => s.id !== deleteTarget.id));
+            setOpenId(null);
+            setDeleteTarget(null);
+            toast.success("Staff deleted");
+          } catch (e) {
+            toast.error(errMsg(e));
+          } finally {
+            setDeleting(false);
+          }
+        }}
+      />
     </>
   );
 }

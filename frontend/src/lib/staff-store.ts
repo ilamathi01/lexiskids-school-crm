@@ -203,6 +203,13 @@ export async function addStaff(st: StaffRecord): Promise<StaffRecord> {
   return mapApiStaff(row);
 }
 
+export async function deleteStaff(id: string): Promise<void> {
+  const staffId = Number(id);
+  if (!Number.isSafeInteger(staffId) || staffId <= 0)
+    throw new Error("Staff record has an invalid ID.");
+  await apiRequest<void>(`/staff/${staffId}`, { method: "DELETE" });
+}
+
 export function newStaff(existing: StaffRecord[]): StaffRecord {
   const next = Math.max(0, ...existing.map((x) => Number(x.id.replace(/\D/g, "")) || 0)) + 1;
   return normalizeStaff(`T${next}`, {

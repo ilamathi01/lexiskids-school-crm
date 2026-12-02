@@ -94,7 +94,7 @@ public class StaffController {
                 staffService.changeActiveStatus(id, active));
     }
 
-    // SOFT DELETE
+    // DELETE
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteStaff(
             @PathVariable Long id) {

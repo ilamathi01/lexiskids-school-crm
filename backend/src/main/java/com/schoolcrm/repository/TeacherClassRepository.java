@@ -10,4 +10,6 @@ public interface TeacherClassRepository
         extends JpaRepository<TeacherClass, Long> {
 
     List<TeacherClass> findByStaffId(Long staffId);
+
+    boolean existsByStaffId(Long staffId);
 }
