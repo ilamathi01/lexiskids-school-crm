@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDashboardMoney } from "@/routes/_authenticated/index";
+import { formatDashboardMoney } from "@/lib/dashboard";
 
 describe("dashboard financial summary", () => {
   it("formats rupee totals for the dashboard", () => {

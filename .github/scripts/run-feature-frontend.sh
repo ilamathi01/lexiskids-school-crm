@@ -19,6 +19,6 @@ while IFS= read -r file || [[ -n "$file" ]]; do
 done < "$MANIFEST"
 if [[ ${#tests[@]} -eq 0 ]]; then
   echo "BLOCKED: No dedicated frontend test files are mapped for '$FEATURE'."
-  exit 0
+  exit 2
 fi
 npx vitest run "${tests[@]}"

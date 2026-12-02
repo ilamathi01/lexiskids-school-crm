@@ -1,0 +1,1 @@
+{"feature":"reports","sourcePaths":["backend/src/main/java/com/schoolcrm/controller/ReportController.java","backend/src/main/java/com/schoolcrm/service/ReportService.java"],"testPaths":["backend/src/test/java/com/schoolcrm/SchoolCrmBackendApplicationTests.java"],"testCommand":"./mvnw --batch-mode clean test","categories":["context","shared-backend"],"validationStatus":"PARTIAL"}

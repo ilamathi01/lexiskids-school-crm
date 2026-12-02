@@ -13,11 +13,11 @@ echo "NOTE: This repository currently has limited backend test coverage. Maven e
 MANIFEST="$CONFIG/test-manifest.json"
 if [[ ! -f "$MANIFEST" ]]; then
   echo "BLOCKED: No backend test manifest exists for '$FEATURE'."
-  exit 0
+  exit 2
 fi
 if ! grep -q '"testPaths"[[:space:]]*:[[:space:]]*\[[^]]*[^[:space:]\]]' "$MANIFEST"; then
   echo "BLOCKED: No dedicated backend test files are mapped for '$FEATURE'."
-  exit 0
+  exit 2
 fi
 if [[ -f mvnw ]]; then bash ./mvnw test
 elif command -v mvn >/dev/null 2>&1; then mvn test
