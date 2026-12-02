@@ -1,10 +1,12 @@
+import type { ModuleId } from "@/components/shell/module-types";
+
 export type UserRole = "ADMIN" | "TEACHER" | "OFFICE" | "DEMO";
 
 export const PUBLIC_REGISTRATION_ROLES = ["ADMIN", "TEACHER", "OFFICE"] as const;
 
 export type PublicRegistrationRole = (typeof PUBLIC_REGISTRATION_ROLES)[number];
 
-export const ROLE_MODULES: Record<UserRole, string[]> = {
+export const ROLE_MODULES: Record<UserRole, readonly ModuleId[]> = {
   ADMIN: [
     "dashboard",
     "students",
@@ -20,7 +22,7 @@ export const ROLE_MODULES: Record<UserRole, string[]> = {
 
   TEACHER: ["dashboard", "students", "attendance", "reports", "calendar"],
 
-  OFFICE: ["dashboard", "admissions", "fees", "attendance", "messages", "calendar"],
+  OFFICE: ["dashboard", "students", "admissions", "fees", "attendance", "messages", "calendar"],
 
   DEMO: [
     "dashboard",
@@ -57,7 +59,7 @@ export function canAccessModule(moduleId: string): boolean {
 
   if (!role) return false;
 
-  return ROLE_MODULES[role].includes(moduleId);
+  return ROLE_MODULES[role].some((id) => id === moduleId);
 }
 
 export function isPublicRole(role: string | null | undefined): boolean {

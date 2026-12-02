@@ -15,8 +15,7 @@ import { AttendanceModule } from "@/components/attendance/Attendance";
 
 import { apiRequest } from "@/api";
 import { hasLocalDemoSession } from "@/lib/local-demo";
-
-type UserRole = "ADMIN" | "TEACHER" | "OFFICE" | "DEMO";
+import { getCurrentRole, ROLE_MODULES, type UserRole } from "@/lib/role-permissions";
 
 type DashboardSummary = {
   date?: string;
@@ -29,56 +28,6 @@ type DashboardSummary = {
   monthlyExpenses?: number;
   monthlyBalance?: number;
 };
-
-const ROLE_MODULES: Record<UserRole, readonly ModuleId[]> = {
-  ADMIN: [
-    "dashboard",
-    "students",
-    "admissions",
-    "attendance",
-    "fees",
-    "expenses",
-    "staff",
-    "calendar",
-    "reports",
-    "messages",
-  ],
-
-  TEACHER: ["dashboard", "students", "attendance", "calendar", "reports"],
-
-  OFFICE: ["dashboard", "admissions", "fees", "attendance", "messages", "calendar"],
-
-  DEMO: [
-    "dashboard",
-    "students",
-    "admissions",
-    "attendance",
-    "fees",
-    "expenses",
-    "staff",
-    "calendar",
-    "reports",
-    "messages",
-  ],
-};
-
-function getStoredRole(): UserRole | null {
-  if (typeof window === "undefined") {
-    return null;
-  }
-
-  const role = window.sessionStorage
-    .getItem("schoolCrmRole")
-    ?.trim()
-    .toUpperCase()
-    .replace(/^ROLE_/, "");
-
-  if (role === "ADMIN" || role === "TEACHER" || role === "OFFICE" || role === "DEMO") {
-    return role;
-  }
-
-  return null;
-}
 
 function hasSession(): boolean {
   if (typeof window === "undefined") {
@@ -138,7 +87,7 @@ function Index() {
   const search = Route.useSearch();
 
   useEffect(() => {
-    const role = getStoredRole();
+    const role = getCurrentRole();
 
     if (!hasSession() || !role) {
       void navigate({
@@ -156,7 +105,7 @@ function Index() {
     }
   }, [navigate]);
 
-  const role = getStoredRole();
+  const role = getCurrentRole();
 
   if (!hasSession() || !role || role === "DEMO") {
     return null;
@@ -169,7 +118,7 @@ export function CrmScreen({ m, tab }: { m?: string; tab?: string }) {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const role = getStoredRole();
+  const role = getCurrentRole();
   const isDemoRoute = location.pathname === "/demo";
 
   const validSession =

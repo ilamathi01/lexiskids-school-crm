@@ -4,51 +4,12 @@ import { LayoutGrid, X, PanelLeftClose, PanelLeftOpen, LogOut } from "lucide-rea
 
 import { PrimaryButton } from "@/components/shell/ui";
 import { useLogout } from "@/hooks/use-logout";
+import { getCurrentRole, ROLE_MODULES } from "@/lib/role-permissions";
 import { modules } from "./module-config";
 import type { ModuleId, ModuleItem } from "./module-types";
 import { hasLocalDemoSession } from "@/lib/local-demo";
 
 export type { ModuleId } from "./module-types";
-
-type UserRole = "ADMIN" | "TEACHER" | "OFFICE" | "DEMO";
-
-/**
- * Role-based navigation permissions.
- *
- * These permissions control frontend navigation only.
- * Backend APIs must independently enforce authorization.
- */
-const ROLE_MODULES: Record<UserRole, readonly ModuleItem["id"][]> = {
-  ADMIN: [
-    "dashboard",
-    "students",
-    "admissions",
-    "attendance",
-    "fees",
-    "expenses",
-    "staff",
-    "calendar",
-    "reports",
-    "messages",
-  ],
-
-  TEACHER: ["dashboard", "students", "attendance", "calendar", "reports"],
-
-  OFFICE: ["dashboard", "admissions", "fees", "attendance", "messages", "calendar"],
-
-  DEMO: [
-    "dashboard",
-    "students",
-    "attendance",
-    "fees",
-    "admissions",
-    "expenses",
-    "staff",
-    "calendar",
-    "reports",
-    "messages",
-  ],
-};
 
 /**
  * Mobile bottom navigation modules.
@@ -56,31 +17,10 @@ const ROLE_MODULES: Record<UserRole, readonly ModuleItem["id"][]> = {
 const bottomIds: ModuleItem["id"][] = ["dashboard", "attendance", "fees", "admissions"];
 
 /**
- * Read and validate authenticated user role.
- */
-function getUserRole(): UserRole | null {
-  if (typeof window === "undefined") {
-    return null;
-  }
-
-  const role = window.sessionStorage
-    .getItem("schoolCrmRole")
-    ?.trim()
-    .toUpperCase()
-    .replace(/^ROLE_/, "");
-
-  if (role === "ADMIN" || role === "TEACHER" || role === "OFFICE" || role === "DEMO") {
-    return role;
-  }
-
-  return null;
-}
-
-/**
  * Get modules accessible to the current role.
  */
 function getAllowedModules(): ModuleItem[] {
-  const role = getUserRole();
+  const role = getCurrentRole();
 
   if (!role) {
     return [];
