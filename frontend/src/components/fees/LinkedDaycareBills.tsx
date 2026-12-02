@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Card, Field, PrimaryButton, Sheet, inputCls } from "@/components/shell/ui";
-import { balanceOf, initialFees, inr, paymentMethods } from "@/data/fees";
+import { inr, paymentMethods } from "@/data/fees";
 import {
   billCare,
   careBalance,
@@ -274,16 +274,6 @@ export function LinkedDaycareBills({ studentId }: { studentId?: string } = {}) {
             Amount received: {inr(receipt.payment.amount)}
           </p>
           <p className="text-[12px]">Daycare outstanding: {inr(careBalance(receipt.visit))}</p>
-          <p className="text-[12px]">
-            Overall outstanding:{" "}
-            {inr(
-              initialFees
-                .filter((f) => f.studentId === receipt.visit.studentId)
-                .reduce((n, f) => n + balanceOf(f), 0) +
-                careTotals(data.visits.filter((v) => v.studentId === receipt.visit.studentId))
-                  .pending,
-            )}
-          </p>
           <PrimaryButton onClick={() => window.print()}>Print receipt</PrimaryButton>
           <PrimaryButton onClick={() => setReceipt(null)}>Done</PrimaryButton>
         </Sheet>

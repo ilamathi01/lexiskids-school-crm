@@ -1,5 +1,4 @@
 import { Component, Suspense, useEffect, useState, type ReactNode } from "react";
-import { useLocation } from "@tanstack/react-router";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, CalendarDays, MapPin, Clock, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
@@ -87,16 +86,6 @@ class CalendarError extends Component<
 }
 export function CalendarModule() {
   const client = useQueryClient();
-  const location = useLocation();
-  if (location.pathname === "/demo")
-    return (
-      <>
-        <PageHeader title="Calendar" />
-        <div className="page-content pt-3 text-sm text-muted-foreground">
-          Sign in to view and save Calendar events.
-        </div>
-      </>
-    );
   return (
     <CalendarError
       retry={() => {

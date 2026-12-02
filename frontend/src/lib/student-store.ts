@@ -1,9 +1,5 @@
-import { initialStudents, type Student } from "@/data/students";
-import { demoStudents } from "@/lib/demo-data";
+import type { Student } from "@/data/students";
 import { apiRequest } from "@/api";
-import { hasLocalDemoSession } from "@/lib/local-demo";
-
-const STORAGE_KEY = "playschool-students";
 
 type StudentWithParent = Student & {
   parentId?: number;
@@ -41,39 +37,10 @@ export type StudentCreateInput = {
   daycare: boolean;
 };
 
-function isDemoMode(): boolean {
-  return typeof window !== "undefined" && hasLocalDemoSession();
-}
-
 function getToken(): string | undefined {
   if (typeof window === "undefined") return undefined;
 
   return sessionStorage.getItem("schoolCrmToken") ?? undefined;
-}
-
-function readDemoStudents(): Student[] {
-  if (typeof window === "undefined") {
-    return initialStudents;
-  }
-
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-
-    if (!saved) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(demoStudents));
-      return demoStudents;
-    }
-
-    const parsed: unknown = JSON.parse(saved);
-
-    return Array.isArray(parsed) ? (parsed as Student[]) : demoStudents;
-  } catch {
-    return demoStudents;
-  }
-}
-
-function writeDemoStudents(students: Student[]): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(students));
 }
 
 function mapApiStudent(dto: StudentApiResponse): Student {
@@ -135,10 +102,6 @@ function toCreateInput(student: StudentWithParent): StudentCreateInput {
 }
 
 export async function loadStudents(): Promise<Student[]> {
-  if (isDemoMode()) {
-    return readDemoStudents();
-  }
-
   const response = await apiRequest<StudentApiResponse[]>("/students", {
     method: "GET",
     token: getToken(),
@@ -148,31 +111,6 @@ export async function loadStudents(): Promise<Student[]> {
 }
 
 export async function createStudent(input: StudentCreateInput): Promise<Student> {
-  if (isDemoMode()) {
-    const students = readDemoStudents();
-
-    const newStudent: Student = {
-      id: `DEMO-${crypto.randomUUID()}`,
-      name: input.name,
-      className: input.className,
-      dob: input.dob,
-      joined: input.joined,
-      parent: "",
-      phone: "",
-      whatsapp: "",
-      emergency: input.emergency,
-      status: input.status,
-      documents: input.documents,
-      activities: input.activities,
-      daycare: input.daycare,
-      parentId: input.parentId,
-    } as Student;
-
-    writeDemoStudents([...students, newStudent]);
-
-    return newStudent;
-  }
-
   const response = await apiRequest<StudentApiResponse>("/students", {
     method: "POST",
     token: getToken(),
@@ -183,35 +121,6 @@ export async function createStudent(input: StudentCreateInput): Promise<Student>
 }
 
 export async function updateStudent(id: string, input: StudentCreateInput): Promise<Student> {
-  if (isDemoMode()) {
-    const students = readDemoStudents();
-    const index = students.findIndex((s) => s.id === id);
-
-    if (index === -1) {
-      throw new Error("Student not found.");
-    }
-
-    const updated = {
-      ...students[index],
-      name: input.name,
-      className: input.className,
-      dob: input.dob,
-      joined: input.joined,
-      emergency: input.emergency,
-      status: input.status,
-      documents: input.documents,
-      activities: input.activities,
-      daycare: input.daycare,
-      parentId: input.parentId,
-    } as Student;
-
-    const next = [...students];
-    next[index] = updated;
-    writeDemoStudents(next);
-
-    return updated;
-  }
-
   const response = await apiRequest<StudentApiResponse>(`/students/${encodeURIComponent(id)}`, {
     method: "PUT",
     token: getToken(),
@@ -222,14 +131,6 @@ export async function updateStudent(id: string, input: StudentCreateInput): Prom
 }
 
 export async function deleteStudent(id: string): Promise<void> {
-  if (isDemoMode()) {
-    const students = readDemoStudents();
-
-    writeDemoStudents(students.filter((s) => s.id !== id));
-
-    return;
-  }
-
   await apiRequest<void>(`/students/${encodeURIComponent(id)}`, {
     method: "DELETE",
     token: getToken(),
@@ -241,11 +142,6 @@ export async function deleteStudent(id: string): Promise<void> {
  * In production, this reconciles the list through API CRUD operations.
  */
 export async function saveStudents(nextStudents: Student[]): Promise<void> {
-  if (isDemoMode()) {
-    writeDemoStudents(nextStudents);
-    return;
-  }
-
   const currentStudents = await loadStudents();
   const nextIds = new Set(nextStudents.map((s) => s.id));
   const currentIds = new Set(currentStudents.map((s) => s.id));

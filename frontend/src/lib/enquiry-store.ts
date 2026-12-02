@@ -1,35 +1,10 @@
 import { apiRequest } from "@/api";
-import { hasLocalDemoSession } from "@/lib/local-demo";
-import { initialEnquiries, stages, type Enquiry, type Stage } from "@/data/enquiries";
-
-const STORAGE_KEY = "playschool-enquiries";
-
-function demoMode() {
-  return typeof window !== "undefined" && hasLocalDemoSession();
-}
+import { stages, type Enquiry, type Stage } from "@/data/enquiries";
 
 function token() {
   return typeof window === "undefined"
     ? undefined
     : (window.sessionStorage.getItem("schoolCrmToken") ?? undefined);
-}
-
-function readDemo(): Enquiry[] {
-  try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (!stored) {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(initialEnquiries));
-      return initialEnquiries;
-    }
-    const value: unknown = JSON.parse(stored);
-    return Array.isArray(value) ? (value as Enquiry[]) : initialEnquiries;
-  } catch {
-    return initialEnquiries;
-  }
-}
-
-function writeDemo(rows: Enquiry[]) {
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
 }
 
 function normalizeStage(value: string): Stage {
@@ -47,7 +22,6 @@ function validate(input: Omit<Enquiry, "id"> | Enquiry) {
 }
 
 export async function loadEnquiries(): Promise<Enquiry[]> {
-  if (demoMode()) return readDemo();
   const rows = await apiRequest<Array<Record<string, unknown>>>("/enquiries", { token: token() });
   return rows.map((row) => ({
     id: String(row.id),
@@ -90,11 +64,6 @@ function payload(enquiry: Omit<Enquiry, "id"> | Enquiry) {
 
 export async function createEnquiry(enquiry: Omit<Enquiry, "id">): Promise<Enquiry> {
   validate(enquiry);
-  if (demoMode()) {
-    const created = { ...enquiry, id: `E${crypto.randomUUID()}` };
-    writeDemo([created, ...readDemo()]);
-    return created;
-  }
   const row = await apiRequest<Record<string, unknown>>("/enquiries", {
     method: "POST",
     token: token(),
@@ -105,12 +74,6 @@ export async function createEnquiry(enquiry: Omit<Enquiry, "id">): Promise<Enqui
 
 export async function updateEnquiry(enquiry: Enquiry): Promise<Enquiry> {
   validate(enquiry);
-  if (demoMode()) {
-    const rows = readDemo();
-    if (!rows.some((row) => row.id === enquiry.id)) throw new Error("Enquiry not found.");
-    writeDemo(rows.map((row) => (row.id === enquiry.id ? enquiry : row)));
-    return enquiry;
-  }
   await apiRequest(`/enquiries/${encodeURIComponent(enquiry.id)}`, {
     method: "PUT",
     token: token(),
@@ -120,10 +83,6 @@ export async function updateEnquiry(enquiry: Enquiry): Promise<Enquiry> {
 }
 
 export async function deleteEnquiry(id: string): Promise<void> {
-  if (demoMode()) {
-    writeDemo(readDemo().filter((row) => row.id !== id));
-    return;
-  }
   await apiRequest<void>(`/enquiries/${encodeURIComponent(id)}`, {
     method: "DELETE",
     token: token(),

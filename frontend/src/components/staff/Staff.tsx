@@ -105,8 +105,8 @@ export function StaffModule() {
       );
   }, [isAdmin]);
   const persist = async (s: StaffRecord) => {
-    await saveStaff(s);
-    setStaff((all) => all.map((x) => (x.id === s.id ? s : x)));
+    const saved = await saveStaff(s);
+    setStaff((all) => all.map((x) => (x.id === saved.id ? saved : x)));
   };
   const open = staff.find((s) => s.id === openId);
   const visibleTabs = canManage
@@ -174,6 +174,11 @@ export function StaffModule() {
                 </Card>
               </button>
             ))}
+            {!loading && !loadError && staff.length === 0 && (
+              <p className="py-6 text-center text-[13px] text-muted-foreground">
+                No staff records found. Add a staff profile to get started.
+              </p>
+            )}
           </div>
         )}
         {tab === "Attendance" && (
@@ -375,12 +380,12 @@ export function StaffModule() {
           }}
           onSave={async (s) => {
             if (isNew) {
-              await addStaff(s);
-              setStaff((all) => [...all, s]);
+              const added = await addStaff(s);
+              setStaff((all) => [...all, added]);
+              setOpenId(added.id);
             } else await persist(s);
             setEditing(null);
             setIsNew(false);
-            setOpenId(s.id);
             toast.success(isNew ? "Staff added" : "Staff profile updated");
           }}
         />

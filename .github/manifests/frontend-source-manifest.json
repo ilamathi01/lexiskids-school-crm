@@ -1,5 +1,5 @@
 {
-  "authentication": ["frontend/src/routes/auth.tsx", "frontend/src/routes/signup.tsx", "frontend/src/routes/demo.tsx", "frontend/src/lib/local-demo.ts", "frontend/src/integrations/lovable/index.ts"],
+  "authentication": ["frontend/src/routes/auth.tsx", "frontend/src/routes/signup.tsx", "frontend/src/lib/auth-session.ts", "frontend/src/integrations/lovable/index.ts"],
   "dashboard": ["frontend/src/routes/_authenticated/index.tsx", "frontend/src/components/dashboard/Dashboard.tsx"],
   "students": ["frontend/src/components/students/Students.tsx", "frontend/src/components/students/StudentForm.tsx", "frontend/src/components/students/StudentDocuments.tsx", "frontend/src/lib/student-store.ts"],
   "admissions-enquiries": ["frontend/src/components/admissions/Admissions.tsx", "frontend/src/lib/enquiry-store.ts"],

@@ -1,9 +1,7 @@
-// Staff records and payslips persisted in the backend. Salary/bank fields are only
-// available to every signed-in user of the Staff module.
-import { supabase } from "@/integrations/supabase/client";
+// Staff records are loaded from authenticated backend APIs. Sensitive fields are Admin-only.
+import { apiRequest } from "@/api";
 import type { Json } from "@/integrations/supabase/types";
 import { workingDays, type Staff } from "@/data/staff";
-import { hasLocalDemoSession } from "@/lib/local-demo";
 
 export type StaffDoc = { name: string; path: string };
 export type StaffRecord = Staff & {
@@ -26,6 +24,7 @@ export type StaffRecord = Staff & {
   documents: StaffDoc[];
   notes: string;
   employeeId: string;
+  employmentType: string;
 };
 
 export type SalaryParts = {
@@ -104,6 +103,62 @@ export function normalizeStaff(id: string, raw: Record<string, unknown>): StaffR
     documents: Array.isArray(d.documents) ? (d.documents as StaffDoc[]) : [],
     notes: s(d.notes),
     employeeId: s(d.employeeId) || id,
+    employmentType: s(d.employmentType),
+  };
+}
+
+type StaffApiRecord = {
+  id: number;
+  staffCode: string;
+  name: string;
+  email?: string | null;
+  phone: string;
+  role?: string | null;
+  designation?: string | null;
+  department?: string | null;
+  address?: string | null;
+  emergencyContact?: string | null;
+  dateOfBirth?: string | null;
+  joinDate?: string | null;
+  employmentType?: string | null;
+  monthlySalary?: number | null;
+  active: number;
+};
+
+function mapApiStaff(row: StaffApiRecord): StaffRecord {
+  return normalizeStaff(String(row.id), {
+    name: row.name,
+    role: row.designation || row.role || "",
+    phone: row.phone,
+    joined: row.joinDate ?? "",
+    status: row.active === 1 ? "Active" : "Inactive",
+    basic: row.monthlySalary ?? 0,
+    email: row.email ?? "",
+    address: row.address ?? "",
+    dob: row.dateOfBirth ?? "",
+    department: row.department ?? "",
+    emergencyContact: row.emergencyContact ?? "",
+    employeeId: row.staffCode,
+    employmentType: row.employmentType ?? "",
+  });
+}
+
+function staffPayload(staff: StaffRecord) {
+  return {
+    staffCode: staff.employeeId.trim(),
+    name: staff.name.trim(),
+    email: staff.email.trim() || null,
+    phone: staff.phone.trim(),
+    role: staff.role.trim(),
+    designation: staff.role.trim(),
+    department: staff.department.trim() || null,
+    address: staff.address.trim() || null,
+    emergencyContact: staff.emergencyContact.trim() || null,
+    dateOfBirth: staff.dob || null,
+    joinDate: staff.joined || null,
+    employmentType: staff.employmentType || null,
+    monthlySalary: staff.basic,
+    active: staff.status === "Active" ? 1 : 0,
   };
 }
 
@@ -126,55 +181,26 @@ export function defaultSalaryParts(st: StaffRecord): SalaryParts {
 }
 
 export async function loadStaff(): Promise<{ staff: StaffRecord[]; canManage: boolean }> {
-  if (hasLocalDemoSession()) {
-    return { staff: [], canManage: false };
-  }
-  const { data: canManage, error: e1 } = await supabase.rpc("can_manage_staff");
-  if (e1) throw new Error(e1.message);
-  if (canManage) {
-    const { data, error } = await supabase.from("staff_records").select("id, details").order("id");
-    if (error) throw new Error(error.message);
-    return {
-      staff: (data ?? []).map((r) => normalizeStaff(r.id, r.details as Record<string, unknown>)),
-      canManage: true,
-    };
-  }
-  const { data, error } = await supabase.rpc("staff_directory");
-  if (error) throw new Error(error.message);
-  return {
-    staff: ((data ?? []) as { id: string; details: Json }[]).map((r) =>
-      normalizeStaff(r.id, r.details as Record<string, unknown>),
-    ),
-    canManage: false,
-  };
+  const rows = await apiRequest<StaffApiRecord[]>("/staff");
+  return { staff: rows.map(mapApiStaff), canManage: true };
 }
 
-export async function saveStaff(st: StaffRecord): Promise<void> {
-  if (hasLocalDemoSession()) {
-    throw new Error("Demo mode cannot modify staff or salary records.");
-  }
-  const { error, count } = await supabase
-    .from("staff_records")
-    .update(
-      { details: st as unknown as Json, updated_at: new Date().toISOString() },
-      { count: "exact" },
-    )
-    .eq("id", st.id);
-  if (error) throw new Error(error.message);
-  if (!count) throw new Error("You don't have permission to edit this staff record.");
+export async function saveStaff(st: StaffRecord): Promise<StaffRecord> {
+  const id = Number(st.id);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Staff record has an invalid ID.");
+  const row = await apiRequest<StaffApiRecord>(`/staff/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(staffPayload(st)),
+  });
+  return mapApiStaff(row);
 }
 
-export async function addStaff(st: StaffRecord): Promise<void> {
-  if (hasLocalDemoSession()) {
-    throw new Error("Demo mode cannot add staff records.");
-  }
-  const { error } = await supabase
-    .from("staff_records")
-    .insert({ id: st.id, details: st as unknown as Json });
-  if (error)
-    throw new Error(
-      error.message.includes("duplicate") ? "That staff ID already exists." : error.message,
-    );
+export async function addStaff(st: StaffRecord): Promise<StaffRecord> {
+  const row = await apiRequest<StaffApiRecord>("/staff", {
+    method: "POST",
+    body: JSON.stringify(staffPayload(st)),
+  });
+  return mapApiStaff(row);
 }
 
 export function newStaff(existing: StaffRecord[]): StaffRecord {
@@ -189,6 +215,7 @@ export function newStaff(existing: StaffRecord[]): StaffRecord {
 
 export async function uploadStaffFile(staffId: string, file: File): Promise<string> {
   if (file.size > 10 * 1024 * 1024) throw new Error("File must be 10 MB or smaller.");
+  const { supabase } = await import("@/integrations/supabase/client");
   const { data: u } = await supabase.auth.getUser();
   if (!u.user) throw new Error("Please sign in again.");
   const path = `${u.user.id}/${staffId}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
@@ -200,12 +227,14 @@ export async function uploadStaffFile(staffId: string, file: File): Promise<stri
 }
 
 export async function staffFileUrl(path: string): Promise<string> {
+  const { supabase } = await import("@/integrations/supabase/client");
   const { data, error } = await supabase.storage.from("staff-files").createSignedUrl(path, 600);
   if (error || !data) throw new Error(error?.message ?? "Could not open file.");
   return data.signedUrl;
 }
 
 export async function listPayslips(staffId: string): Promise<Payslip[]> {
+  const { supabase } = await import("@/integrations/supabase/client");
   const { data, error } = await supabase
     .from("staff_payslips")
     .select("*")
@@ -222,6 +251,7 @@ export async function createPayslip(
   existingRevision: number,
   reason: string,
 ): Promise<Payslip> {
+  const { supabase } = await import("@/integrations/supabase/client");
   const { data, error } = await supabase
     .from("staff_payslips")
     .insert({

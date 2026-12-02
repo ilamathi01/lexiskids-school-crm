@@ -5,18 +5,14 @@ import { classes, type ClassName, type Student } from "@/data/students";
 import { Avatar, Card, Chip, PageHeader, PrimaryButton, StatusPill } from "@/components/shell/ui";
 import { StudentForm } from "./StudentForm";
 import { StudentDocuments } from "./StudentDocuments";
-import { hasLocalDemoSession } from "@/lib/local-demo";
 import { toast } from "sonner";
 
 export function StudentsModule() {
   const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [demo, setDemo] = useState(false);
   useEffect(() => {
     let active = true;
-    const isDemo = hasLocalDemoSession();
-    setDemo(isDemo);
     loadStudents()
       .then((next) => {
         if (active) {
@@ -53,7 +49,6 @@ export function StudentsModule() {
   );
 
   const persist = async (student: Student) => {
-    if (demo) throw new Error("Sign in with a school account to save profiles.");
     const next = students.some((s) => s.id === student.id)
       ? students.map((s) => (s.id === student.id ? student : s))
       : [student, ...students];
@@ -64,16 +59,14 @@ export function StudentsModule() {
     toast.success("Student saved successfully");
   };
   if (selected)
-    return (
-      <StudentProfile s={selected} onBack={() => setSelected(null)} onSave={persist} demo={demo} />
-    );
+    return <StudentProfile s={selected} onBack={() => setSelected(null)} onSave={persist} />;
 
   return (
     <>
       <PageHeader
         title="Students"
         action={
-          <PrimaryButton disabled={loading || !!error || demo} onClick={() => setAdding(true)}>
+          <PrimaryButton disabled={loading || !!error} onClick={() => setAdding(true)}>
             + Add Student
           </PrimaryButton>
         }
@@ -172,12 +165,10 @@ function StudentProfile({
   s,
   onBack,
   onSave,
-  demo,
 }: {
   s: Student;
   onBack: () => void;
   onSave: (s: Student) => Promise<void>;
-  demo: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const tel = s.phone.replace(/\D/g, "");
@@ -187,11 +178,7 @@ function StudentProfile({
         title="Student profile"
         onBack={onBack}
         action={
-          <PrimaryButton
-            disabled={demo}
-            onClick={() => setEditing(true)}
-            className="flex items-center gap-2"
-          >
+          <PrimaryButton onClick={() => setEditing(true)} className="flex items-center gap-2">
             <Pencil className="h-4 w-4" />
             Edit
           </PrimaryButton>
@@ -252,13 +239,7 @@ function StudentProfile({
                 <span className="flex-1">{d} · Existing record</span>
               </div>
             ))}
-            {demo ? (
-              <p className="text-[13px] text-muted-foreground">
-                Sign in with a school account to manage private documents.
-              </p>
-            ) : (
-              <StudentDocuments student={s} />
-            )}
+            <StudentDocuments student={s} />
           </Section>
           {s.notes && (
             <Section title="Notes">

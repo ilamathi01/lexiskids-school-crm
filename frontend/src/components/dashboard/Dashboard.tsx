@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ChevronRight, LogOut } from "lucide-react";
-import { Link, useLocation } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { PrimaryButton } from "@/components/shell/ui";
 import { useLogout } from "@/hooks/use-logout";
 import {
@@ -31,10 +31,9 @@ function CardLink({
   instant?: boolean;
   children: ReactNode;
 }) {
-  const location = useLocation();
   return (
     <Link
-      to={location.pathname === "/demo" ? "/demo" : "/"}
+      to="/"
       search={to}
       aria-label={label}
       className={`${className} ${instant ? clickClsInstant : clickCls}`}

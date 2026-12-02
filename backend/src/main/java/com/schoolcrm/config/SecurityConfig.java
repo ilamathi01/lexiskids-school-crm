@@ -29,9 +29,9 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/", "/api/public/health", "/api/auth/demo-status").permitAll()
+                .requestMatchers(HttpMethod.GET, "/", "/api/public/health").permitAll()
                 .requestMatchers(HttpMethod.POST,
-                    "/api/auth/login", "/api/auth/demo-login", "/api/auth/register",
+                    "/api/auth/login", "/api/auth/register",
                     "/api/auth/verify-otp", "/api/auth/forgot-password",
                     "/api/auth/verify-reset-otp", "/api/auth/reset-password").permitAll()
 
@@ -50,7 +50,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.DELETE, "/api/attendance/**").hasRole("ADMIN")
                 .requestMatchers("/api/parents/**").hasAnyRole("ADMIN", "OFFICE")
                 .requestMatchers("/api/fees/**", "/api/fee-payments/**", "/api/daycare/**").hasAnyRole("ADMIN", "OFFICE")
-                .requestMatchers("/api/expenses/**", "/api/staff/**", "/api/salary/**").hasRole("ADMIN")
+                .requestMatchers("/api/expenses/**", "/api/staff/**", "/api/salaries/**").hasRole("ADMIN")
                 .requestMatchers("/api/enquiries/**", "/api/messages/**").hasAnyRole("ADMIN", "OFFICE")
                 .requestMatchers(HttpMethod.GET, "/api/calendar/**", "/api/reports/**").hasAnyRole("ADMIN", "TEACHER", "OFFICE")
                 .requestMatchers(HttpMethod.POST, "/api/calendar/**").hasAnyRole("ADMIN", "OFFICE")

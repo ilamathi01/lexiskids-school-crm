@@ -38,7 +38,6 @@
 - [x] Test attendance rules, billing calculations, persistence and signed-in desktop/mobile flows.
 # Login update
 - [x] Remove Google sign-in and improve existing email/password form.
-- [x] Add explicitly enabled localhost-only demo, isolated from live authentication.
 - [x] Verify invalid/valid login, refresh, logout, route protection, and mobile layout.
 # Branding and logout
 - [x] Update brand and add both logout controls.

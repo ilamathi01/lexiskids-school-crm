@@ -9,7 +9,6 @@ import org.springframework.web.bind.annotation.*;
 import com.schoolcrm.dto.LoginRequest;
 import com.schoolcrm.dto.LoginResponse;
 import com.schoolcrm.service.AuthService;
-import com.schoolcrm.service.DemoAuthService;
 
 import jakarta.validation.Valid;
 
@@ -18,14 +17,9 @@ import jakarta.validation.Valid;
 public class AuthController {
 
     private final AuthService authService;
-    private final DemoAuthService demoAuthService;
 
-    public AuthController(
-            AuthService authService,
-            DemoAuthService demoAuthService) {
-
+    public AuthController(AuthService authService) {
         this.authService = authService;
-        this.demoAuthService = demoAuthService;
     }
 
     @PostMapping("/login")
@@ -34,19 +28,6 @@ public class AuthController {
 
         return ResponseEntity.ok(
                 authService.login(request));
-    }
-
-    @PostMapping("/demo-login")
-    public ResponseEntity<LoginResponse> demoLogin(
-            @Valid @RequestBody LoginRequest request) {
-
-        return ResponseEntity.ok(
-                demoAuthService.login(request));
-    }
-
-    @GetMapping("/demo-status")
-    public DemoStatusResponse demoStatus() {
-        return new DemoStatusResponse(demoAuthService.isEnabled());
     }
 
     @ExceptionHandler(BadCredentialsException.class)
@@ -60,8 +41,5 @@ public class AuthController {
     }
 
     public record ErrorResponse(String message) {
-    }
-
-    public record DemoStatusResponse(boolean enabled) {
     }
 }

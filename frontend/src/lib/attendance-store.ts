@@ -1,7 +1,5 @@
 import { apiRequest } from "@/api";
-import { hasLocalDemoSession } from "@/lib/local-demo";
 import { loadStudents } from "@/lib/student-store";
-import { demoAttendance } from "@/lib/demo-data";
 
 export const attendanceStatuses = ["Present", "Absent", "Leave", "Late"] as const;
 export type AttendanceStatus = (typeof attendanceStatuses)[number];
@@ -22,28 +20,10 @@ type AttendanceApiRecord = {
   remarks?: string;
 };
 
-const key = "playschool-attendance-records";
-const isDemoMode = () => typeof window !== "undefined" && hasLocalDemoSession();
 const getToken = () =>
   typeof window === "undefined"
     ? undefined
     : (sessionStorage.getItem("schoolCrmToken") ?? undefined);
-
-function readLocalAttendance(): AttendanceRecord[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
-    return Array.isArray(raw)
-      ? raw.filter((record): record is AttendanceRecord =>
-          Boolean(
-            record && typeof record.date === "string" && attendanceStatuses.includes(record.status),
-          ),
-        )
-      : [];
-  } catch {
-    return [];
-  }
-}
 
 export function mergeAttendance(
   existing: AttendanceRecord[],
@@ -58,11 +38,6 @@ export function mergeAttendance(
 }
 
 export async function loadAttendance(): Promise<AttendanceRecord[]> {
-  if (isDemoMode()) {
-    const saved = readLocalAttendance();
-    return saved.length ? saved : demoAttendance;
-  }
-
   const [rows, students] = await Promise.all([
     apiRequest<AttendanceApiRecord[]>("/attendance", { token: getToken() }),
     loadStudents(),
@@ -96,12 +71,6 @@ export async function saveClassAttendance(
   className: string,
   records: AttendanceRecord[],
 ): Promise<AttendanceRecord[]> {
-  if (isDemoMode()) {
-    const next = mergeAttendance(readLocalAttendance(), date, className, records);
-    localStorage.setItem(key, JSON.stringify(next));
-    return next;
-  }
-
   const requestRecords = records.map((record) => {
     const studentId = Number(record.studentId);
     if (!Number.isSafeInteger(studentId) || studentId <= 0) {

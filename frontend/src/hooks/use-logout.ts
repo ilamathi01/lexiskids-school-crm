@@ -5,7 +5,7 @@ import { useNavigate, useRouter } from "@tanstack/react-router";
 
 import { toast } from "sonner";
 
-import { clearAuthenticationSession, clearDemoData, clearLocalDemo } from "@/lib/local-demo";
+import { clearAuthenticationSession } from "@/lib/auth-session";
 
 export function useLogout() {
   const queryClient = useQueryClient();
@@ -28,10 +28,7 @@ export function useLogout() {
     } catch (cause: unknown) {
       logoutError = cause;
     } finally {
-      // Clear both Local Demo and API authentication state.
-      clearLocalDemo();
       clearAuthenticationSession();
-      clearDemoData();
 
       // Remove cached user-specific application data.
       queryClient.clear();

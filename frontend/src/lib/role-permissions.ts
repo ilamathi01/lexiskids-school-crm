@@ -1,6 +1,6 @@
 import type { ModuleId } from "@/components/shell/module-types";
 
-export type UserRole = "ADMIN" | "TEACHER" | "OFFICE" | "DEMO";
+export type UserRole = "ADMIN" | "TEACHER" | "OFFICE";
 
 export const PUBLIC_REGISTRATION_ROLES = ["ADMIN", "TEACHER", "OFFICE"] as const;
 
@@ -23,19 +23,6 @@ export const ROLE_MODULES: Record<UserRole, readonly ModuleId[]> = {
   TEACHER: ["dashboard", "students", "attendance", "reports", "calendar"],
 
   OFFICE: ["dashboard", "students", "admissions", "fees", "attendance", "messages", "calendar"],
-
-  DEMO: [
-    "dashboard",
-    "students",
-    "admissions",
-    "attendance",
-    "fees",
-    "expenses",
-    "staff",
-    "calendar",
-    "reports",
-    "messages",
-  ],
 };
 
 export function getCurrentRole(): UserRole | null {
@@ -47,7 +34,7 @@ export function getCurrentRole(): UserRole | null {
     .toUpperCase()
     .replace(/^ROLE_/, "");
 
-  if (role === "ADMIN" || role === "TEACHER" || role === "OFFICE" || role === "DEMO") {
+  if (role === "ADMIN" || role === "TEACHER" || role === "OFFICE") {
     return role;
   }
 

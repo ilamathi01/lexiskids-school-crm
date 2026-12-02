@@ -6,23 +6,14 @@ import { careBalance, careTotals, useCareData } from "@/lib/daycare-store";
 import { LinkedDaycareBills } from "./LinkedDaycareBills";
 import { DaycarePaymentForm } from "./DaycarePaymentForm";
 import { validateDaycareSettings } from "@/lib/daycare-payment";
-import { hasLocalDemoSession } from "@/lib/local-demo";
 import { apiRequest } from "@/api";
-import { demoStudents } from "@/lib/demo-data";
+import { loadStudents } from "@/lib/student-store";
 
 import {
-  activities,
   balanceOf,
-  daycareBill,
-  daycareLogs,
   daycareRates,
   feeTypes,
-  fmtTime,
-  hoursBetween,
-  initialActivityPayments,
-  initialFees,
   inr,
-  months,
   paymentMethods,
   statusOf,
   type FeeRecord,
@@ -170,20 +161,17 @@ function SchoolFees() {
         setFeeLoading(true);
         setFeeError("");
 
-        if (hasLocalDemoSession()) {
-          if (active) setFees(initialFees);
-          return;
-        }
-
-        const rows = await apiRequest<Array<Record<string, unknown>>>("/fees");
+        const [rows, students] = await Promise.all([
+          apiRequest<Array<Record<string, unknown>>>("/fees"),
+          loadStudents(),
+        ]);
         if (!active) return;
+        const studentsById = new Map(students.map((student) => [student.id, student.name]));
         setFees(
           rows.map((row) => ({
             id: String(row.id),
             studentId: String(row.studentId),
-            studentName:
-              demoStudents.find((student) => student.id === String(row.studentId))?.name ??
-              `Student ${row.studentId}`,
+            studentName: studentsById.get(String(row.studentId)) ?? `Student ${row.studentId}`,
             className: String(row.className ?? ""),
             feeStructureId: String(row.feeStructureId ?? ""),
             feeType: row.feeType as FeeType,
@@ -234,30 +222,51 @@ function SchoolFees() {
 
   const sum = (fn: (f: FeeRecord) => number) => list.reduce((a, f) => a + fn(f), 0);
 
-  const save = (p: Payment) => {
-    if (!hasLocalDemoSession()) {
-      setFeeError("Production fee payments must be saved through the backend.");
-      return;
+  const save = async (p: Payment) => {
+    const fee = fees.find((row) => row.id === p.feeId);
+    const studentId = Number(p.studentId);
+    const feeStructureId = Number(fee?.feeStructureId);
+    if (
+      !fee ||
+      !Number.isSafeInteger(studentId) ||
+      studentId <= 0 ||
+      !Number.isSafeInteger(feeStructureId) ||
+      feeStructureId <= 0
+    ) {
+      throw new Error("The selected fee record is not linked to valid backend records.");
     }
-    let updated: FeeRecord | undefined;
 
-    setFees(
-      fees.map((f) =>
-        f.id === p.feeId
-          ? (updated = {
-              ...f,
-              paid: f.paid + p.amount,
-              discount: f.discount + p.discount,
-            })
-          : f,
-      ),
-    );
-
-    setPaying(null);
-    setOpen(null);
-
-    if (updated) {
-      setReceipt({ p, f: updated });
+    try {
+      setFeeError("");
+      const saved = await apiRequest<Record<string, unknown>>("/fee-payments", {
+        method: "POST",
+        body: JSON.stringify({
+          amount: p.amount,
+          notes: p.notes,
+          paymentDate: `${p.date}T12:00:00`,
+          paymentMethod: p.method,
+          receiptNumber: p.id,
+          feeStructureId,
+          studentId,
+        }),
+      });
+      const payments = await apiRequest<Array<{ amount: number }>>(
+        `/fee-payments/fee-structure/${feeStructureId}`,
+      );
+      const updated = {
+        ...fee,
+        paid: payments.reduce((total, payment) => total + Number(payment.amount ?? 0), 0),
+      };
+      setFees((current) => current.map((row) => (row.id === fee.id ? updated : row)));
+      setPaying(null);
+      setOpen(null);
+      setReceipt({
+        p: { ...p, id: String(saved.receiptNumber ?? saved.id ?? p.id) },
+        f: updated,
+      });
+    } catch (error) {
+      setFeeError(error instanceof Error ? error.message : "Could not save fee payment.");
+      throw error;
     }
   };
 
@@ -430,7 +439,7 @@ function PaymentForm({
   fees: FeeRecord[];
   preset?: FeeRecord | undefined;
   onClose: () => void;
-  onSave: (p: Payment) => void;
+  onSave: (p: Payment) => Promise<void>;
 }) {
   const students = useMemo(
     () => [...new Map(fees.map((f) => [f.studentId, f.studentName])).entries()],
@@ -449,15 +458,12 @@ function PaymentForm({
 
   const [method, setMethod] = useState<string>("UPI");
 
-  const [discount, setDiscount] = useState("0");
-
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
 
   const amt = Number(amount) || 0;
-  const disc = Number(discount) || 0;
-
-  const after = rec ? Math.max(0, rec.total - rec.discount - disc - rec.paid - amt) : 0;
+  const after = rec ? Math.max(0, balanceOf(rec) - amt) : 0;
 
   return (
     <Sheet title="Add Payment" onClose={onClose}>
@@ -498,15 +504,6 @@ function PaymentForm({
           />
         </Label>
 
-        <Label t="Discount (₹)">
-          <input
-            className={field}
-            inputMode="numeric"
-            value={discount}
-            onChange={(e) => setDiscount(e.target.value.replace(/\D/g, ""))}
-          />
-        </Label>
-
         <Label t="Payment date">
           <input
             className={field}
@@ -538,13 +535,20 @@ function PaymentForm({
         Balance after payment: <b className="text-ink">{inr(after)}</b>
       </p>
 
+      {error && (
+        <p role="alert" className="text-[12px] text-pending">
+          {error}
+        </p>
+      )}
+
       <PrimaryButton
         className="w-full"
-        disabled={submitting}
+        disabled={submitting || !rec || amt <= 0 || amt > balanceOf(rec)}
         onClick={() => {
-          if (submitting || !rec || amt + disc <= 0) return;
+          if (submitting || !rec || amt <= 0 || amt > balanceOf(rec)) return;
           setSubmitting(true);
-          onSave({
+          setError("");
+          void onSave({
             id: `RCPT-${Date.now() % 100000}`,
             feeId: rec.id,
             studentId: rec.studentId,
@@ -553,9 +557,13 @@ function PaymentForm({
             amount: amt,
             date,
             method: method as Payment["method"],
-            discount: disc,
+            discount: 0,
             notes,
-          });
+          })
+            .catch((cause: unknown) =>
+              setError(cause instanceof Error ? cause.message : "Could not save payment."),
+            )
+            .finally(() => setSubmitting(false));
         }}
       >
         {submitting ? "Saving…" : "Save Payment"}
@@ -630,8 +638,6 @@ function DaycareBilling() {
   const [ratesError, setRatesError] = useState("");
 
   const [adding, setAdding] = useState(false);
-
-  const [bill, setBill] = useState<(typeof daycareLogs)[number] | null>(null);
 
   const rateField = (k: keyof typeof rates, label: string) => (
     <Label t={label}>
@@ -765,96 +771,6 @@ function DaycareBilling() {
       {adding && <DaycarePaymentForm onClose={() => setAdding(false)} />}
 
       <LinkedDaycareBills />
-
-      <p className="px-1 text-[11px] text-muted-foreground">
-        Sample October logs · previews only, excluded from saved fees and collections.
-      </p>
-
-      <div className="record-grid gap-2.5">
-        {daycareLogs.map((k) => {
-          const b = daycareBill(k.days, rates);
-          const today = k.days[0];
-
-          if (!today) return null;
-
-          return (
-            <Card key={k.studentId} className="p-3">
-              <div className="flex items-center gap-3">
-                <Avatar name={k.name} size={36} />
-
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px] font-bold text-ink">{k.name}</p>
-
-                  <p className="text-[11px] text-muted-foreground">
-                    {k.days.length} days · {b.hours.toFixed(1)} h
-                  </p>
-                </div>
-
-                <p className="text-[15px] font-bold text-daycare">{inr(b.total)}</p>
-              </div>
-
-              <p className="mt-2 rounded-[10px] bg-muted px-3 py-2 text-[11px] text-muted-foreground">
-                Latest: {fmtTime(today.checkIn)} → {fmtTime(today.checkOut)} ·{" "}
-                <b className="text-ink">
-                  {hoursBetween(today.checkIn, today.checkOut).toFixed(1)} h
-                </b>
-              </p>
-
-              <button
-                onClick={() => setBill(k)}
-                className="mt-2 flex h-11 w-full items-center justify-center gap-1 rounded-[12px] bg-daycare-soft text-[13px] font-bold text-daycare"
-              >
-                Generate Monthly Bill
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </Card>
-          );
-        })}
-      </div>
-
-      {bill &&
-        (() => {
-          const b = daycareBill(bill.days, rates);
-
-          return (
-            <Sheet title="Daycare bill · Oct 2026" onClose={() => setBill(null)}>
-              <p className="text-[13px] font-bold text-ink">{bill.name}</p>
-
-              <div>
-                {b.lines.map((l) => (
-                  <Line key={l.label} k={l.label} v={inr(l.amount)} />
-                ))}
-
-                <Line k="Total" v={inr(b.total)} strong />
-              </div>
-
-              <p className="text-[12px] font-bold text-ink">Daily log</p>
-
-              <div className="max-h-48 space-y-1 overflow-y-auto">
-                {bill.days.map((d) => (
-                  <div
-                    key={d.date}
-                    className="flex justify-between rounded-[8px] bg-muted px-3 py-1.5 text-[11px]"
-                  >
-                    <span className="font-semibold text-ink">
-                      {d.date}
-                      {d.type !== "Weekday" ? ` · ${d.type}` : ""}
-                    </span>
-
-                    <span className="text-muted-foreground">
-                      {fmtTime(d.checkIn)}–{fmtTime(d.checkOut)} ·{" "}
-                      {hoursBetween(d.checkIn, d.checkOut).toFixed(1)}h{d.snacks ? " · snacks" : ""}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              <PrimaryButton className="w-full" onClick={() => setBill(null)}>
-                Done
-              </PrimaryButton>
-            </Sheet>
-          );
-        })()}
     </>
   );
 }
@@ -864,234 +780,14 @@ function DaycareBilling() {
 ===================================================== */
 
 function ExtraCurricular() {
-  const [payments, setPayments] = useState(() =>
-    hasLocalDemoSession() ? initialActivityPayments : [],
-  );
-
-  const [share, setShare] = useState(60);
-
-  const [month, setMonth] = useState(months[months.length - 1] ?? "Oct 2026");
-
-  const [act, setAct] = useState<string>("All");
-
-  const [adding, setAdding] = useState(false);
-
-  const list = payments.filter((p) => p.month === month && (act === "All" || p.activity === act));
-
-  const total = list.reduce((a, p) => a + p.amount, 0);
-
-  const t = (n: number) => (n * share) / 100;
-
   return (
-    <>
-      <Card className="p-3">
-        <div className="flex items-center justify-between">
-          <p className="text-[12px] font-bold text-ink">Revenue sharing</p>
-
-          <p className="text-[11px] text-muted-foreground">
-            Teacher {share}% · School {100 - share}%
-          </p>
-        </div>
-
-        <input
-          type="range"
-          min={0}
-          max={100}
-          step={5}
-          value={share}
-          onChange={(e) => setShare(Number(e.target.value))}
-          aria-label="Teacher share percentage"
-          className="mt-2 h-8 w-full accent-primary"
-        />
-
-        <div className="mt-2 grid grid-cols-3 gap-2">
-          <Stat label="Collected" value={inr(total)} cls="bg-primary-soft text-primary" />
-
-          <Stat label="Teacher" value={inr(t(total))} cls="bg-activity-soft text-activity" />
-
-          <Stat label="School" value={inr(total - t(total))} cls="bg-income-soft text-income" />
-        </div>
-      </Card>
-
-      <div className="action-row gap-2">
-        <select
-          className={field}
-          value={month}
-          onChange={(e) => setMonth(e.target.value)}
-          aria-label="Month"
-        >
-          {months.map((m) => (
-            <option key={m}>{m}</option>
-          ))}
-        </select>
-
-        <PrimaryButton onClick={() => setAdding(true)} className="shrink-0">
-          Add Activity Payment
-        </PrimaryButton>
-      </div>
-
-      <div className="filter-strip flex gap-2 overflow-x-auto">
-        {["All", ...activities].map((a) => (
-          <Chip key={a} active={act === a} onClick={() => setAct(a)}>
-            {a}
-          </Chip>
-        ))}
-      </div>
-
-      <div className="record-grid gap-2.5">
-        {list.map((p) => (
-          <Card key={p.id} className="flex items-center gap-3 p-3">
-            <Avatar name={p.studentName} size={36} />
-
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-bold text-ink">{p.studentName}</p>
-
-              <p className="truncate text-[11px] text-muted-foreground">
-                {p.activity} · Teacher {inr(t(p.amount))} · School {inr(p.amount - t(p.amount))}
-              </p>
-            </div>
-
-            <p className="shrink-0 text-[13px] font-bold text-ink">{inr(p.amount)}</p>
-          </Card>
-        ))}
-
-        {list.length === 0 && (
-          <p className="py-6 text-center text-[13px] text-muted-foreground">
-            No payments for this filter.
-          </p>
-        )}
-      </div>
-
-      {adding && (
-        <ActivityPaymentForm
-          month={month}
-          share={share}
-          onClose={() => setAdding(false)}
-          onSave={(p) => {
-            setPayments([p, ...payments]);
-            setMonth(p.month);
-            setAdding(false);
-          }}
-        />
-      )}
-    </>
-  );
-}
-
-function ActivityPaymentForm({
-  month,
-  share,
-  onClose,
-  onSave,
-}: {
-  month: string;
-  share: number;
-  onClose: () => void;
-  onSave: (p: (typeof initialActivityPayments)[number]) => void;
-}) {
-  const names = [...new Set(initialActivityPayments.map((p) => p.studentName))];
-
-  const [f, setF] = useState({
-    studentName: names[0] ?? "",
-    activity: "Chess",
-    month,
-    amount: "2000",
-  });
-
-  const amt = Number(f.amount) || 0;
-
-  return (
-    <Sheet title="Add Activity Payment" onClose={onClose}>
-      <Label t="Student">
-        <select
-          className={field}
-          value={f.studentName}
-          onChange={(e) =>
-            setF({
-              ...f,
-              studentName: e.target.value,
-            })
-          }
-        >
-          {names.map((n) => (
-            <option key={n}>{n}</option>
-          ))}
-        </select>
-      </Label>
-
-      <div className="grid grid-cols-2 gap-2">
-        <Label t="Activity">
-          <select
-            className={field}
-            value={f.activity}
-            onChange={(e) =>
-              setF({
-                ...f,
-                activity: e.target.value,
-              })
-            }
-          >
-            {activities.map((a) => (
-              <option key={a}>{a}</option>
-            ))}
-          </select>
-        </Label>
-
-        <Label t="Month">
-          <select
-            className={field}
-            value={f.month}
-            onChange={(e) =>
-              setF({
-                ...f,
-                month: e.target.value,
-              })
-            }
-          >
-            {months.map((m) => (
-              <option key={m}>{m}</option>
-            ))}
-          </select>
-        </Label>
-      </div>
-
-      <Label t="Amount (₹)">
-        <input
-          className={field}
-          inputMode="numeric"
-          value={f.amount}
-          onChange={(e) =>
-            setF({
-              ...f,
-              amount: e.target.value.replace(/\D/g, ""),
-            })
-          }
-        />
-      </Label>
-
-      <p className="text-[12px] text-muted-foreground">
-        Teacher ({share}%)
-        <b className="text-ink"> {inr((amt * share) / 100)}</b>
-        {" · "}
-        School ({100 - share}%)
-        <b className="text-ink"> {inr(amt - (amt * share) / 100)}</b>
+    <Card className="p-4">
+      <p className="text-[13px] font-semibold text-ink">
+        Activity payment records are not available from the backend yet.
       </p>
-
-      <PrimaryButton
-        className="w-full"
-        onClick={() =>
-          amt > 0 &&
-          onSave({
-            id: `ap-${Date.now()}`,
-            studentName: f.studentName,
-            activity: f.activity,
-            month: f.month,
-            amount: amt,
-          })
-        }
-      >
-        Save
-      </PrimaryButton>
-    </Sheet>
+      <p className="mt-1 text-[12px] text-muted-foreground">
+        No sample payments are shown or saved locally.
+      </p>
+    </Card>
   );
 }

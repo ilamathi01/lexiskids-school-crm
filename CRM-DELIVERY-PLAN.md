@@ -6,7 +6,7 @@ Work is being completed in small, reviewable phases on `master`. A module is onl
 - [x] Student and parent backend CRUD endpoints exist.
 - [x] Student create/update validates the linked parent and returns parent contact details.
 - [x] Class attendance uses the authenticated API and backend persistence.
-- [x] Parent frontend data store uses authenticated API calls outside isolated demo mode.
+- [x] Parent frontend data store uses authenticated API calls.
 - [x] Prevent deleting a parent while student records reference it.
 - [ ] Connect student form to parent CRUD/select flow and make its submit path async/API-backed.
 - [ ] Add and run backend/frontend automated tests for parent/student/attendance flows.

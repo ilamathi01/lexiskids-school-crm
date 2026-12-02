@@ -94,8 +94,7 @@ public class JwtConfig {
 
             String loginType = jwt.getClaimAsString("login_type");
 
-            if (!"NORMAL".equals(loginType)
-                    && !"DEMO".equals(loginType)) {
+            if (!"NORMAL".equals(loginType)) {
                 return List.of();
             }
 
@@ -107,7 +106,7 @@ public class JwtConfig {
 
             return roles.stream()
                 .filter(role -> role != null
-                    && role.matches("[A-Z_]+"))
+                    && List.of("ADMIN", "TEACHER", "OFFICE").contains(role))
                 .map(role ->
                     new SimpleGrantedAuthority("ROLE_" + role))
                 .collect(Collectors.toList());

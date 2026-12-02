@@ -6,19 +6,11 @@ import {
   type CalendarEvent,
   type EventDraft,
 } from "@/lib/calendar-events";
-import { hasLocalDemoSession } from "@/lib/local-demo";
-import { demoCalendarEvents } from "@/lib/demo-data";
 
 export const calendarQuery = (year: number, month: number) =>
   queryOptions({
     queryKey: ["calendar-events", year, month],
     queryFn: async ({ signal }): Promise<CalendarEvent[]> => {
-      if (hasLocalDemoSession()) {
-        const { start, end } = calendarMonthRange(year, month);
-        return demoCalendarEvents.filter(
-          (event) => event.start_date <= end && (event.end_date ?? event.start_date) >= start,
-        );
-      }
       const { start, end } = calendarMonthRange(year, month);
       const { data, error } = await supabase
         .from("calendar_events")
@@ -34,9 +26,6 @@ export const calendarQuery = (year: number, month: number) =>
   });
 
 export async function saveCalendarEvent(draft: EventDraft): Promise<CalendarEvent> {
-  if (hasLocalDemoSession()) {
-    throw new Error("Demo mode cannot modify production calendar records.");
-  }
   const validation = validateEvent(draft);
   if (validation) throw new Error(validation);
   const { data, error } = await supabase

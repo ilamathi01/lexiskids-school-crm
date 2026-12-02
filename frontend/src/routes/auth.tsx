@@ -2,17 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, Eye, EyeOff, KeyRound, LogIn } from "lucide-react";
 import { PrimaryButton } from "@/components/shell/ui";
-import {
-  clearLocalDemo,
-  enableLocalDemo,
-  hasLocalDemoSession,
-  localDemoAvailable,
-  localDemoEnabled,
-  signInLocalDemo,
-  setServerLocalDemoAvailability,
-  startRegisteredSession,
-  type DemoAuthenticationResponse,
-} from "@/lib/local-demo";
+import { startRegisteredSession } from "@/lib/auth-session";
 
 type ApiMessage = { message?: string };
 type LoginResponse = {
@@ -62,8 +52,6 @@ function Login() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [demoAvailable, setDemoAvailable] = useState(false);
-  const [demo, setDemo] = useState(false);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [resetStep, setResetStep] = useState<"email" | "otp" | "password">("email");
   const [otp, setOtp] = useState("");
@@ -76,42 +64,7 @@ function Login() {
     const role = window.sessionStorage.getItem("schoolCrmRole");
     if (token && role && ["ADMIN", "TEACHER", "OFFICE"].includes(role)) {
       void navigate({ to: "/", replace: true });
-      return;
     }
-
-    let cancelled = false;
-    const initializeDemoAvailability = async () => {
-      if (!import.meta.env.DEV) {
-        try {
-          const response = await fetch(`${API_BASE}/demo-status`, {
-            headers: { Accept: "application/json" },
-          });
-          const result = (await response.json().catch(() => ({}))) as { enabled?: boolean };
-          if (!response.ok) {
-            throw new Error(`Request failed (${response.status})`);
-          }
-          setServerLocalDemoAvailability(result.enabled === true);
-        } catch (availabilityError) {
-          console.error("Unable to check Local Demo availability.", availabilityError);
-          setServerLocalDemoAvailability(false);
-        }
-      }
-
-      if (cancelled) return;
-
-      setDemoAvailable(localDemoAvailable());
-      setDemo(localDemoEnabled());
-
-      if (hasLocalDemoSession()) {
-        void navigate({ to: "/demo", replace: true });
-      }
-    };
-
-    void initializeDemoAvailability();
-
-    return () => {
-      cancelled = true;
-    };
   }, [navigate]);
 
   async function login(event: FormEvent<HTMLFormElement>) {
@@ -121,25 +74,6 @@ function Login() {
     setResetMessage("");
 
     try {
-      if (demo) {
-        const authenticate = import.meta.env.DEV
-          ? undefined
-          : (username: string, demoPassword: string) =>
-              postAuth<DemoAuthenticationResponse>("demo-login", {
-                username,
-                password: demoPassword,
-              });
-        const authenticated = await signInLocalDemo(email.trim(), password, authenticate);
-
-        if (!authenticated) {
-          setError("Incorrect demo username or password.");
-          return;
-        }
-
-        await navigate({ to: "/demo", replace: true });
-        return;
-      }
-
       const result = await postAuth<LoginResponse>("login", {
         username: email.trim(),
         password,
@@ -170,17 +104,6 @@ function Login() {
     } finally {
       setPending(false);
     }
-  }
-
-  function toggleDemo() {
-    const next = !demo;
-
-    setDemo(next);
-    setError("");
-    setResetMessage("");
-    setPassword("");
-
-    enableLocalDemo(next);
   }
 
   function openForgotPassword() {
@@ -320,36 +243,22 @@ function Login() {
             </p>
           </div>
 
-          {demoAvailable && !showForgotPassword && (
-            <div className="mb-5 rounded-xl border border-border p-3">
-              <label className="flex cursor-pointer items-center gap-3 text-sm font-medium">
-                <input
-                  type="checkbox"
-                  checked={demo}
-                  onChange={toggleDemo}
-                  className="h-4 w-4 accent-primary"
-                />
-                Local Demo
-              </label>
-            </div>
-          )}
-
           {!showForgotPassword ? (
             <>
               <form onSubmit={login} className="space-y-4">
                 <div className="space-y-2">
                   <label htmlFor="email" className="text-sm font-medium text-foreground">
-                    {demo ? "Demo username" : "Email address"}
+                    Email address
                   </label>
 
                   <input
                     id="email"
-                    type={demo ? "text" : "email"}
+                    type="email"
                     autoComplete="username"
                     required
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
-                    placeholder={demo ? "Enter demo username" : "you@example.com"}
+                    placeholder="you@example.com"
                     className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-primary"
                   />
                 </div>
@@ -381,17 +290,15 @@ function Login() {
                     </button>
                   </div>
 
-                  {!demo && (
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={openForgotPassword}
-                        className="text-sm font-semibold text-primary hover:underline"
-                      >
-                        Forgot password?
-                      </button>
-                    </div>
-                  )}
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={openForgotPassword}
+                      className="text-sm font-semibold text-primary hover:underline"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
                 </div>
 
                 {error && (
@@ -415,14 +322,12 @@ function Login() {
                 </PrimaryButton>
               </form>
 
-              {!demo && (
-                <p className="mt-6 text-center text-sm text-muted-foreground">
-                  Don&apos;t have an account?{" "}
-                  <Link to="/signup" className="font-semibold text-primary hover:underline">
-                    Create account
-                  </Link>
-                </p>
-              )}
+              <p className="mt-6 text-center text-sm text-muted-foreground">
+                Don&apos;t have an account?{" "}
+                <Link to="/signup" className="font-semibold text-primary hover:underline">
+                  Create account
+                </Link>
+              </p>
             </>
           ) : (
             <section>

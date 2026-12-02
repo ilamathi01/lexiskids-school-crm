@@ -18,8 +18,7 @@ export type Student = {
   parentId?: number;
 };
 
-// Real accounts read exclusively from the backend. Demo mode is deliberately
-// empty by default; never seed fake student/person records in the app bundle.
+// Student records are loaded from the backend; never seed fake records in the app bundle.
 export const initialStudents: Student[] = [];
 
 export const initials = (name: string) =>

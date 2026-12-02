@@ -6,7 +6,7 @@ This repository uses `.github/` for feature-aware validation and CI/CD.
 
 | Feature | Frontend | Backend |
 |---|---|---|
-| Authentication | Cloud auth, login, signup, password reset, local demo route | Auth, registration, password reset, JWT |
+| Authentication | Login, signup, password reset | Auth, registration, password reset, JWT |
 | Dashboard | Role-based summary dashboard | Dashboard summary |
 | Students | Student profiles and private documents | Student CRUD |
 | Admissions / enquiries | Enquiry pipeline | Enquiry CRUD |

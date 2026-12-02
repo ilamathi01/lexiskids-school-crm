@@ -115,8 +115,6 @@ jobs:
       JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
       JWT_EXPIRATION_MS: 3600000
 
-      DEMO_ENABLED: false
-
       MAIL_HOST: smtp.gmail.com
       MAIL_PORT: 587
       MAIL_USERNAME: ""

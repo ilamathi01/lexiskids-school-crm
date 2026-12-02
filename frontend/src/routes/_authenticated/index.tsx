@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import { AppShell, ModulePlaceholder, type ModuleId } from "@/components/shell/AppShell";
 
@@ -14,7 +14,6 @@ import { FeesModule } from "@/components/fees/Fees";
 import { AttendanceModule } from "@/components/attendance/Attendance";
 
 import { apiRequest } from "@/api";
-import { hasLocalDemoSession } from "@/lib/local-demo";
 import { getCurrentRole, ROLE_MODULES, type UserRole } from "@/lib/role-permissions";
 
 type DashboardSummary = {
@@ -96,18 +95,11 @@ function Index() {
       });
       return;
     }
-
-    if (role === "DEMO") {
-      void navigate({
-        to: "/demo",
-        replace: true,
-      });
-    }
   }, [navigate]);
 
   const role = getCurrentRole();
 
-  if (!hasSession() || !role || role === "DEMO") {
+  if (!hasSession() || !role) {
     return null;
   }
 
@@ -116,15 +108,10 @@ function Index() {
 
 export function CrmScreen({ m, tab }: { m?: string; tab?: string }) {
   const navigate = useNavigate();
-  const location = useLocation();
 
   const role = getCurrentRole();
-  const isDemoRoute = location.pathname === "/demo";
 
-  const validSession =
-    hasSession() &&
-    role !== null &&
-    (isDemoRoute ? role === "DEMO" && hasLocalDemoSession() : role !== "DEMO");
+  const validSession = hasSession() && role !== null;
 
   useEffect(() => {
     if (!validSession) {
@@ -150,7 +137,7 @@ export function CrmScreen({ m, tab }: { m?: string; tab?: string }) {
     }
 
     void navigate({
-      to: isDemoRoute ? "/demo" : "/",
+      to: "/",
       search: id === "dashboard" ? {} : { m: id },
     });
   }
@@ -162,7 +149,7 @@ export function CrmScreen({ m, tab }: { m?: string; tab?: string }) {
 
     switch (id) {
       case "dashboard":
-        return role === "DEMO" ? <DemoDashboard /> : <LiveDashboard role={role} />;
+        return <LiveDashboard role={role} />;
 
       case "students":
         return <StudentsModule />;
@@ -199,7 +186,7 @@ export function CrmScreen({ m, tab }: { m?: string; tab?: string }) {
   return <AppShell active={requestedModule} onSelect={selectModule} render={renderModule} />;
 }
 
-function LiveDashboard({ role }: { role: Exclude<UserRole, "DEMO"> }) {
+function LiveDashboard({ role }: { role: UserRole }) {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
 
   const [loading, setLoading] = useState(true);
@@ -303,40 +290,6 @@ function LiveDashboard({ role }: { role: Exclude<UserRole, "DEMO"> }) {
             <p className="text-xs text-muted-foreground">{label}</p>
 
             <p className="mt-2 text-xl font-bold text-ink">{loading ? "..." : value}</p>
-          </article>
-        ))}
-      </section>
-    </main>
-  );
-}
-
-function DemoDashboard() {
-  const cards: [string, string][] = [
-    ["Total students", "86"],
-    ["New enquiries", "12"],
-    ["Admissions", "8"],
-    ["Fees collected", "₹1,43,600"],
-    ["Pending fees", "₹42,500"],
-    ["Daycare collection", "₹18,200"],
-    ["Expenses", "₹74,050"],
-    ["Net income", "₹1,12,350"],
-    ["Today's attendance", "78 / 86"],
-  ];
-
-  return (
-    <main className="page-content space-y-4 px-4 pb-8 pt-5">
-      <header>
-        <p className="text-sm text-muted-foreground">Local Demo · Sample records</p>
-
-        <h1 className="mt-1 text-2xl font-bold text-ink">Dashboard</h1>
-      </header>
-
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {cards.map(([label, value]) => (
-          <article key={label} className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs text-muted-foreground">{label}</p>
-
-            <p className="mt-2 text-xl font-bold text-ink">{value}</p>
           </article>
         ))}
       </section>
