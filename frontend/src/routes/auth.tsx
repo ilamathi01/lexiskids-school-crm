@@ -92,15 +92,7 @@ function Login() {
 
     try {
       if (demo) {
-        const authenticated = await signInLocalDemo(
-          email.trim(),
-          password,
-          (username, suppliedPassword) =>
-            postAuth<LoginResponse>("demo-login", {
-              username,
-              password: suppliedPassword,
-            }),
-        );
+        const authenticated = await signInLocalDemo(email.trim(), password);
 
         if (!authenticated) {
           setError("Incorrect demo username or password.");

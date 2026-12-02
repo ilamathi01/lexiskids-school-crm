@@ -3,6 +3,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { workingDays, type Staff } from "@/data/staff";
+import { hasLocalDemoSession } from "@/lib/local-demo";
 
 export type StaffDoc = { name: string; path: string };
 export type StaffRecord = Staff & {
@@ -125,6 +126,9 @@ export function defaultSalaryParts(st: StaffRecord): SalaryParts {
 }
 
 export async function loadStaff(): Promise<{ staff: StaffRecord[]; canManage: boolean }> {
+  if (hasLocalDemoSession()) {
+    return { staff: [], canManage: false };
+  }
   const { data: canManage, error: e1 } = await supabase.rpc("can_manage_staff");
   if (e1) throw new Error(e1.message);
   if (canManage) {
@@ -146,6 +150,9 @@ export async function loadStaff(): Promise<{ staff: StaffRecord[]; canManage: bo
 }
 
 export async function saveStaff(st: StaffRecord): Promise<void> {
+  if (hasLocalDemoSession()) {
+    throw new Error("Demo mode cannot modify staff or salary records.");
+  }
   const { error, count } = await supabase
     .from("staff_records")
     .update(
@@ -158,6 +165,9 @@ export async function saveStaff(st: StaffRecord): Promise<void> {
 }
 
 export async function addStaff(st: StaffRecord): Promise<void> {
+  if (hasLocalDemoSession()) {
+    throw new Error("Demo mode cannot add staff records.");
+  }
   const { error } = await supabase
     .from("staff_records")
     .insert({ id: st.id, details: st as unknown as Json });

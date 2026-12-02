@@ -12,11 +12,13 @@ import {
 import { expenseCategories, type Expense } from "@/data/staff";
 import { paymentMethods, inr } from "@/data/fees";
 import { fmtDate, todayIso } from "@/data/enquiries";
-import { loadExpenses, saveExpenses } from "@/lib/expense-store";
+import { createExpense, loadExpenses } from "@/lib/expense-store";
 import { billKind, getExpenseBillUrl, uploadExpenseBill } from "@/lib/expense-attachments";
 
 export function ExpensesModule() {
-  const [list, setList] = useState<Expense[]>(loadExpenses);
+  const [list, setList] = useState<Expense[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [adding, setAdding] = useState(false);
   const [viewing, setViewing] = useState<Expense | null>(null);
   const [cat, setCat] = useState("All");
@@ -30,10 +32,27 @@ export function ExpensesModule() {
     .sort((a, b) => b.date.localeCompare(a.date));
   const total = shown.reduce((a, e) => a + e.amount, 0);
 
-  const addExpense = (e: Expense) => {
-    const next = [e, ...list];
-    setList(next);
-    saveExpenses(next);
+  useEffect(() => {
+    let active = true;
+    loadExpenses()
+      .then((expenses) => {
+        if (active) setList(expenses);
+      })
+      .catch((error) => {
+        if (active)
+          setLoadError(error instanceof Error ? error.message : "Could not load expenses.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const addExpense = async (e: Expense) => {
+    const saved = await createExpense(e);
+    setList((current) => [saved, ...current]);
     setAdding(false);
   };
 
@@ -44,6 +63,16 @@ export function ExpensesModule() {
         action={<PrimaryButton onClick={() => setAdding(true)}>+ Add Expense</PrimaryButton>}
       />
       <div className="page-content space-y-3 pt-3">
+        {loading && (
+          <p role="status" className="text-[13px] text-muted-foreground">
+            Loading expenses…
+          </p>
+        )}
+        {loadError && (
+          <p role="alert" className="rounded-[12px] bg-pending-soft p-3 text-[12px] text-pending">
+            Could not load expenses: {loadError}
+          </p>
+        )}
         <Card className="flex items-center justify-between p-4">
           <div>
             <p className="text-[11px] font-medium text-muted-foreground">Total expenses</p>
@@ -200,7 +229,13 @@ function BillPreview({ expense, onClose }: { expense: Expense; onClose: () => vo
   );
 }
 
-function ExpenseForm({ onClose, onSave }: { onClose: () => void; onSave: (e: Expense) => void }) {
+function ExpenseForm({
+  onClose,
+  onSave,
+}: {
+  onClose: () => void;
+  onSave: (e: Expense) => Promise<void>;
+}) {
   const [f, setF] = useState({
     date: todayIso(),
     category: "Stationery",
@@ -229,7 +264,7 @@ function ExpenseForm({ onClose, onSave }: { onClose: () => void; onSave: (e: Exp
         billPath = await uploadExpenseBill(id, bill);
         billName = bill.name;
       }
-      onSave({ ...f, amount: amt, id, billPath, billName });
+      await onSave({ ...f, amount: amt, id, billPath, billName });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not upload the bill. Please try again.");
       setSaving(false);

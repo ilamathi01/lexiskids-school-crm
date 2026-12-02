@@ -181,4 +181,12 @@ describe("Local-only demo authentication", () => {
 
     expect(localDemoEnabled()).toBe(true);
   });
+
+  it("uses only a DEMO role after enabling local demo", () => {
+    enableLocalDemo(true);
+
+    expect(() => startLocalDemoSession("demo-token", "demo-user")).not.toThrow();
+    expect(hasLocalDemoSession()).toBe(true);
+    expect(window.sessionStorage.getItem("schoolCrmRole")).toBe("DEMO");
+  });
 });

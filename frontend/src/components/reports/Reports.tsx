@@ -5,6 +5,7 @@ import { aggregateReports, reportSeries, reportSources } from "@/data/reports";
 import { hasCareCharge, useCareData } from "@/lib/daycare-store";
 import { inRange, periodLabel, reportToday, type ReportPeriod } from "@/lib/report-period";
 import { ReportPeriodControls } from "./ReportPeriodControls";
+import { hasLocalDemoSession } from "@/lib/local-demo";
 
 type Tone = "primary" | "income" | "pending" | "expense" | "daycare" | "activity";
 const bar: Record<Tone, string> = {
@@ -93,7 +94,20 @@ export function ReportsModule() {
     year: Number(today.slice(0, 4)),
   }));
   const { data } = useCareData();
-  const sources = useMemo(() => ({ ...reportSources, careVisits: data.visits }), [data.visits]);
+  const sources = useMemo(
+    () =>
+      hasLocalDemoSession()
+        ? { ...reportSources, careVisits: data.visits }
+        : {
+            students: [],
+            enquiries: [],
+            expenses: [],
+            activities: [],
+            daycare: [],
+            careVisits: [],
+          },
+    [data.visits],
+  );
   const report = useMemo(() => aggregateReports(period, sources, today), [period, today, sources]);
   const series = useMemo(() => reportSeries(period, sources), [period, sources]);
   // Include saved manual daycare bills in financial totals, not attendance counts.

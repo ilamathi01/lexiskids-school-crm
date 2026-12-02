@@ -6,6 +6,7 @@ import { PrimaryButton } from "@/components/shell/ui";
 import { useLogout } from "@/hooks/use-logout";
 import { modules } from "./module-config";
 import type { ModuleId, ModuleItem } from "./module-types";
+import { hasLocalDemoSession } from "@/lib/local-demo";
 
 export type { ModuleId } from "./module-types";
 
@@ -366,6 +367,7 @@ export function AppShell({ render, active, onSelect }: AppShellProps) {
   };
 
   const safeActive: ModuleId = isAllowed(active) ? active : "dashboard";
+  const demoMode = hasLocalDemoSession();
 
   function selectAllowedModule(id: ModuleId) {
     if (!isAllowed(id)) {
@@ -404,6 +406,14 @@ export function AppShell({ render, active, onSelect }: AppShellProps) {
 
       <div className="app-main min-w-0 pb-24 md:pb-8">
         <div className="app-content min-w-0 w-full">
+          {demoMode && (
+            <div
+              role="status"
+              className="mx-4 mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-center text-xs font-bold text-amber-800 md:mx-6"
+            >
+              Local Demo Mode · Sample data only
+            </div>
+          )}
           {isAllowed(safeActive) ? render(safeActive) : null}
         </div>
       </div>

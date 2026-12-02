@@ -6,6 +6,9 @@ import { careBalance, careTotals, useCareData } from "@/lib/daycare-store";
 import { LinkedDaycareBills } from "./LinkedDaycareBills";
 import { DaycarePaymentForm } from "./DaycarePaymentForm";
 import { validateDaycareSettings } from "@/lib/daycare-payment";
+import { hasLocalDemoSession } from "@/lib/local-demo";
+import { apiRequest } from "@/api";
+import { demoStudents } from "@/lib/demo-data";
 
 import {
   activities,
@@ -155,7 +158,54 @@ export function FeesModule({
 ===================================================== */
 
 function SchoolFees() {
-  const [fees, setFees] = useState<FeeRecord[]>(initialFees);
+  const [fees, setFees] = useState<FeeRecord[]>([]);
+  const [feeLoading, setFeeLoading] = useState(true);
+  const [feeError, setFeeError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    async function load() {
+      try {
+        setFeeLoading(true);
+        setFeeError("");
+
+        if (hasLocalDemoSession()) {
+          if (active) setFees(initialFees);
+          return;
+        }
+
+        const rows = await apiRequest<Array<Record<string, unknown>>>("/fees");
+        if (!active) return;
+        setFees(
+          rows.map((row) => ({
+            id: String(row.id),
+            studentId: String(row.studentId),
+            studentName:
+              demoStudents.find((student) => student.id === String(row.studentId))?.name ??
+              `Student ${row.studentId}`,
+            className: String(row.className ?? ""),
+            feeStructureId: String(row.feeStructureId ?? ""),
+            feeType: row.feeType as FeeType,
+            dueDate: String(row.dueDate ?? ""),
+            total: Number(row.totalAmount ?? 0),
+            paid: Number(row.paidAmount ?? 0),
+            discount: Number(row.discount ?? 0),
+          })),
+        );
+      } catch (error) {
+        if (active)
+          setFeeError(error instanceof Error ? error.message : "Could not load fee records.");
+      } finally {
+        if (active) setFeeLoading(false);
+      }
+    }
+
+    void load();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const { data: care } = useCareData();
 
@@ -185,6 +235,10 @@ function SchoolFees() {
   const sum = (fn: (f: FeeRecord) => number) => list.reduce((a, f) => a + fn(f), 0);
 
   const save = (p: Payment) => {
+    if (!hasLocalDemoSession()) {
+      setFeeError("Production fee payments must be saved through the backend.");
+      return;
+    }
     let updated: FeeRecord | undefined;
 
     setFees(
@@ -209,6 +263,16 @@ function SchoolFees() {
 
   return (
     <>
+      {feeLoading && (
+        <p role="status" className="text-[13px] text-muted-foreground">
+          Loading fees…
+        </p>
+      )}
+      {feeError && (
+        <p role="alert" className="rounded-[12px] bg-pending-soft p-3 text-[12px] text-pending">
+          {feeError}
+        </p>
+      )}
       <div className="grid grid-cols-3 gap-2">
         <Stat label="Collected" value={inr(sum((f) => f.paid))} cls="bg-income-soft text-income" />
 
@@ -800,7 +864,9 @@ function DaycareBilling() {
 ===================================================== */
 
 function ExtraCurricular() {
-  const [payments, setPayments] = useState(initialActivityPayments);
+  const [payments, setPayments] = useState(() =>
+    hasLocalDemoSession() ? initialActivityPayments : [],
+  );
 
   const [share, setShare] = useState(60);
 

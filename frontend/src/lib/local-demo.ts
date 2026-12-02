@@ -78,11 +78,19 @@ export async function signInLocalDemo(
   authenticate?: DemoAuthenticator,
 ): Promise<boolean> {
   if (!localDemoAvailable() || !localDemoEnabled()) return false;
-  if (typeof authenticate !== "function" || !username?.trim() || !password) {
-    return false;
-  }
+  if (!username?.trim() || !password) return false;
 
   try {
+    if (typeof authenticate !== "function") {
+      const { checkDemoCredentials } = await import("./local-demo-credentials");
+      if (!checkDemoCredentials(username.trim(), password)) {
+        clearAuthenticationSession();
+        return false;
+      }
+      startLocalDemoSession("local-demo-token", username.trim());
+      return true;
+    }
+
     const result = await authenticate(username.trim(), password);
     const role = result?.role
       ?.trim()

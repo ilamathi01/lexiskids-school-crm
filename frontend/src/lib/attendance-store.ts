@@ -1,6 +1,7 @@
 import { apiRequest } from "@/api";
 import { hasLocalDemoSession } from "@/lib/local-demo";
 import { loadStudents } from "@/lib/student-store";
+import { demoAttendance } from "@/lib/demo-data";
 
 export const attendanceStatuses = ["Present", "Absent", "Leave", "Late"] as const;
 export type AttendanceStatus = (typeof attendanceStatuses)[number];
@@ -57,7 +58,10 @@ export function mergeAttendance(
 }
 
 export async function loadAttendance(): Promise<AttendanceRecord[]> {
-  if (isDemoMode()) return readLocalAttendance();
+  if (isDemoMode()) {
+    const saved = readLocalAttendance();
+    return saved.length ? saved : demoAttendance;
+  }
 
   const [rows, students] = await Promise.all([
     apiRequest<AttendanceApiRecord[]>("/attendance", { token: getToken() }),

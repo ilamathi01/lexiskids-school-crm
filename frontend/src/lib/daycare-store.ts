@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { daycareBill, daycareRates, paymentMethods, type DayType } from "@/data/fees";
 import { inRange, reportToday, type DateRange } from "./report-period";
+import { hasLocalDemoSession } from "@/lib/local-demo";
 
 export type CareSettings = {
   method: "Hourly" | "Daily" | "Monthly";

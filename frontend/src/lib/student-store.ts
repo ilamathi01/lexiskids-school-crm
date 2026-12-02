@@ -1,4 +1,5 @@
 import { initialStudents, type Student } from "@/data/students";
+import { demoStudents } from "@/lib/demo-data";
 import { apiRequest } from "@/api";
 import { hasLocalDemoSession } from "@/lib/local-demo";
 
@@ -58,13 +59,16 @@ function readDemoStudents(): Student[] {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
 
-    if (!saved) return initialStudents;
+    if (!saved) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(demoStudents));
+      return demoStudents;
+    }
 
     const parsed: unknown = JSON.parse(saved);
 
-    return Array.isArray(parsed) ? (parsed as Student[]) : initialStudents;
+    return Array.isArray(parsed) ? (parsed as Student[]) : demoStudents;
   } catch {
-    return initialStudents;
+    return demoStudents;
   }
 }
 
