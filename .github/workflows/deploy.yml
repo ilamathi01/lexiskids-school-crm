@@ -60,11 +60,14 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+      - name: Add deployment commit marker
+        run: printf '{"commit":"%s"}\n' "$GITHUB_SHA" > frontend/.output/public/deployment.json
+
       - name: Upload frontend artifact
         uses: actions/upload-artifact@v4
         with:
           name: school-crm-frontend
-          path: frontend/.output/public
+          path: frontend/.output
           if-no-files-found: error
           retention-days: 7
 
@@ -204,9 +207,17 @@ jobs:
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_PORT: ${{ secrets.EC2_PORT }}
+          EC2_USER: ${{ secrets.EC2_USER }}
           EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
         run: |
           set -euo pipefail
+
+          for name in EC2_HOST EC2_PORT EC2_USER EC2_SSH_KEY; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error title=Missing deployment secret::$name must be configured."
+              exit 1
+            fi
+          done
 
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
@@ -247,38 +258,62 @@ jobs:
                echo "No process is listening on port 8080."
              fi
 
-             unit_active="$(systemctl is-active school-crm-backend.service 2>/dev/null || true)"
-             if [[ -n "$listener" && "$unit_active" != "active" ]]; then
-               echo "::error title=Unmanaged backend process::Port 8080 is already in use, but school-crm-backend.service is not active. Refusing to replace an unidentified production process."
+             unit_active="$(systemctl is-active lexiskids-backend.service 2>/dev/null || true)"
+             frontend_active="$(systemctl is-active lexiskids-frontend.service 2>/dev/null || true)"
+             echo "lexiskids-backend.service: $unit_active"
+             echo "lexiskids-frontend.service: $frontend_active"
+
+             if [[ "$unit_active" != "active" || "$frontend_active" != "active" ]]; then
+               echo "::error title=Production service unavailable::Both lexiskids-backend.service and lexiskids-frontend.service must be active before deployment."
                exit 1
              fi
+
+             env_files="$(systemctl show --property=EnvironmentFiles --value lexiskids-backend.service)"
+             echo "Backend environment file references: ${env_files:-none}"
+             while IFS= read -r env_file; do
+               [[ -n "$env_file" ]] || continue
+               if ! sudo test -r "$env_file"; then
+                 echo "::error title=Backend environment unavailable::A configured backend environment file is unreadable."
+                 exit 1
+               fi
+               if sudo awk -F= '
+                 $1 == "JWT_SECRET" {
+                   value = substr($0, index($0, "=") + 1)
+                   gsub(/^[[:space:]]+|[[:space:]]+$/, "", value)
+                   seen = 1
+                 }
+                 END {
+                   exit !(seen && (value == "" || value == "\"\"" || value == "\047\047"))
+                 }
+               ' "$env_file"; then
+                 echo "::error title=Backend signing key unavailable::A configured backend environment file contains an empty JWT_SECRET."
+                 exit 1
+               fi
+             done < <(printf '%s\n' "$env_files" | grep -oE '/[^[:space:]]+' || true)
+
+             backend_pid="$(systemctl show --property=MainPID --value lexiskids-backend.service)"
+             if [[ ! "$backend_pid" =~ ^[1-9][0-9]*$ ]]; then
+               echo "::error title=Backend process unavailable::The active backend service has no main process."
+               exit 1
+             fi
+             if sudo grep -zq '^JWT_SECRET=.' "/proc/$backend_pid/environ"; then
+               echo "JWT_SECRET is present in the running backend environment."
+             else
+               echo "::error title=Backend signing key unavailable::JWT_SECRET is not present in the running backend environment."
+               exit 1
+             fi
+
+             test -d /home/ubuntu/lexiskids-school-crm/backend/target
+             test -d /home/ubuntu/lexiskids-school-crm/frontend
+             test -w /home/ubuntu/lexiskids-school-crm/backend/target
+             test -w /home/ubuntu/lexiskids-school-crm/frontend
           REMOTE
-
-      - name: Validate required deployment secrets
-        env:
-          DB_URL: ${{ secrets.DB_URL }}
-          DB_USERNAME: ${{ secrets.DB_USERNAME }}
-          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
-          JWT_SECRET: ${{ secrets.JWT_SECRET }}
-          EC2_HOST: ${{ secrets.EC2_HOST }}
-          EC2_PORT: ${{ secrets.EC2_PORT }}
-          EC2_USER: ${{ secrets.EC2_USER }}
-          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
-        run: |
-          set -euo pipefail
-
-          for name in DB_URL DB_USERNAME DB_PASSWORD JWT_SECRET EC2_HOST EC2_PORT EC2_USER EC2_SSH_KEY; do
-            if [[ -z "${!name}" ]]; then
-              echo "::error title=Missing production secret::$name must be configured in the production environment."
-              exit 1
-            fi
-          done
 
       - name: Download frontend artifact
         uses: actions/download-artifact@v4
         with:
           name: school-crm-frontend
-          path: frontend-dist
+          path: frontend-output
 
       - name: Download backend artifact
         uses: actions/download-artifact@v4
@@ -289,52 +324,14 @@ jobs:
       - name: Verify deployment artifacts
         run: |
           test -f backend-artifact/app.jar
-          test -d frontend-dist
-
-      - name: Add deployment commit marker
-        run: printf '{"commit":"%s"}\n' "$GITHUB_SHA" > frontend-dist/deployment.json
+          test -s frontend-output/server/index.mjs
+          test -d frontend-output/public
 
       # -------------------------------------------------
       # Prepare deployment files
       # -------------------------------------------------
       - name: Create frontend archive
-        run: tar -czf frontend.tar.gz -C frontend-dist .
-
-      - name: Create production environment file
-        env:
-          DB_URL: ${{ secrets.DB_URL }}
-          DB_USERNAME: ${{ secrets.DB_USERNAME }}
-          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
-          JWT_SECRET: ${{ secrets.JWT_SECRET }}
-          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
-          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
-          MAIL_FROM: ${{ secrets.MAIL_FROM }}
-        run: |
-          set -euo pipefail
-
-          umask 077
-
-          {
-            printf 'DB_URL=%s\n' "$DB_URL"
-            printf 'DB_USERNAME=%s\n' "$DB_USERNAME"
-            printf 'DB_PASSWORD=%s\n' "$DB_PASSWORD"
-
-            printf 'JWT_SECRET=%s\n' "$JWT_SECRET"
-            printf 'JWT_EXPIRATION_MS=3600000\n'
-
-            printf 'DDL_AUTO=validate\n'
-            printf 'DEMO_ENABLED=false\n'
-
-            printf 'MAIL_HOST=smtp.gmail.com\n'
-            printf 'MAIL_PORT=587\n'
-            printf 'MAIL_USERNAME=%s\n' "$MAIL_USERNAME"
-            printf 'MAIL_PASSWORD=%s\n' "$MAIL_PASSWORD"
-            printf 'MAIL_FROM=%s\n' "$MAIL_FROM"
-
-            printf 'PORT=8080\n'
-          } > backend.env
-
-          chmod 600 backend.env
+        run: tar -czf frontend.tar.gz -C frontend-output .
 
       # -------------------------------------------------
       # Copy files to EC2
@@ -357,11 +354,6 @@ jobs:
             frontend.tar.gz \
             "$EC2_USER@$EC2_HOST:/tmp/school-crm-frontend.tar.gz"
 
-          scp -i ~/.ssh/deploy_key \
-            -P "$EC2_PORT" \
-            backend.env \
-            "$EC2_USER@$EC2_HOST:/tmp/school-crm-backend.env"
-
       # -------------------------------------------------
       # Deploy application
       # -------------------------------------------------
@@ -376,73 +368,120 @@ jobs:
           ssh -i ~/.ssh/deploy_key \
             -p "$EC2_PORT" \
             "$EC2_USER@$EC2_HOST" \
-            'bash -se' <<'REMOTE'
+            "DEPLOY_COMMIT=$GITHUB_SHA bash -se" <<'REMOTE'
              set -euo pipefail
 
-             JAVA_BIN="$(command -v java)"
-             JAVA_VERSION="$("$JAVA_BIN" -version 2>&1 | head -n 1)"
-             if ! printf '%s\n' "$JAVA_VERSION" | grep -Eq '"21([.]|")'; then
-               echo "Java 21 is required on the deployment host; found: $JAVA_VERSION" >&2
+             APP_DIR="/home/ubuntu/lexiskids-school-crm"
+             BACKUP_BASE_DIR="/home/ubuntu/lexiskids-backups"
+             BACKEND_JAR_NAME="school-crm-backend-0.0.1-SNAPSHOT.jar"
+             BACKEND_JAR_PATH="$APP_DIR/backend/target/$BACKEND_JAR_NAME"
+             FRONTEND_OUTPUT="$APP_DIR/frontend/.output"
+             FRONTEND_STAGE="$APP_DIR/frontend/.output.new"
+             BACKUP_DIR="$BACKUP_BASE_DIR/deploy-${DEPLOY_COMMIT}-$(date -u +%Y%m%dT%H%M%SZ)"
+
+             DEPLOY_SUCCESS=false
+             BACKUP_JAR_EXISTS=false
+             BACKUP_FRONTEND_EXISTS=false
+
+             mkdir -p "$BACKUP_BASE_DIR" "$BACKUP_DIR"
+
+             if [[ -f "$BACKEND_JAR_PATH" ]]; then
+               cp -a "$BACKEND_JAR_PATH" "$BACKUP_DIR/$BACKEND_JAR_NAME"
+               BACKUP_JAR_EXISTS=true
+             fi
+
+             if [[ -d "$FRONTEND_OUTPUT" ]]; then
+               cp -a "$FRONTEND_OUTPUT" "$BACKUP_DIR/.output"
+               BACKUP_FRONTEND_EXISTS=true
+             fi
+
+             rollback() {
+               exit_code=$?
+               trap - EXIT
+
+               if [[ "$DEPLOY_SUCCESS" == true || "$exit_code" -eq 0 ]]; then
+                 return
+               fi
+
+               echo "Deployment failed; restoring the previous release."
+
+               if [[ "$BACKUP_JAR_EXISTS" == true ]]; then
+                 cp -a "$BACKUP_DIR/$BACKEND_JAR_NAME" "$BACKEND_JAR_PATH"
+               else
+                 rm -f "$BACKEND_JAR_PATH"
+               fi
+
+               rm -rf "$FRONTEND_OUTPUT"
+               if [[ "$BACKUP_FRONTEND_EXISTS" == true ]]; then
+                 cp -a "$BACKUP_DIR/.output" "$FRONTEND_OUTPUT"
+               fi
+
+               sudo systemctl restart lexiskids-backend.service || true
+               sudo systemctl restart lexiskids-frontend.service || true
+               rm -f /tmp/school-crm-app.jar /tmp/school-crm-frontend.tar.gz
+               exit "$exit_code"
+             }
+             trap rollback EXIT
+
+             cp /tmp/school-crm-app.jar "$BACKEND_JAR_PATH.tmp"
+             mv "$BACKEND_JAR_PATH.tmp" "$BACKEND_JAR_PATH"
+
+             rm -rf "$FRONTEND_STAGE"
+             mkdir -p "$FRONTEND_STAGE"
+             tar -xzf /tmp/school-crm-frontend.tar.gz -C "$FRONTEND_STAGE"
+             test -s "$FRONTEND_STAGE/server/index.mjs"
+
+             rm -rf "$FRONTEND_OUTPUT"
+             mv "$FRONTEND_STAGE" "$FRONTEND_OUTPUT"
+
+             sudo systemctl restart lexiskids-backend.service
+             sudo systemctl restart lexiskids-frontend.service
+
+             backend_healthy=false
+             for attempt in {1..30}; do
+               if curl --fail --silent --show-error \
+                 --connect-timeout 3 --max-time 5 \
+                 http://127.0.0.1:8080/api/public/health \
+                 | grep -q '"status"[[:space:]]*:[[:space:]]*"UP"'; then
+                 backend_healthy=true
+                 break
+               fi
+               sleep 5
+             done
+             if [[ "$backend_healthy" != true ]]; then
+               echo "Backend health check failed after deployment."
                exit 1
              fi
 
-             systemctl --version >/dev/null
-             sudo nginx -t
-
-             if ! getent group school-crm >/dev/null; then
-               sudo groupadd --system school-crm
+             frontend_healthy=false
+             for attempt in {1..30}; do
+               if curl --fail --silent --show-error \
+                 --connect-timeout 3 --max-time 5 \
+                 http://127.0.0.1:3000/ -o /dev/null; then
+                 frontend_healthy=true
+                 break
+               fi
+               sleep 5
+             done
+             if [[ "$frontend_healthy" != true ]]; then
+               echo "Frontend health check failed after deployment."
+               exit 1
              fi
-             if ! id -u school-crm >/dev/null 2>&1; then
-               sudo useradd --system --gid school-crm \
-                 --home-dir /opt/school-crm \
-                 --shell /usr/sbin/nologin school-crm
-             fi
 
-             sudo install -d -o school-crm -g school-crm -m 750 \
-               /opt/school-crm/backend
-             sudo install -d -m 755 /var/www/school-crm
+             test -s "$FRONTEND_OUTPUT/public/deployment.json"
+             DEPLOY_SUCCESS=true
+             trap - EXIT
 
-             sudo install -o school-crm -g school-crm -m 640 \
-               /tmp/school-crm-app.jar /opt/school-crm/backend/app.jar
-             sudo install -o root -g school-crm -m 640 \
-               /tmp/school-crm-backend.env /etc/school-crm-backend.env
+             rm -f /tmp/school-crm-app.jar /tmp/school-crm-frontend.tar.gz
 
-             sudo tar -xzf /tmp/school-crm-frontend.tar.gz \
-               -C /var/www/school-crm
-
-             printf '%s\n' \
-               '[Unit]' \
-               'Description=LexisKids School CRM backend' \
-               'After=network-online.target' \
-               'Wants=network-online.target' \
-               '' \
-               '[Service]' \
-               'Type=simple' \
-               'User=school-crm' \
-               'Group=school-crm' \
-               'WorkingDirectory=/opt/school-crm/backend' \
-               'EnvironmentFile=/etc/school-crm-backend.env' \
-               "ExecStart=$JAVA_BIN -jar /opt/school-crm/backend/app.jar" \
-               'Restart=on-failure' \
-               'RestartSec=5' \
-               'SuccessExitStatus=143' \
-               'NoNewPrivileges=true' \
-               'PrivateTmp=true' \
-               'ProtectHome=true' \
-               'ProtectSystem=full' \
-               '' \
-               '[Install]' \
-               'WantedBy=multi-user.target' \
-               | sudo tee /etc/systemd/system/school-crm-backend.service >/dev/null
-
-             sudo systemctl daemon-reload
-             sudo systemctl enable school-crm-backend.service
-             sudo systemctl restart school-crm-backend.service
-             sudo systemctl reload nginx
-
-             sudo rm -f /tmp/school-crm-app.jar
-             sudo rm -f /tmp/school-crm-frontend.tar.gz
-             sudo rm -f /tmp/school-crm-backend.env
+             mapfile -t OLD_BACKUPS < <(
+               find "$BACKUP_BASE_DIR" -mindepth 1 -maxdepth 1 \
+                 -type d -name 'deploy-*' -printf '%T@ %p\n' \
+                 | sort -rn | awk 'NR > 5 { print $2 }'
+             )
+             for OLD_BACKUP in "${OLD_BACKUPS[@]}"; do
+               rm -rf "$OLD_BACKUP"
+             done
           REMOTE
 
       # -------------------------------------------------
