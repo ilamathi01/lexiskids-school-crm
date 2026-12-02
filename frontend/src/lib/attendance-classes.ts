@@ -7,5 +7,11 @@ export function attendanceClass(className: string) {
   return className === "Play Group" ? "Playschool" : className;
 }
 export function attendanceStudents(students: Student[], cls: AttendanceClass) {
-  return students.filter((s) => s.status === "Active" && (cls === "Day Care" ? s.daycare || String(s.className) === cls : attendanceClass(s.className) === cls));
+  return students.filter(
+    (s) =>
+      s.status === "Active" &&
+      (cls === "Day Care"
+        ? s.daycare || String(s.className) === cls
+        : attendanceClass(s.className) === cls),
+  );
 }

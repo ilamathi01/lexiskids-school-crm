@@ -1,4 +1,3 @@
-
 import { createLovableAuth } from "@lovable.dev/cloud-auth-js";
 import type { OAuthProvider } from "@lovable.dev/cloud-auth-js";
 
@@ -11,10 +10,7 @@ type SignInOptions = {
 
 export const lovable = {
   auth: {
-    signInWithOAuth: async (
-      provider: OAuthProvider,
-      opts?: SignInOptions
-    ) => {
+    signInWithOAuth: async (provider: OAuthProvider, opts?: SignInOptions) => {
       return await lovableAuth.signInWithOAuth(provider, {
         ...opts,
         extraParams: {

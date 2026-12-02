@@ -1,11 +1,7 @@
-
 import { describe, expect, it } from "vitest";
 import type { Student } from "@/data/students";
 import { initialStudents } from "@/data/students";
-import {
-  mergeStudentProfiles,
-  validateStudentFile,
-} from "@/lib/student-profile";
+import { mergeStudentProfiles, validateStudentFile } from "@/lib/student-profile";
 
 const testStudent: Student = {
   id: "test-student-001",
@@ -31,9 +27,7 @@ describe("student documents", () => {
       ["a.jpeg", "image/jpeg"],
       ["a.png", "image/png"],
     ] as const) {
-      expect(
-        validateStudentFile({ name, type, size: 100 }),
-      ).toBe(type);
+      expect(validateStudentFile({ name, type, size: 100 })).toBe(type);
     }
   });
 
@@ -83,10 +77,7 @@ describe("student documents", () => {
       parent: "Updated guardian",
     };
 
-    const result = mergeStudentProfiles(
-      [original],
-      [updated],
-    );
+    const result = mergeStudentProfiles([original], [updated]);
 
     expect(result).toHaveLength(1);
     expect(result[0]).toEqual(updated);
@@ -96,8 +87,6 @@ describe("student documents", () => {
   it("handles an empty initial student collection", () => {
     expect(initialStudents).toEqual([]);
 
-    expect(
-      mergeStudentProfiles(initialStudents, [testStudent]),
-    ).toEqual([testStudent]);
+    expect(mergeStudentProfiles(initialStudents, [testStudent])).toEqual([testStudent]);
   });
 });

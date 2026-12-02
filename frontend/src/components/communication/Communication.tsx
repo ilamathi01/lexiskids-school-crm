@@ -1,9 +1,5 @@
-
 import { PageHeader } from "@/components/shell/ui";
-import {
-  Messages,
-  type Recipient,
-} from "@/components/communication/Messages";
+import { Messages, type Recipient } from "@/components/communication/Messages";
 import { initialStudents } from "@/data/students";
 import { initialEnquiries } from "@/data/enquiries";
 
@@ -34,8 +30,7 @@ export function CommunicationModule() {
 
       <div className="page-content space-y-3 pt-3">
         <p className="px-1 text-[11px] text-muted-foreground">
-          Pick a template and a parent, then copy the message to send it
-          manually.
+          Pick a template and a parent, then copy the message to send it manually.
         </p>
 
         <Messages list={recipients} />

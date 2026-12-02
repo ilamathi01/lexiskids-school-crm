@@ -1,0 +1,1 @@
+{"feature":"students","sourcePaths":["backend/src/main/java/com/schoolcrm/controller/StudentController.java","backend/src/main/java/com/schoolcrm/service/StudentService.java"],"testPaths":[],"testCommand":"./mvnw --batch-mode clean verify","categories":["unit","controller","repository","authorization"],"validationStatus":"BLOCKED"}

@@ -1,17 +1,9 @@
 import { useEffect, useState } from "react";
 import { BarChart3, Check, ChevronRight } from "lucide-react";
 
-import {
-  classes,
-  type ClassName,
-  type Student,
-} from "@/data/students";
+import { classes, type ClassName, type Student } from "@/data/students";
 
-import {
-  Card,
-  PageHeader,
-  PrimaryButton,
-} from "@/components/shell/ui";
+import { Card, PageHeader, PrimaryButton } from "@/components/shell/ui";
 
 import { reportToday } from "@/lib/report-period";
 
@@ -22,10 +14,7 @@ import {
   type AttendanceStatus,
 } from "@/lib/attendance-store";
 
-import {
-  ClassAttendanceReport,
-  MonthlyAttendanceReport,
-} from "./AttendanceReports";
+import { ClassAttendanceReport, MonthlyAttendanceReport } from "./AttendanceReports";
 
 import { DaycareMonthlyReport } from "./DaycareMonthlyReport";
 import { DaycareAttendance } from "./DaycareAttendance";
@@ -83,11 +72,7 @@ export function AttendanceModule() {
         }
       } catch (cause: unknown) {
         if (isMounted) {
-          setError(
-            cause instanceof Error
-              ? cause.message
-              : "Unable to load students.",
-          );
+          setError(cause instanceof Error ? cause.message : "Unable to load students.");
         }
       } finally {
         if (isMounted) {
@@ -104,43 +89,23 @@ export function AttendanceModule() {
   }, []);
 
   if (report === "daycare") {
-    return (
-      <DaycareMonthlyReport
-        onBack={() => setReport(null)}
-      />
-    );
+    return <DaycareMonthlyReport onBack={() => setReport(null)} />;
   }
 
   if (report === "monthly") {
-    return (
-      <MonthlyAttendanceReport
-        onBack={() => setReport(null)}
-      />
-    );
+    return <MonthlyAttendanceReport onBack={() => setReport(null)} />;
   }
 
   if (report === "class") {
-    return (
-      <ClassAttendanceReport
-        onBack={() => setReport(null)}
-      />
-    );
+    return <ClassAttendanceReport onBack={() => setReport(null)} />;
   }
 
   if (cls) {
     const classStudents = students.filter(
-      (student) =>
-        student.status === "Active" &&
-        student.className === cls,
+      (student) => student.status === "Active" && student.className === cls,
     );
 
-    return (
-      <MarkAttendance
-        cls={cls}
-        students={classStudents}
-        onBack={() => setCls(null)}
-      />
-    );
+    return <MarkAttendance cls={cls} students={classStudents} onBack={() => setCls(null)} />;
   }
 
   return (
@@ -149,10 +114,7 @@ export function AttendanceModule() {
 
       <div className="page-content space-y-3 pt-3">
         {error && (
-          <p
-            role="alert"
-            className="rounded-lg bg-pending-soft p-3 text-sm text-pending"
-          >
+          <p role="alert" className="rounded-lg bg-pending-soft p-3 text-sm text-pending">
             {error}
           </p>
         )}
@@ -164,9 +126,7 @@ export function AttendanceModule() {
               type="button"
               onClick={() => setTab(item)}
               className={`h-10 rounded-[10px] text-[13px] font-bold ${
-                tab === item
-                  ? "bg-card text-primary shadow-card"
-                  : "text-muted-foreground"
+                tab === item ? "bg-card text-primary shadow-card" : "text-muted-foreground"
               }`}
             >
               {item}
@@ -176,21 +136,15 @@ export function AttendanceModule() {
 
         {tab === "Class" ? (
           <>
-            <p className="px-1 text-[13px] font-bold text-ink">
-              Select class
-            </p>
+            <p className="px-1 text-[13px] font-bold text-ink">Select class</p>
 
             {loading ? (
-              <p className="p-4 text-sm text-muted-foreground">
-                Loading students…
-              </p>
+              <p className="p-4 text-sm text-muted-foreground">Loading students…</p>
             ) : (
               <div className="class-grid gap-2.5">
                 {classes.map((className) => {
                   const count = students.filter(
-                    (student) =>
-                      student.status === "Active" &&
-                      student.className === className,
+                    (student) => student.status === "Active" && student.className === className,
                   ).length;
 
                   return (
@@ -202,13 +156,9 @@ export function AttendanceModule() {
                     >
                       <Card className="flex min-h-[62px] items-center justify-between px-3.5 py-3">
                         <div>
-                          <p className="text-[13px] font-bold text-ink">
-                            {className}
-                          </p>
+                          <p className="text-[13px] font-bold text-ink">{className}</p>
 
-                          <p className="text-[11px] text-muted-foreground">
-                            {count} students
-                          </p>
+                          <p className="text-[11px] text-muted-foreground">{count} students</p>
                         </div>
 
                         <ChevronRight className="h-4 w-4 text-muted-foreground" />
@@ -226,37 +176,22 @@ export function AttendanceModule() {
               aria-label="Daycare attendance date"
               max={todayIso()}
               value={careDate}
-              onChange={(event) =>
-                setCareDate(event.target.value)
-              }
+              onChange={(event) => setCareDate(event.target.value)}
               className="h-9 rounded-lg border border-border px-3"
             />
 
-            <DaycareAttendance
-              students={students}
-              date={careDate}
-            />
+            <DaycareAttendance students={students} date={careDate} />
           </>
         )}
 
-        <p className="px-1 pt-2 text-[13px] font-bold text-ink">
-          Reports
-        </p>
+        <p className="px-1 pt-2 text-[13px] font-bold text-ink">Reports</p>
 
         <div className="record-grid gap-2.5">
           {tab === "Class" ? (
             (
               [
-                [
-                  "monthly",
-                  "Monthly Report",
-                  "Month-wise attendance for all classes",
-                ],
-                [
-                  "class",
-                  "Class-wise Report",
-                  "Per-student totals for one class",
-                ],
+                ["monthly", "Monthly Report", "Month-wise attendance for all classes"],
+                ["class", "Class-wise Report", "Per-student totals for one class"],
               ] as const
             ).map(([id, title, subtitle]) => (
               <button
@@ -271,13 +206,9 @@ export function AttendanceModule() {
                   </span>
 
                   <div className="flex-1">
-                    <p className="text-[13px] font-bold text-ink">
-                      {title}
-                    </p>
+                    <p className="text-[13px] font-bold text-ink">{title}</p>
 
-                    <p className="text-[11px] text-muted-foreground">
-                      {subtitle}
-                    </p>
+                    <p className="text-[11px] text-muted-foreground">{subtitle}</p>
                   </div>
 
                   <ChevronRight className="h-4 w-4 text-muted-foreground" />
@@ -296,9 +227,7 @@ export function AttendanceModule() {
                 </span>
 
                 <div className="flex-1">
-                  <p className="text-[13px] font-bold text-ink">
-                    Daycare Monthly Report
-                  </p>
+                  <p className="text-[13px] font-bold text-ink">Daycare Monthly Report</p>
 
                   <p className="text-[11px] text-muted-foreground">
                     Month-wise daycare sessions, hours and fees
@@ -325,14 +254,11 @@ function MarkAttendance({
   onBack: () => void;
 }) {
   const [date, setDate] = useState(todayIso());
-  const [records, setRecords] = useState<
-    Record<string, Status>
-  >({});
-  const [remarks, setRemarks] = useState<
-    Record<string, string>
-  >({});
+  const [records, setRecords] = useState<Record<string, Status>>({});
+  const [remarks, setRemarks] = useState<Record<string, string>>({});
 
   const [saved, setSaved] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -351,28 +277,16 @@ function MarkAttendance({
           return;
         }
 
-        const nextRecords: Record<string, Status> =
-          Object.fromEntries(
-            students.map((student) => [
-              student.id,
-              "Present",
-            ]),
-          );
+        const nextRecords: Record<string, Status> = Object.fromEntries(
+          students.map((student) => [student.id, "Present"]),
+        );
 
         const nextRemarks: Record<string, string> = {};
 
         attendanceRows
-          .filter(
-            (row) =>
-              row.date === date &&
-              row.className === cls,
-          )
+          .filter((row) => row.date === date && row.className === cls)
           .forEach((row) => {
-            if (
-              students.some(
-                (student) => student.id === row.studentId,
-              )
-            ) {
+            if (students.some((student) => student.id === row.studentId)) {
               nextRecords[row.studentId] = row.status;
 
               if (row.remarks) {
@@ -385,11 +299,7 @@ function MarkAttendance({
         setRemarks(nextRemarks);
       } catch (cause: unknown) {
         if (isMounted) {
-          setError(
-            cause instanceof Error
-              ? cause.message
-              : "Unable to load saved attendance.",
-          );
+          setError(cause instanceof Error ? cause.message : "Unable to load saved attendance.");
         }
       } finally {
         if (isMounted) {
@@ -405,36 +315,26 @@ function MarkAttendance({
     };
   }, [cls, date, students]);
 
-  const totals = statuses.map((status) => [
-    status,
-    Object.values(records).filter(
-      (value) => value === status,
-    ).length,
-  ] as const);
+  const totals = statuses.map(
+    (status) =>
+      [status, Object.values(records).filter((value) => value === status).length] as const,
+  );
 
-  const updateMark = (
-    studentId: string,
-    status: Status,
-  ) => {
+  const updateMark = (studentId: string, status: Status) => {
     setRecords((previous) => ({
       ...previous,
       [studentId]: status,
     }));
 
     setSaved(false);
+    setDirty(true);
   };
 
   const markAllPresent = () => {
-    setRecords(
-      Object.fromEntries(
-        students.map((student) => [
-          student.id,
-          "Present",
-        ]),
-      ),
-    );
+    setRecords(Object.fromEntries(students.map((student) => [student.id, "Present"])));
 
     setSaved(false);
+    setDirty(true);
   };
 
   const resetAttendance = () => {
@@ -447,29 +347,21 @@ function MarkAttendance({
     setError("");
 
     try {
-      const attendanceRows: AttendanceRecord[] =
-        students.map((student) => ({
-          date,
-          studentId: student.id,
-          studentName: student.name,
-          className: cls,
-          status: records[student.id] ?? "Present",
-          remarks: remarks[student.id] ?? "",
-        }));
-
-      await saveClassAttendance(
+      const attendanceRows: AttendanceRecord[] = students.map((student) => ({
         date,
-        cls,
-        attendanceRows,
-      );
+        studentId: student.id,
+        studentName: student.name,
+        className: cls,
+        status: records[student.id] ?? "Present",
+        remarks: remarks[student.id] ?? "",
+      }));
+
+      await saveClassAttendance(date, cls, attendanceRows);
 
       setSaved(true);
+      setDirty(false);
     } catch (cause: unknown) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Unable to save attendance.",
-      );
+      setError(cause instanceof Error ? cause.message : "Unable to save attendance.");
     } finally {
       setSaving(false);
     }
@@ -487,6 +379,7 @@ function MarkAttendance({
             onChange={(event) => {
               setDate(event.target.value);
               setSaved(false);
+              setDirty(true);
             }}
             aria-label="Attendance date"
             className="h-9 rounded-full bg-primary-soft px-3 text-[12px]"
@@ -495,32 +388,26 @@ function MarkAttendance({
       />
 
       <div className="page-content space-y-3 pt-3">
-        {error && (
+        {dirty && (
           <p
-            role="alert"
-            className="rounded-lg bg-pending-soft p-3 text-sm text-pending"
+            role="status"
+            className="rounded-lg bg-pending-soft px-3 py-2 text-sm font-semibold text-pending"
           >
+            Unsaved attendance changes
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="rounded-lg bg-pending-soft p-3 text-sm text-pending">
             {error}
           </p>
         )}
 
         <div className="grid grid-cols-4 gap-2">
           {totals.map(([status, count]) => (
-            <div
-              key={status}
-              className={`rounded-[12px] py-2 text-center ${styles[status].soft}`}
-            >
-              <p
-                className={`text-lg font-bold ${styles[status].text}`}
-              >
-                {count}
-              </p>
+            <div key={status} className={`rounded-[12px] py-2 text-center ${styles[status].soft}`}>
+              <p className={`text-lg font-bold ${styles[status].text}`}>{count}</p>
 
-              <p
-                className={`text-[10px] font-semibold ${styles[status].text}`}
-              >
-                {status}
-              </p>
+              <p className={`text-[10px] font-semibold ${styles[status].text}`}>{status}</p>
             </div>
           ))}
         </div>
@@ -547,36 +434,21 @@ function MarkAttendance({
 
           <PrimaryButton
             onClick={() => void save()}
-            disabled={
-              saving ||
-              loading ||
-              students.length === 0
-            }
+            disabled={saving || loading || students.length === 0}
           >
-            {saving
-              ? "Saving…"
-              : saved
-                ? "✓ Attendance saved"
-                : "Save attendance"}
+            {saving ? "Saving…" : saved ? "✓ Attendance saved" : "Save attendance"}
           </PrimaryButton>
         </div>
 
         {loading ? (
-          <p className="text-sm text-muted-foreground">
-            Loading attendance…
-          </p>
+          <p className="text-sm text-muted-foreground">Loading attendance…</p>
         ) : (
           <div className="space-y-2">
             {students.map((student) => (
-              <Card
-                key={student.id}
-                className="space-y-3 p-3"
-              >
+              <Card key={student.id} className="space-y-3 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-ink">
-                      {student.name}
-                    </p>
+                    <p className="truncate text-sm font-bold text-ink">{student.name}</p>
 
                     <p className="text-xs text-muted-foreground">
                       {student.id} · {cls}
@@ -585,22 +457,14 @@ function MarkAttendance({
 
                   <select
                     aria-label={`${student.name} attendance`}
-                    value={
-                      records[student.id] ?? "Present"
-                    }
+                    value={records[student.id] ?? "Present"}
                     onChange={(event) =>
-                      updateMark(
-                        student.id,
-                        event.target.value as AttendanceStatus,
-                      )
+                      updateMark(student.id, event.target.value as AttendanceStatus)
                     }
                     className="h-11 min-w-32 rounded-lg border border-border bg-card px-2 text-sm"
                   >
                     {statuses.map((status) => (
-                      <option
-                        key={status}
-                        value={status}
-                      >
+                      <option key={status} value={status}>
                         {status}
                       </option>
                     ))}
@@ -616,6 +480,7 @@ function MarkAttendance({
                     }));
 
                     setSaved(false);
+                    setDirty(true);
                   }}
                   placeholder="Add note (optional)"
                   aria-label={`${student.name} note`}

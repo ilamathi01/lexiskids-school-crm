@@ -11,7 +11,7 @@ function demoMode() {
 function token() {
   return typeof window === "undefined"
     ? undefined
-    : window.sessionStorage.getItem("schoolCrmToken") ?? undefined;
+    : (window.sessionStorage.getItem("schoolCrmToken") ?? undefined);
 }
 
 function readDemo(): Enquiry[] {
@@ -22,7 +22,7 @@ function readDemo(): Enquiry[] {
       return initialEnquiries;
     }
     const value: unknown = JSON.parse(stored);
-    return Array.isArray(value) ? value as Enquiry[] : initialEnquiries;
+    return Array.isArray(value) ? (value as Enquiry[]) : initialEnquiries;
   } catch {
     return initialEnquiries;
   }
@@ -96,7 +96,9 @@ export async function createEnquiry(enquiry: Omit<Enquiry, "id">): Promise<Enqui
     return created;
   }
   const row = await apiRequest<Record<string, unknown>>("/enquiries", {
-    method: "POST", token: token(), body: JSON.stringify(payload(enquiry)),
+    method: "POST",
+    token: token(),
+    body: JSON.stringify(payload(enquiry)),
   });
   return { ...enquiry, id: String(row.id) };
 }
@@ -106,11 +108,13 @@ export async function updateEnquiry(enquiry: Enquiry): Promise<Enquiry> {
   if (demoMode()) {
     const rows = readDemo();
     if (!rows.some((row) => row.id === enquiry.id)) throw new Error("Enquiry not found.");
-    writeDemo(rows.map((row) => row.id === enquiry.id ? enquiry : row));
+    writeDemo(rows.map((row) => (row.id === enquiry.id ? enquiry : row)));
     return enquiry;
   }
   await apiRequest(`/enquiries/${encodeURIComponent(enquiry.id)}`, {
-    method: "PUT", token: token(), body: JSON.stringify(payload(enquiry)),
+    method: "PUT",
+    token: token(),
+    body: JSON.stringify(payload(enquiry)),
   });
   return enquiry;
 }
@@ -120,5 +124,8 @@ export async function deleteEnquiry(id: string): Promise<void> {
     writeDemo(readDemo().filter((row) => row.id !== id));
     return;
   }
-  await apiRequest<void>(`/enquiries/${encodeURIComponent(id)}`, { method: "DELETE", token: token() });
+  await apiRequest<void>(`/enquiries/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    token: token(),
+  });
 }

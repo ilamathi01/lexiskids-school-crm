@@ -23,14 +23,21 @@ type AttendanceApiRecord = {
 
 const key = "playschool-attendance-records";
 const isDemoMode = () => typeof window !== "undefined" && hasLocalDemoSession();
-const getToken = () => (typeof window === "undefined" ? undefined : sessionStorage.getItem("schoolCrmToken") ?? undefined);
+const getToken = () =>
+  typeof window === "undefined"
+    ? undefined
+    : (sessionStorage.getItem("schoolCrmToken") ?? undefined);
 
 function readLocalAttendance(): AttendanceRecord[] {
   if (typeof window === "undefined") return [];
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
     return Array.isArray(raw)
-      ? raw.filter((record): record is AttendanceRecord => Boolean(record && typeof record.date === "string" && attendanceStatuses.includes(record.status)))
+      ? raw.filter((record): record is AttendanceRecord =>
+          Boolean(
+            record && typeof record.date === "string" && attendanceStatuses.includes(record.status),
+          ),
+        )
       : [];
   } catch {
     return [];
@@ -43,7 +50,10 @@ export function mergeAttendance(
   className: string,
   records: AttendanceRecord[],
 ): AttendanceRecord[] {
-  return [...existing.filter((record) => !(record.date === date && record.className === className)), ...records];
+  return [
+    ...existing.filter((record) => !(record.date === date && record.className === className)),
+    ...records,
+  ];
 }
 
 export async function loadAttendance(): Promise<AttendanceRecord[]> {
@@ -57,19 +67,23 @@ export async function loadAttendance(): Promise<AttendanceRecord[]> {
   const studentsById = new Map(students.map((student) => [student.id, student]));
 
   return rows.flatMap((row) => {
-    const status = attendanceStatuses.find((item) => item.toUpperCase() === row.status.toUpperCase());
+    const status = attendanceStatuses.find(
+      (item) => item.toUpperCase() === row.status.toUpperCase(),
+    );
     if (!status) return [];
 
     const student = studentsById.get(String(row.studentId));
 
-    return [{
-      date: row.attendanceDate,
-      studentId: String(row.studentId),
-      studentName: student?.name ?? `Student ${row.studentId}`,
-      className: row.className ?? student?.className ?? "Unknown class",
-      status,
-      remarks: row.remarks ?? undefined,
-    }];
+    return [
+      {
+        date: row.attendanceDate,
+        studentId: String(row.studentId),
+        studentName: student?.name ?? `Student ${row.studentId}`,
+        className: row.className ?? student?.className ?? "Unknown class",
+        status,
+        remarks: row.remarks ?? undefined,
+      },
+    ];
   });
 }
 

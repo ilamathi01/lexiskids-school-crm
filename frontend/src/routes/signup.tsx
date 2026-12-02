@@ -6,7 +6,6 @@ import {
   Lock,
   Eye,
   EyeOff,
-  ShieldCheck,
   ArrowRight,
   ArrowLeft,
   CheckCircle2,
@@ -29,8 +28,7 @@ export const Route = createFileRoute("/signup")({
   component: SignupPage,
 });
 
-type Role = "Admin" | "Teacher" | "Office Admin";
-const ROLES: Role[] = ["Admin", "Teacher", "Office Admin"];
+const PUBLIC_ROLE = "Teacher";
 const OTP_LENGTH = 6;
 const RESEND_COOLDOWN = 30; // seconds
 const OTP_EXPIRY = 300; // seconds
@@ -77,7 +75,6 @@ function SignupPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [role, setRole] = useState<Role | "">("");
   const [showPw, setShowPw] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -85,7 +82,7 @@ function SignupPage() {
 
   // otp state (simulated — no backend yet)
   const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(""));
-  
+
   const [otpError, setOtpError] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [cooldown, setCooldown] = useState(0);
@@ -109,29 +106,50 @@ function SignupPage() {
   function validate(): boolean {
     const e: Record<string, string> = {};
     if (name.trim().length < 2) e["name"] = "Enter your full name";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) e["email"] = "Enter a valid email address";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
+      e["email"] = "Enter a valid email address";
     if (password.length < 6) e["password"] = "Password must be at least 6 characters";
     if (confirm !== password) e["confirm"] = "Passwords do not match";
-    if (!role) e["role"] = "Select a role";
     setErrors(e);
     return Object.keys(e).length === 0;
   }
 
   async function sendCode() {
-    const { error } = await supabase.auth.resend({ type: "signup", email: email.trim(), options: { emailRedirectTo: window.location.origin } });
-    if (error) { setOtpError(error.message); return; }
-    setOtp(Array(OTP_LENGTH).fill("")); setOtpError("");
-    setExpiresIn(OTP_EXPIRY); setCooldown(RESEND_COOLDOWN);
+    const { error } = await supabase.auth.resend({
+      type: "signup",
+      email: email.trim(),
+      options: { emailRedirectTo: window.location.origin },
+    });
+    if (error) {
+      setOtpError(error.message);
+      return;
+    }
+    setOtp(Array(OTP_LENGTH).fill(""));
+    setOtpError("");
+    setExpiresIn(OTP_EXPIRY);
+    setCooldown(RESEND_COOLDOWN);
   }
 
   async function onSubmit(ev: React.FormEvent) {
     ev.preventDefault();
     if (submitting || !validate()) return;
     setSubmitting(true);
-    const { error } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: window.location.origin, data: { full_name: name.trim() } } });
+    const { error } = await supabase.auth.signUp({
+      email: email.trim(),
+      password,
+      options: {
+        emailRedirectTo: window.location.origin,
+        data: { full_name: name.trim(), role: PUBLIC_ROLE.toUpperCase() },
+      },
+    });
     setSubmitting(false);
-    if (error) { setErrors({ email: error.message }); return; }
-    setStep("otp"); setCooldown(RESEND_COOLDOWN); setExpiresIn(OTP_EXPIRY);
+    if (error) {
+      setErrors({ email: error.message });
+      return;
+    }
+    setStep("otp");
+    setCooldown(RESEND_COOLDOWN);
+    setExpiresIn(OTP_EXPIRY);
   }
 
   function setOtpDigit(i: number, v: string) {
@@ -167,15 +185,25 @@ function SignupPage() {
 
   async function verify() {
     const code = otp.join("");
-    if (code.length < OTP_LENGTH) { setOtpError("Enter all 6 digits"); return; }
-    setVerifying(true); setOtpError("");
-    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code, type: "signup" });
+    if (code.length < OTP_LENGTH) {
+      setOtpError("Enter all 6 digits");
+      return;
+    }
+    setVerifying(true);
+    setOtpError("");
+    const { error } = await supabase.auth.verifyOtp({
+      email: email.trim(),
+      token: code,
+      type: "signup",
+    });
     setVerifying(false);
-    if (error) { setOtpError(error.message); return; }
+    if (error) {
+      setOtpError(error.message);
+      return;
+    }
     setStep("done");
   }
 
-  const needsApproval = role === "Admin" || role === "Office Admin";
   const mm = String(Math.floor(expiresIn / 60));
   const ss = String(expiresIn % 60).padStart(2, "0");
 
@@ -212,11 +240,16 @@ function SignupPage() {
                     autoComplete="name"
                   />
                 </div>
-                {errors["name"] && <p className="mt-1 text-xs text-destructive">{errors["name"]}</p>}
+                {errors["name"] && (
+                  <p className="mt-1 text-xs text-destructive">{errors["name"]}</p>
+                )}
               </div>
 
               <div>
-                <label htmlFor="su-email" className="mb-1 block text-sm font-medium text-foreground">
+                <label
+                  htmlFor="su-email"
+                  className="mb-1 block text-sm font-medium text-foreground"
+                >
                   Email address
                 </label>
                 <div className="relative">
@@ -231,11 +264,16 @@ function SignupPage() {
                     autoComplete="email"
                   />
                 </div>
-                {errors["email"] && <p className="mt-1 text-xs text-destructive">{errors["email"]}</p>}
+                {errors["email"] && (
+                  <p className="mt-1 text-xs text-destructive">{errors["email"]}</p>
+                )}
               </div>
 
               <div>
-                <label htmlFor="su-password" className="mb-1 block text-sm font-medium text-foreground">
+                <label
+                  htmlFor="su-password"
+                  className="mb-1 block text-sm font-medium text-foreground"
+                >
                   Password
                 </label>
                 <div className="relative">
@@ -264,7 +302,10 @@ function SignupPage() {
               </div>
 
               <div>
-                <label htmlFor="su-confirm" className="mb-1 block text-sm font-medium text-foreground">
+                <label
+                  htmlFor="su-confirm"
+                  className="mb-1 block text-sm font-medium text-foreground"
+                >
                   Confirm password
                 </label>
                 <div className="relative">
@@ -292,32 +333,10 @@ function SignupPage() {
                 )}
               </div>
 
-              <div>
-                <label htmlFor="su-role" className="mb-1 block text-sm font-medium text-foreground">
-                  Role
-                </label>
-                <div className="relative">
-                  <ShieldCheck className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <select
-                    id="su-role"
-                    className={`${inputCls} appearance-none`}
-                    value={role}
-                    onChange={(e) => setRole(e.target.value as Role)}
-                  >
-                    <option value="">Select your role</option>
-                    {ROLES.map((r) => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {errors["role"] && <p className="mt-1 text-xs text-destructive">{errors["role"]}</p>}
-                {needsApproval && (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {role} accounts need approval from an existing administrator before sign-in.
-                  </p>
-                )}
+              <div className="rounded-xl border border-border bg-muted p-3 text-xs text-muted-foreground">
+                New public accounts receive the safe{" "}
+                <strong className="text-foreground">Teacher</strong> role. Admin or Office access
+                must be assigned by an existing administrator.
               </div>
 
               <button
@@ -350,9 +369,13 @@ function SignupPage() {
               <div>
                 <h1 className="text-2xl font-bold text-foreground">Verify your email</h1>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Check the confirmation email sent to <span className="font-medium text-foreground">{email}</span>
+                  Check the confirmation email sent to{" "}
+                  <span className="font-medium text-foreground">{email}</span>
                 </p>
-                <p className="mt-2 text-xs text-muted-foreground">Use the confirmation link in your email. If your email contains a code, enter it below.</p>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Use the confirmation link in your email. If your email contains a code, enter it
+                  below.
+                </p>
               </div>
 
               <div className="flex justify-between gap-2" onPaste={onOtpPaste}>
@@ -403,11 +426,10 @@ function SignupPage() {
           {step === "done" && (
             <div className="flex flex-col items-center gap-4 py-6 text-center">
               <CheckCircle2 className="h-14 w-14 text-emerald-500" />
-              <h1 className="text-2xl font-bold text-foreground">
-                Email verified
-              </h1>
+              <h1 className="text-2xl font-bold text-foreground">Email verified</h1>
               <p className="max-w-sm text-sm text-muted-foreground">
-                Your email is verified. You can now sign in. Requested roles are not automatically granted.
+                Your email is verified. You can now sign in. Requested roles are not automatically
+                granted.
               </p>
               <button
                 type="button"

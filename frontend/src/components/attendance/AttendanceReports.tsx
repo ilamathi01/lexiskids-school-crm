@@ -5,7 +5,13 @@ import { Card, Chip, PageHeader, PrimaryButton, inputCls } from "@/components/sh
 import { ReportPeriodControls } from "@/components/reports/ReportPeriodControls";
 import { loadAttendance, type AttendanceRecord } from "@/lib/attendance-store";
 import { byStudent, filterAttendance, summarize } from "@/lib/attendance-report";
-import { periodLabel, periodRange, reportMonths, reportToday, type ReportPeriod } from "@/lib/report-period";
+import {
+  periodLabel,
+  periodRange,
+  reportMonths,
+  reportToday,
+  type ReportPeriod,
+} from "@/lib/report-period";
 
 const statusCls: Record<AttendanceRecord["status"], string> = {
   Present: "bg-income-soft text-income",
@@ -14,17 +20,39 @@ const statusCls: Record<AttendanceRecord["status"], string> = {
   Late: "bg-activity-soft text-activity",
 };
 
-const fmt = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+const fmt = (iso: string) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
 
-async function downloadPdf(title: string, subtitle: string, summary: [string, string][], head: string[], body: string[][], file: string) {
+async function downloadPdf(
+  title: string,
+  subtitle: string,
+  summary: [string, string][],
+  head: string[],
+  body: string[][],
+  file: string,
+) {
   const { jsPDF } = await import("jspdf");
   const { default: autoTable } = await import("jspdf-autotable");
   const doc = new jsPDF();
-  doc.setFontSize(14); doc.text("lexiskidsplayschool", 14, 15);
-  doc.setFontSize(12); doc.text(title, 14, 23);
-  doc.setFontSize(9); doc.text(subtitle, 14, 29);
+  doc.setFontSize(14);
+  doc.text("lexiskidsplayschool", 14, 15);
+  doc.setFontSize(12);
+  doc.text(title, 14, 23);
+  doc.setFontSize(9);
+  doc.text(subtitle, 14, 29);
   doc.text(summary.map(([key, value]) => `${key}: ${value}`).join("   "), 14, 35);
-  autoTable(doc, { head: [head], body: body.length ? body : [["No saved attendance for this selection", ...head.slice(1).map(() => "")]], startY: 40, styles: { fontSize: 8 } });
+  autoTable(doc, {
+    head: [head],
+    body: body.length
+      ? body
+      : [["No saved attendance for this selection", ...head.slice(1).map(() => "")]],
+    startY: 40,
+    styles: { fontSize: 8 },
+  });
   doc.save(file);
 }
 
@@ -44,11 +72,17 @@ function Stats({ items }: { items: [string, string][] }) {
 function Actions({ onPdf }: { onPdf: () => void }) {
   return (
     <div className="no-print flex flex-wrap gap-2">
-      <PrimaryButton variant="ghost" className="flex items-center gap-2 border border-border bg-card text-ink" onClick={() => window.print()}>
-        <Printer className="h-4 w-4" />Print
+      <PrimaryButton
+        variant="ghost"
+        className="flex items-center gap-2 border border-border bg-card text-ink"
+        onClick={() => window.print()}
+      >
+        <Printer className="h-4 w-4" />
+        Print
       </PrimaryButton>
       <PrimaryButton className="flex items-center gap-2" onClick={onPdf}>
-        <Download className="h-4 w-4" />Download PDF
+        <Download className="h-4 w-4" />
+        Download PDF
       </PrimaryButton>
     </div>
   );
@@ -59,7 +93,9 @@ function DateTable({ rows }: { rows: AttendanceRecord[] }) {
     return (
       <Card className="px-4 py-8 text-center">
         <p className="text-[13px] font-bold text-ink">No saved attendance</p>
-        <p className="mt-1 text-[12px] text-muted-foreground">Mark and save attendance to build this report.</p>
+        <p className="mt-1 text-[12px] text-muted-foreground">
+          Mark and save attendance to build this report.
+        </p>
       </Card>
     );
   }
@@ -69,8 +105,10 @@ function DateTable({ rows }: { rows: AttendanceRecord[] }) {
       <table className="w-full min-w-[480px] text-left text-[12px]">
         <thead className="bg-muted text-muted-foreground">
           <tr>
-            {['Date', 'Student', 'Class', 'Status', 'Notes'].map((heading) => (
-              <th key={heading} className="px-3 py-2 font-semibold">{heading}</th>
+            {["Date", "Student", "Class", "Status", "Notes"].map((heading) => (
+              <th key={heading} className="px-3 py-2 font-semibold">
+                {heading}
+              </th>
             ))}
           </tr>
         </thead>
@@ -81,7 +119,11 @@ function DateTable({ rows }: { rows: AttendanceRecord[] }) {
               <td className="px-3 py-2 font-semibold text-ink">{row.studentName}</td>
               <td className="px-3 py-2">{row.className}</td>
               <td className="px-3 py-2">
-                <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${statusCls[row.status]}`}>{row.status}</span>
+                <span
+                  className={`rounded-full px-2 py-1 text-[10px] font-semibold ${statusCls[row.status]}`}
+                >
+                  {row.status}
+                </span>
               </td>
               <td className="px-3 py-2">{row.remarks || "—"}</td>
             </tr>
@@ -95,8 +137,18 @@ function DateTable({ rows }: { rows: AttendanceRecord[] }) {
 const pct = (value: number | null) => (value === null ? "—" : `${value}%`);
 
 function LoadState({ loading, error }: { loading: boolean; error: string }) {
-  if (loading) return <p role="status" className="text-sm text-muted-foreground">Loading attendance…</p>;
-  if (error) return <p role="alert" className="rounded-lg bg-pending-soft p-3 text-sm text-pending">{error}</p>;
+  if (loading)
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        Loading attendance…
+      </p>
+    );
+  if (error)
+    return (
+      <p role="alert" className="rounded-lg bg-pending-soft p-3 text-sm text-pending">
+        {error}
+      </p>
+    );
   return null;
 }
 
@@ -115,7 +167,8 @@ function useRecords() {
         }
       })
       .catch((cause: unknown) => {
-        if (isMounted) setError(cause instanceof Error ? cause.message : "Unable to load attendance report.");
+        if (isMounted)
+          setError(cause instanceof Error ? cause.message : "Unable to load attendance report.");
       })
       .finally(() => {
         if (isMounted) setLoading(false);
@@ -135,7 +188,10 @@ export function MonthlyAttendanceReport({ onBack }: { onBack: () => void }) {
   const [year, setYear] = useState(Number(today.slice(0, 4)));
   const [cls, setCls] = useState("");
   const [search, setSearch] = useState("");
-  const years = Array.from({ length: Math.max(year, Number(today.slice(0, 4)) + 1, 2027) - 2023 + 1 }, (_, index) => 2023 + index);
+  const years = Array.from(
+    { length: Math.max(year, Number(today.slice(0, 4)) + 1, 2027) - 2023 + 1 },
+    (_, index) => 2023 + index,
+  );
   const period = useMemo<ReportPeriod>(
     () => ({ mode: "month", date: today, month, year }),
     [today, month, year],
@@ -164,34 +220,88 @@ export function MonthlyAttendanceReport({ onBack }: { onBack: () => void }) {
     <>
       <PageHeader title="Monthly Attendance Report" onBack={onBack} />
       <div className="page-content space-y-3 pb-6 pt-3">
-        <PrimaryButton variant="ghost" className="no-print border border-border bg-card text-primary" onClick={onBack}>← Back to Attendance</PrimaryButton>
+        <PrimaryButton
+          variant="ghost"
+          className="no-print border border-border bg-card text-primary"
+          onClick={onBack}
+        >
+          ← Back to Attendance
+        </PrimaryButton>
         <LoadState loading={loading} error={error} />
         <div className="no-print flex flex-wrap items-end gap-3">
           <label>
-            <span className="mb-1 block text-[11px] font-semibold text-muted-foreground">Month</span>
-            <select aria-label="Month" className={inputCls} value={month} onChange={(event) => setMonth(Number(event.target.value))}>
-              {reportMonths.map((name, index) => <option key={name} value={index}>{name}</option>)}
+            <span className="mb-1 block text-[11px] font-semibold text-muted-foreground">
+              Month
+            </span>
+            <select
+              aria-label="Month"
+              className={inputCls}
+              value={month}
+              onChange={(event) => setMonth(Number(event.target.value))}
+            >
+              {reportMonths.map((name, index) => (
+                <option key={name} value={index}>
+                  {name}
+                </option>
+              ))}
             </select>
           </label>
           <label>
             <span className="mb-1 block text-[11px] font-semibold text-muted-foreground">Year</span>
-            <select aria-label="Year" className={inputCls} value={year} onChange={(event) => setYear(Number(event.target.value))}>
-              {years.map((item) => <option key={item}>{item}</option>)}
+            <select
+              aria-label="Year"
+              className={inputCls}
+              value={year}
+              onChange={(event) => setYear(Number(event.target.value))}
+            >
+              {years.map((item) => (
+                <option key={item}>{item}</option>
+              ))}
             </select>
           </label>
           <label className="relative min-w-[200px] flex-1">
-            <span className="mb-1 block text-[11px] font-semibold text-muted-foreground">Search student</span>
+            <span className="mb-1 block text-[11px] font-semibold text-muted-foreground">
+              Search student
+            </span>
             <Search className="absolute bottom-3.5 left-3 h-4 w-4 text-muted-foreground" />
-            <input className={`${inputCls} pl-9`} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Student name" />
+            <input
+              className={`${inputCls} pl-9`}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Student name"
+            />
           </label>
         </div>
         <div className="no-print filter-strip flex gap-2 overflow-x-auto pb-1">
-          <Chip active={!cls} onClick={() => setCls("")}>All classes</Chip>
-          {classes.map((item) => <Chip key={item} active={cls === item} onClick={() => setCls(item)}>{item}</Chip>)}
+          <Chip active={!cls} onClick={() => setCls("")}>
+            All classes
+          </Chip>
+          {classes.map((item) => (
+            <Chip key={item} active={cls === item} onClick={() => setCls(item)}>
+              {item}
+            </Chip>
+          ))}
         </div>
         <p className="text-[13px] font-semibold text-ink">{label}</p>
         <Stats items={stats} />
-        <Actions onPdf={() => void downloadPdf("Monthly Attendance Report", label, stats, ["Date", "Student", "Class", "Status", "Notes"], rows.map((row) => [fmt(row.date), row.studentName, row.className, row.status, row.remarks ?? ""]), "monthly-attendance.pdf")} />
+        <Actions
+          onPdf={() =>
+            void downloadPdf(
+              "Monthly Attendance Report",
+              label,
+              stats,
+              ["Date", "Student", "Class", "Status", "Notes"],
+              rows.map((row) => [
+                fmt(row.date),
+                row.studentName,
+                row.className,
+                row.status,
+                row.remarks ?? "",
+              ]),
+              "monthly-attendance.pdf",
+            )
+          }
+        />
         <DateTable rows={rows} />
       </div>
     </>
@@ -202,8 +312,16 @@ export function ClassAttendanceReport({ onBack }: { onBack: () => void }) {
   const today = reportToday();
   const { records, loading, error } = useRecords();
   const [cls, setCls] = useState<string>(classes[0]);
-  const [period, setPeriod] = useState<ReportPeriod>({ mode: "month", date: today, month: Number(today.slice(5, 7)) - 1, year: Number(today.slice(0, 4)) });
-  const rows = useMemo(() => filterAttendance(records, { range: periodRange(period), className: cls }), [records, period, cls]);
+  const [period, setPeriod] = useState<ReportPeriod>({
+    mode: "month",
+    date: today,
+    month: Number(today.slice(5, 7)) - 1,
+    year: Number(today.slice(0, 4)),
+  });
+  const rows = useMemo(
+    () => filterAttendance(records, { range: periodRange(period), className: cls }),
+    [records, period, cls],
+  );
   const summary = summarize(rows);
   const students = byStudent(rows);
   const stats: [string, string][] = [
@@ -220,25 +338,57 @@ export function ClassAttendanceReport({ onBack }: { onBack: () => void }) {
     <>
       <PageHeader title="Class-wise Attendance Report" onBack={onBack} />
       <div className="page-content space-y-3 pb-6 pt-3">
-        <PrimaryButton variant="ghost" className="no-print border border-border bg-card text-primary" onClick={onBack}>← Back to Attendance</PrimaryButton>
+        <PrimaryButton
+          variant="ghost"
+          className="no-print border border-border bg-card text-primary"
+          onClick={onBack}
+        >
+          ← Back to Attendance
+        </PrimaryButton>
         <LoadState loading={loading} error={error} />
         <div className="no-print filter-strip flex gap-2 overflow-x-auto pb-1">
-          {classes.map((item) => <Chip key={item} active={cls === item} onClick={() => setCls(item)}>{item}</Chip>)}
+          {classes.map((item) => (
+            <Chip key={item} active={cls === item} onClick={() => setCls(item)}>
+              {item}
+            </Chip>
+          ))}
         </div>
         <div className="no-print">
           <ReportPeriodControls period={period} today={today} onChange={setPeriod} />
         </div>
         <p className="text-[13px] font-semibold text-ink">{label}</p>
         <Stats items={stats} />
-        <Actions onPdf={() => void downloadPdf("Class-wise Attendance Report", label, stats, ["Student", "Present", "Absent", "Leave", "Late", "Attendance %"], students.map((student) => [student.name, String(student.Present), String(student.Absent), String(student.Leave), String(student.Late), pct(student.percent)]), "class-attendance.pdf")} />
+        <Actions
+          onPdf={() =>
+            void downloadPdf(
+              "Class-wise Attendance Report",
+              label,
+              stats,
+              ["Student", "Present", "Absent", "Leave", "Late", "Attendance %"],
+              students.map((student) => [
+                student.name,
+                String(student.Present),
+                String(student.Absent),
+                String(student.Leave),
+                String(student.Late),
+                pct(student.percent),
+              ]),
+              "class-attendance.pdf",
+            )
+          }
+        />
         {students.length > 0 && (
           <Card className="overflow-x-auto">
             <table className="w-full min-w-[480px] text-left text-[12px]">
               <thead className="bg-muted text-muted-foreground">
                 <tr>
-                  {['Student', 'Present', 'Absent', 'Leave', 'Late', 'Attendance'].map((heading) => (
-                    <th key={heading} className="px-3 py-2 font-semibold">{heading}</th>
-                  ))}
+                  {["Student", "Present", "Absent", "Leave", "Late", "Attendance"].map(
+                    (heading) => (
+                      <th key={heading} className="px-3 py-2 font-semibold">
+                        {heading}
+                      </th>
+                    ),
+                  )}
                 </tr>
               </thead>
               <tbody>

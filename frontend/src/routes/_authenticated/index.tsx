@@ -1,16 +1,7 @@
-
 import { useEffect, useState } from "react";
-import {
-  createFileRoute,
-  useLocation,
-  useNavigate,
-} from "@tanstack/react-router";
+import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
 
-import {
-  AppShell,
-  ModulePlaceholder,
-  type ModuleId,
-} from "@/components/shell/AppShell";
+import { AppShell, ModulePlaceholder, type ModuleId } from "@/components/shell/AppShell";
 
 import { StudentsModule } from "@/components/students/Students";
 import { AdmissionsModule } from "@/components/admissions/Admissions";
@@ -53,22 +44,9 @@ const ROLE_MODULES: Record<UserRole, readonly ModuleId[]> = {
     "messages",
   ],
 
-  TEACHER: [
-    "dashboard",
-    "students",
-    "attendance",
-    "calendar",
-    "reports",
-  ],
+  TEACHER: ["dashboard", "students", "attendance", "calendar", "reports"],
 
-  OFFICE: [
-    "dashboard",
-    "admissions",
-    "fees",
-    "attendance",
-    "messages",
-    "calendar",
-  ],
+  OFFICE: ["dashboard", "admissions", "fees", "attendance", "messages", "calendar"],
 
   DEMO: [
     "dashboard",
@@ -95,12 +73,7 @@ function getStoredRole(): UserRole | null {
     .toUpperCase()
     .replace(/^ROLE_/, "");
 
-  if (
-    role === "ADMIN" ||
-    role === "TEACHER" ||
-    role === "OFFICE" ||
-    role === "DEMO"
-  ) {
+  if (role === "ADMIN" || role === "TEACHER" || role === "OFFICE" || role === "DEMO") {
     return role;
   }
 
@@ -112,9 +85,7 @@ function hasSession(): boolean {
     return false;
   }
 
-  return Boolean(
-    window.sessionStorage.getItem("schoolCrmToken"),
-  );
+  return Boolean(window.sessionStorage.getItem("schoolCrmToken"));
 }
 
 export const Route = createFileRoute("/_authenticated/")({
@@ -136,8 +107,7 @@ export const Route = createFileRoute("/_authenticated/")({
       },
       {
         property: "og:description",
-        content:
-          "Manage students, attendance, fees and admissions.",
+        content: "Manage students, attendance, fees and admissions.",
       },
       {
         property: "og:type",
@@ -165,6 +135,7 @@ export const Route = createFileRoute("/_authenticated/")({
 
 function Index() {
   const navigate = useNavigate();
+  const search = Route.useSearch();
 
   useEffect(() => {
     const role = getStoredRole();
@@ -191,16 +162,10 @@ function Index() {
     return null;
   }
 
-  return <CrmScreen {...Route.useSearch()} />;
+  return <CrmScreen {...search} />;
 }
 
-export function CrmScreen({
-  m,
-  tab,
-}: {
-  m?: string;
-  tab?: string;
-}) {
+export function CrmScreen({ m, tab }: { m?: string; tab?: string }) {
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -210,9 +175,7 @@ export function CrmScreen({
   const validSession =
     hasSession() &&
     role !== null &&
-    (isDemoRoute
-      ? role === "DEMO" && hasLocalDemoSession()
-      : role !== "DEMO");
+    (isDemoRoute ? role === "DEMO" && hasLocalDemoSession() : role !== "DEMO");
 
   useEffect(() => {
     if (!validSession) {
@@ -230,9 +193,7 @@ export function CrmScreen({
   const allowedModules = ROLE_MODULES[role];
 
   const requestedModule =
-    m && allowedModules.includes(m as ModuleId)
-      ? (m as ModuleId)
-      : "dashboard";
+    m && allowedModules.includes(m as ModuleId) ? (m as ModuleId) : "dashboard";
 
   function selectModule(id: ModuleId) {
     if (!allowedModules.includes(id)) {
@@ -241,10 +202,7 @@ export function CrmScreen({
 
     void navigate({
       to: isDemoRoute ? "/demo" : "/",
-      search:
-        id === "dashboard"
-          ? {}
-          : { m: id },
+      search: id === "dashboard" ? {} : { m: id },
     });
   }
 
@@ -255,9 +213,7 @@ export function CrmScreen({
 
     switch (id) {
       case "dashboard":
-        return role === "DEMO"
-          ? <DemoDashboard />
-          : <LiveDashboard role={role} />;
+        return role === "DEMO" ? <DemoDashboard /> : <LiveDashboard role={role} />;
 
       case "students":
         return <StudentsModule />;
@@ -291,22 +247,11 @@ export function CrmScreen({
     }
   }
 
-  return (
-    <AppShell
-      active={requestedModule}
-      onSelect={selectModule}
-      render={renderModule}
-    />
-  );
+  return <AppShell active={requestedModule} onSelect={selectModule} render={renderModule} />;
 }
 
-function LiveDashboard({
-  role,
-}: {
-  role: Exclude<UserRole, "DEMO">;
-}) {
-  const [summary, setSummary] =
-    useState<DashboardSummary | null>(null);
+function LiveDashboard({ role }: { role: Exclude<UserRole, "DEMO"> }) {
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -319,20 +264,14 @@ function LiveDashboard({
         setLoading(true);
         setError("");
 
-        const data = await apiRequest<DashboardSummary>(
-          "/dashboard/summary",
-        );
+        const data = await apiRequest<DashboardSummary>("/dashboard/summary");
 
         if (mounted) {
           setSummary(data);
         }
       } catch (cause) {
         if (mounted) {
-          setError(
-            cause instanceof Error
-              ? cause.message
-              : "Unable to load dashboard data.",
-          );
+          setError(cause instanceof Error ? cause.message : "Unable to load dashboard data.");
         }
       } finally {
         if (mounted) {
@@ -359,63 +298,22 @@ function LiveDashboard({
   const cards: [string, string][] =
     role === "ADMIN"
       ? [
-          [
-            "Total students",
-            String(summary?.totalStudents ?? 0),
-          ],
-          [
-            "Total staff",
-            String(summary?.totalStaff ?? 0),
-          ],
-          [
-            "Enquiries",
-            String(summary?.totalEnquiries ?? 0),
-          ],
-          [
-            "Fee records",
-            String(summary?.totalFeeRecords ?? 0),
-          ],
-          [
-            "Pending fees",
-            formatMoney(summary?.totalPendingFees),
-          ],
-          [
-            "Monthly collections",
-            formatMoney(summary?.monthlyFeeCollections),
-          ],
-          [
-            "Monthly expenses",
-            formatMoney(summary?.monthlyExpenses),
-          ],
-          [
-            "Monthly balance",
-            formatMoney(summary?.monthlyBalance),
-          ],
+          ["Total students", String(summary?.totalStudents ?? 0)],
+          ["Total staff", String(summary?.totalStaff ?? 0)],
+          ["Enquiries", String(summary?.totalEnquiries ?? 0)],
+          ["Fee records", String(summary?.totalFeeRecords ?? 0)],
+          ["Pending fees", formatMoney(summary?.totalPendingFees)],
+          ["Monthly collections", formatMoney(summary?.monthlyFeeCollections)],
+          ["Monthly expenses", formatMoney(summary?.monthlyExpenses)],
+          ["Monthly balance", formatMoney(summary?.monthlyBalance)],
         ]
       : role === "TEACHER"
-        ? [
-            [
-              "Total students",
-              String(summary?.totalStudents ?? 0),
-            ],
-          ]
+        ? [["Total students", String(summary?.totalStudents ?? 0)]]
         : [
-            [
-              "Enquiries",
-              String(summary?.totalEnquiries ?? 0),
-            ],
-            [
-              "Fee records",
-              String(summary?.totalFeeRecords ?? 0),
-            ],
-            [
-              "Pending fees",
-              formatMoney(summary?.totalPendingFees),
-            ],
-            [
-              "Monthly collections",
-              formatMoney(summary?.monthlyFeeCollections),
-            ],
+            ["Enquiries", String(summary?.totalEnquiries ?? 0)],
+            ["Fee records", String(summary?.totalFeeRecords ?? 0)],
+            ["Pending fees", formatMoney(summary?.totalPendingFees)],
+            ["Monthly collections", formatMoney(summary?.monthlyFeeCollections)],
           ];
 
   return (
@@ -429,16 +327,11 @@ function LiveDashboard({
               : "Live database summary"}
         </p>
 
-        <h1 className="mt-1 text-2xl font-bold text-ink">
-          Dashboard
-        </h1>
+        <h1 className="mt-1 text-2xl font-bold text-ink">Dashboard</h1>
       </header>
 
       {error && (
-        <p
-          role="alert"
-          className="rounded-xl bg-pending-soft p-3 text-sm text-pending"
-        >
+        <p role="alert" className="rounded-xl bg-pending-soft p-3 text-sm text-pending">
           Dashboard data unavailable: {error}
         </p>
       )}
@@ -457,17 +350,10 @@ function LiveDashboard({
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {cards.map(([label, value]) => (
-          <article
-            key={label}
-            className="rounded-xl border border-border bg-card p-4"
-          >
-            <p className="text-xs text-muted-foreground">
-              {label}
-            </p>
+          <article key={label} className="rounded-xl border border-border bg-card p-4">
+            <p className="text-xs text-muted-foreground">{label}</p>
 
-            <p className="mt-2 text-xl font-bold text-ink">
-              {loading ? "..." : value}
-            </p>
+            <p className="mt-2 text-xl font-bold text-ink">{loading ? "..." : value}</p>
           </article>
         ))}
       </section>
@@ -491,28 +377,17 @@ function DemoDashboard() {
   return (
     <main className="page-content space-y-4 px-4 pb-8 pt-5">
       <header>
-        <p className="text-sm text-muted-foreground">
-          Local Demo · Sample records
-        </p>
+        <p className="text-sm text-muted-foreground">Local Demo · Sample records</p>
 
-        <h1 className="mt-1 text-2xl font-bold text-ink">
-          Dashboard
-        </h1>
+        <h1 className="mt-1 text-2xl font-bold text-ink">Dashboard</h1>
       </header>
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {cards.map(([label, value]) => (
-          <article
-            key={label}
-            className="rounded-xl border border-border bg-card p-4"
-          >
-            <p className="text-xs text-muted-foreground">
-              {label}
-            </p>
+          <article key={label} className="rounded-xl border border-border bg-card p-4">
+            <p className="text-xs text-muted-foreground">{label}</p>
 
-            <p className="mt-2 text-xl font-bold text-ink">
-              {value}
-            </p>
+            <p className="mt-2 text-xl font-bold text-ink">{value}</p>
           </article>
         ))}
       </section>

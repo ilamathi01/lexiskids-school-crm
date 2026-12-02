@@ -1,10 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { inRange, moveDay, periodRange, reportToday, validDate, type ReportPeriod } from "@/lib/report-period";
+import {
+  inRange,
+  moveDay,
+  periodRange,
+  reportToday,
+  validDate,
+  type ReportPeriod,
+} from "@/lib/report-period";
 import { aggregateReports, reportSeries, reportSources, type ReportSources } from "@/data/reports";
 
-const period = (year: number, month = 0): ReportPeriod => ({ mode: "month", year, month, date: `${year}-01-01` });
+const period = (year: number, month = 0): ReportPeriod => ({
+  mode: "month",
+  year,
+  month,
+  date: `${year}-01-01`,
+});
 describe("Report calendar periods", () => {
-  it("uses India time for today", () => expect(reportToday(new Date("2026-10-13T20:00:00Z"))).toBe("2026-10-14"));
+  it("uses India time for today", () =>
+    expect(reportToday(new Date("2026-10-13T20:00:00Z"))).toBe("2026-10-14"));
   it("validates dates and moves across leap and year boundaries", () => {
     expect(validDate("2025-02-29")).toBe(false);
     expect(validDate("2024-02-29")).toBe(true);
@@ -24,13 +37,34 @@ describe("Report calendar periods", () => {
   });
 });
 describe("Report aggregation", () => {
-  const empty: ReportSources = { students: [], enquiries: [], expenses: [], daycare: [], activities: [] };
-  it.each([[2025, 0], [2026, 4], [2026, 8], [2027, 11]])("filters requested month %i/%i against exact dated source records", (year, month) => {
+  const empty: ReportSources = {
+    students: [],
+    enquiries: [],
+    expenses: [],
+    daycare: [],
+    activities: [],
+  };
+  it.each([
+    [2025, 0],
+    [2026, 4],
+    [2026, 8],
+    [2027, 11],
+  ])("filters requested month %i/%i against exact dated source records", (year, month) => {
     const selection = period(year, month);
     const report = aggregateReports(selection);
-    expect(report.expenseTotal).toBe(reportSources.expenses.filter((row) => inRange(row.date, periodRange(selection))).reduce((total, row) => total + row.amount, 0));
+    expect(report.expenseTotal).toBe(
+      reportSources.expenses
+        .filter((row) => inRange(row.date, periodRange(selection)))
+        .reduce((total, row) => total + row.amount, 0),
+    );
     expect(report.daycareTotal).toBe(0);
-    expect(report.activityTotal).toBe(month === 8 && year === 2026 ? reportSources.activities.filter((row) => row.month === "Sep 2026").reduce((total, row) => total + row.amount, 0) : 0);
+    expect(report.activityTotal).toBe(
+      month === 8 && year === 2026
+        ? reportSources.activities
+            .filter((row) => row.month === "Sep 2026")
+            .reduce((total, row) => total + row.amount, 0)
+        : 0,
+    );
   });
   it("never reuses cumulative fees or dashboard attendance", () => {
     const report = aggregateReports(period(2026));
@@ -49,7 +83,9 @@ describe("Report aggregation", () => {
     const data = { ...empty, expenses: [row] };
     const selection = { ...period(2026), mode: "day" as const, date: row.date };
     expect(aggregateReports(selection, data).expenseTotal).toBe(row.amount);
-    expect(aggregateReports({ ...selection, date: moveDay(row.date, -1) }, data).expenseTotal).toBe(0);
+    expect(aggregateReports({ ...selection, date: moveDay(row.date, -1) }, data).expenseTotal).toBe(
+      0,
+    );
     expect(aggregateReports(selection).activityTotal).toBeNull();
   });
   it.each([2025, 2026, 2027])("includes all twelve months and correct totals for %i", (year) => {
@@ -61,7 +97,11 @@ describe("Report aggregation", () => {
     expect(series[11]?.label).toBe("December");
     expect(series.reduce((sum, row) => sum + row.expenseTotal, 0)).toBe(total.expenseTotal);
     expect(series.reduce((sum, row) => sum + row.daycareTotal, 0)).toBe(total.daycareTotal);
-    expect(series.reduce((sum, row) => sum + (row.activityTotal ?? 0), 0)).toBe(total.activityTotal);
-    expect(series.reduce((sum, row) => sum + row.admissions.length, 0)).toBe(total.admissions.length);
+    expect(series.reduce((sum, row) => sum + (row.activityTotal ?? 0), 0)).toBe(
+      total.activityTotal,
+    );
+    expect(series.reduce((sum, row) => sum + row.admissions.length, 0)).toBe(
+      total.admissions.length,
+    );
   });
 });

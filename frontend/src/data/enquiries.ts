@@ -1,18 +1,55 @@
 // Mock data layer — replace with database queries later.
-export const stages = ["New Enquiry", "Contacted", "Visit", "Trial", "Follow-up", "Admission", "Lost"] as const;
+export const stages = [
+  "New Enquiry",
+  "Contacted",
+  "Visit",
+  "Trial",
+  "Follow-up",
+  "Admission",
+  "Lost",
+] as const;
 export type Stage = (typeof stages)[number];
-export const sources = ["Instagram", "Facebook", "Google", "WhatsApp", "Referral", "Walk-in", "Website", "Events", "Other"] as const;
+export const sources = [
+  "Instagram",
+  "Facebook",
+  "Google",
+  "WhatsApp",
+  "Referral",
+  "Walk-in",
+  "Website",
+  "Events",
+  "Other",
+] as const;
 
 export type Enquiry = {
-  id: string; parent: string; child: string; dob: string; phone: string; whatsapp: string; area: string;
-  interestedClass: string; enquiryDate: string; expectedJoining: string; source: string; notes: string;
-  nextFollowUp: string; followUpDone: boolean; stage: Stage;
+  id: string;
+  parent: string;
+  child: string;
+  dob: string;
+  phone: string;
+  whatsapp: string;
+  area: string;
+  interestedClass: string;
+  enquiryDate: string;
+  expectedJoining: string;
+  source: string;
+  notes: string;
+  nextFollowUp: string;
+  followUpDone: boolean;
+  stage: Stage;
   admission?: { date: string; className: string; joiningDate: string; notes: string } | undefined;
 };
 
-export const isoOffset = (days: number) => { const d = new Date(); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); };
+export const isoOffset = (days: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+};
 export const todayIso = () => isoOffset(0);
-export const fmtDate = (iso: string) => iso ? new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short" }) : "—";
+export const fmtDate = (iso: string) =>
+  iso
+    ? new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short" })
+    : "—";
 
 const rows: [string, string, string, string, Stage, number, string, boolean?][] = [
   ["Priya Sharma", "Aanya", "Anna Nagar", "Nursery", "Follow-up", 0, "Asked about daycare timings"],
@@ -29,15 +66,32 @@ const rows: [string, string, string, string, Stage, number, string, boolean?][] 
   ["Ganesh R.", "Arnav", "Porur", "UKG", "Trial", -1, "Trial feedback pending"],
 ];
 
-export const initialEnquiries: Enquiry[] = rows.map(([parent, child, area, cls, stage, fu, notes, done], i) => {
-  const ph = `+91 98${400 + i * 7} ${String(10000 + i * 4321).slice(0, 5)}`;
-  return {
-    id: `E${201 + i}`, parent, child, dob: `${2019 + (i % 5)}-0${(i % 9) + 1}-1${i % 9}`, phone: ph, whatsapp: ph, area,
-    interestedClass: cls, enquiryDate: isoOffset(-14 + i), expectedJoining: isoOffset(30 + i * 3),
-    source: sources[i % sources.length] as string, notes, nextFollowUp: isoOffset(fu), followUpDone: !!done, stage,
-    admission: stage === "Admission" ? { date: isoOffset(-5), className: cls, joiningDate: isoOffset(10), notes } : undefined,
-  };
-});
+export const initialEnquiries: Enquiry[] = rows.map(
+  ([parent, child, area, cls, stage, fu, notes, done], i) => {
+    const ph = `+91 98${400 + i * 7} ${String(10000 + i * 4321).slice(0, 5)}`;
+    return {
+      id: `E${201 + i}`,
+      parent,
+      child,
+      dob: `${2019 + (i % 5)}-0${(i % 9) + 1}-1${i % 9}`,
+      phone: ph,
+      whatsapp: ph,
+      area,
+      interestedClass: cls,
+      enquiryDate: isoOffset(-14 + i),
+      expectedJoining: isoOffset(30 + i * 3),
+      source: sources[i % sources.length] as string,
+      notes,
+      nextFollowUp: isoOffset(fu),
+      followUpDone: !!done,
+      stage,
+      admission:
+        stage === "Admission"
+          ? { date: isoOffset(-5), className: cls, joiningDate: isoOffset(10), notes }
+          : undefined,
+    };
+  },
+);
 
 export type FollowUpStatus = "Due" | "Completed" | "Overdue";
 export const followUpStatus = (e: Enquiry): FollowUpStatus =>
@@ -45,17 +99,34 @@ export const followUpStatus = (e: Enquiry): FollowUpStatus =>
 
 /** Dashboard summary: follow-ups due today (incl. overdue) and the next one. */
 export function followUpsDueSummary(list: Enquiry[] = initialEnquiries) {
-  const due = list.filter((e) => !e.followUpDone && e.nextFollowUp <= todayIso()).sort((a, b) => a.nextFollowUp.localeCompare(b.nextFollowUp));
+  const due = list
+    .filter((e) => !e.followUpDone && e.nextFollowUp <= todayIso())
+    .sort((a, b) => a.nextFollowUp.localeCompare(b.nextFollowUp));
   return { count: due.length, next: due[0] };
 }
 
 export const templates = [
-  "New enquiry message", "Visit confirmation", "Trial message", "Admission welcome", "Fee reminder", "Birthday",
-  "Absence", "Holiday", "Event", "PTM", "General announcement",
+  "New enquiry message",
+  "Visit confirmation",
+  "Trial message",
+  "Admission welcome",
+  "Fee reminder",
+  "Birthday",
+  "Absence",
+  "Holiday",
+  "Event",
+  "PTM",
+  "General announcement",
 ] as const;
 
-export function buildMessage(t: string, v: { parent: string; child: string; date: string; extra: string }) {
-  const p = v.parent || "Parent", c = v.child || "your child", d = v.date ? fmtDate(v.date) : "[date]", x = v.extra;
+export function buildMessage(
+  t: string,
+  v: { parent: string; child: string; date: string; extra: string },
+) {
+  const p = v.parent || "Parent",
+    c = v.child || "your child",
+    d = v.date ? fmtDate(v.date) : "[date]",
+    x = v.extra;
   const sign = "\n\n– lexiskidsplayschool";
   const m: Record<string, string> = {
     "New enquiry message": `Dear ${p}, thank you for your interest in lexiskidsplayschool for ${c}. We'd love to show you our campus. Reply to schedule a visit.`,

@@ -1,0 +1,1 @@
+{"feature":"health-admin-approval","sourcePaths":["frontend/src/routes/auth.tsx"],"testPaths":["frontend/src/test/local-demo.test.ts"],"testCommand":"npm test -- --run","categories":["authorization","health","admin"],"validationStatus":"PARTIAL"}

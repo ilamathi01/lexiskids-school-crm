@@ -14,13 +14,16 @@ export type ParentInput = Omit<Parent, "id">;
 
 const DEMO_PARENT_KEY = "demo_parents";
 const isDemoMode = () => typeof window !== "undefined" && hasLocalDemoSession();
-const getToken = () => typeof window === "undefined" ? undefined : sessionStorage.getItem("schoolCrmToken") ?? undefined;
+const getToken = () =>
+  typeof window === "undefined"
+    ? undefined
+    : (sessionStorage.getItem("schoolCrmToken") ?? undefined);
 
 function readDemoParents(): Parent[] {
   if (typeof window === "undefined") return [];
   try {
     const value: unknown = JSON.parse(localStorage.getItem(DEMO_PARENT_KEY) ?? "[]");
-    return Array.isArray(value) ? value as Parent[] : [];
+    return Array.isArray(value) ? (value as Parent[]) : [];
   } catch {
     return [];
   }

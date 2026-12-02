@@ -2,24 +2,159 @@ import { useState } from "react";
 import { classes, type Student, type ClassName } from "@/data/students";
 import { Field, inputCls, PrimaryButton, Sheet } from "@/components/shell/ui";
 
-function inputDate(value: string) { return /^\d{2}\/\d{2}\/\d{4}$/.test(value) ? value.split("/").reverse().join("-") : /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : ""; }
-function savedDate(value: string) { return value ? value.split("-").reverse().join("/") : "—"; }
-export function StudentForm({ student, onClose, onSave }: { student?: Student; onClose: () => void; onSave: (student: Student) => Promise<void> }) {
-  const [form, setForm] = useState<Student>(student ?? { id: `S-${crypto.randomUUID()}`, name: "", className: "Nursery", dob: "", joined: new Date().toLocaleDateString("en-GB"), parent: "", phone: "", whatsapp: "", emergency: "", status: "Active", documents: [], activities: [], daycare: false });
+function inputDate(value: string) {
+  return /^\d{2}\/\d{2}\/\d{4}$/.test(value)
+    ? value.split("/").reverse().join("-")
+    : /^\d{4}-\d{2}-\d{2}$/.test(value)
+      ? value
+      : "";
+}
+function savedDate(value: string) {
+  return value ? value.split("-").reverse().join("/") : "—";
+}
+export function StudentForm({
+  student,
+  onClose,
+  onSave,
+}: {
+  student?: Student;
+  onClose: () => void;
+  onSave: (student: Student) => Promise<void>;
+}) {
+  const [form, setForm] = useState<Student>(
+    student ?? {
+      id: `S-${crypto.randomUUID()}`,
+      name: "",
+      className: "Nursery",
+      dob: "",
+      joined: new Date().toLocaleDateString("en-GB"),
+      parent: "",
+      phone: "",
+      whatsapp: "",
+      emergency: "",
+      status: "Active",
+      documents: [],
+      activities: [],
+      daycare: false,
+    },
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const text = (key: keyof Student, label: string, type = "text") => <Field key={key} t={label}><input className={inputCls} type={type} value={String(form[key] ?? "")} onChange={e => setForm({ ...form, [key]: e.target.value })} required={key === "name"} /></Field>;
-  return <Sheet title={student ? "Edit Student" : "Add Student"} onClose={() => { if (!busy) onClose(); }}><form className="space-y-3" onSubmit={async e => { e.preventDefault(); setBusy(true); setError(""); try { await onSave({ ...form, name: form.name.trim() }); } catch (err) { setError(err instanceof Error ? err.message : "Could not save student."); } finally { setBusy(false); } }}>
-    {text("name", "Student name")}
-    <Field t="Student ID"><input className={inputCls} value={form.id} readOnly /></Field>
-    <Field t="Class"><select className={inputCls} value={form.className} onChange={e => setForm({ ...form, className: e.target.value as ClassName })}>{classes.map(c => <option key={c}>{c}</option>)}</select></Field>
-    {([['dob', 'Date of birth'], ['joined', 'Joining date']] as const).map(([key, label]) => <Field key={key} t={label}><input type="date" className={inputCls} value={inputDate(form[key])} onChange={e => setForm({ ...form, [key]: savedDate(e.target.value) })} /></Field>)}
-    {text("gender", "Gender")}{text("admissionNumber", "Admission number")}{text("parent", "Parent / guardian name")}{text("guardianRelationship", "Guardian relationship")}{text("phone", "Phone", "tel")}{text("whatsapp", "WhatsApp", "tel")}{text("email", "Email", "email")}{text("emergency", "Emergency contact")}{text("address", "Address")}
-    <Field t="Status"><select className={inputCls} value={form.status} onChange={e => setForm({ ...form, status: e.target.value as Student["status"] })}><option>Active</option><option>Left</option></select></Field>
-    <Field t="Activities enrolled"><input className={inputCls} value={form.activities.join(", ")} onChange={e => setForm({ ...form, activities: e.target.value.split(",").map(v => v.trim()).filter(Boolean) })} /></Field>
-    <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={form.daycare} onChange={e => setForm({ ...form, daycare: e.target.checked })} />Daycare</label>
-    {text("notes", "Notes")}
-    {error && <p role="alert" className="text-[13px] text-expense">{error}</p>}
-    <PrimaryButton type="submit" disabled={busy} className="w-full disabled:opacity-50">{busy ? "Saving…" : "Save Student"}</PrimaryButton>
-  </form></Sheet>;
+  const text = (key: keyof Student, label: string, type = "text") => (
+    <Field key={key} t={label}>
+      <input
+        className={inputCls}
+        type={type}
+        value={String(form[key] ?? "")}
+        onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+        required={key === "name"}
+      />
+    </Field>
+  );
+  return (
+    <Sheet
+      title={student ? "Edit Student" : "Add Student"}
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+    >
+      <form
+        className="space-y-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setError("");
+          try {
+            await onSave({ ...form, name: form.name.trim() });
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Could not save student.");
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {text("name", "Student name")}
+        <Field t="Student ID">
+          <input className={inputCls} value={form.id} readOnly />
+        </Field>
+        <Field t="Class">
+          <select
+            className={inputCls}
+            value={form.className}
+            onChange={(e) => setForm({ ...form, className: e.target.value as ClassName })}
+          >
+            {classes.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </Field>
+        {(
+          [
+            ["dob", "Date of birth"],
+            ["joined", "Joining date"],
+          ] as const
+        ).map(([key, label]) => (
+          <Field key={key} t={label}>
+            <input
+              type="date"
+              className={inputCls}
+              value={inputDate(form[key])}
+              onChange={(e) => setForm({ ...form, [key]: savedDate(e.target.value) })}
+            />
+          </Field>
+        ))}
+        {text("gender", "Gender")}
+        {text("admissionNumber", "Admission number")}
+        {text("parent", "Parent / guardian name")}
+        {text("guardianRelationship", "Guardian relationship")}
+        {text("phone", "Phone", "tel")}
+        {text("whatsapp", "WhatsApp", "tel")}
+        {text("email", "Email", "email")}
+        {text("emergency", "Emergency contact")}
+        {text("address", "Address")}
+        <Field t="Status">
+          <select
+            className={inputCls}
+            value={form.status}
+            onChange={(e) => setForm({ ...form, status: e.target.value as Student["status"] })}
+          >
+            <option>Active</option>
+            <option>Left</option>
+          </select>
+        </Field>
+        <Field t="Activities enrolled">
+          <input
+            className={inputCls}
+            value={form.activities.join(", ")}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                activities: e.target.value
+                  .split(",")
+                  .map((v) => v.trim())
+                  .filter(Boolean),
+              })
+            }
+          />
+        </Field>
+        <label className="flex items-center gap-2 text-[13px]">
+          <input
+            type="checkbox"
+            checked={form.daycare}
+            onChange={(e) => setForm({ ...form, daycare: e.target.checked })}
+          />
+          Daycare
+        </label>
+        {text("notes", "Notes")}
+        {error && (
+          <p role="alert" className="text-[13px] text-expense">
+            {error}
+          </p>
+        )}
+        <PrimaryButton type="submit" disabled={busy} className="w-full disabled:opacity-50">
+          {busy ? "Saving…" : "Save Student"}
+        </PrimaryButton>
+      </form>
+    </Sheet>
+  );
 }

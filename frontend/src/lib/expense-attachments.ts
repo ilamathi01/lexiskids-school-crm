@@ -27,8 +27,11 @@ export async function uploadExpenseBill(expenseId: string, file: File): Promise<
 
 /** Create a short-lived signed URL so the owner can preview or download a bill. */
 export async function getExpenseBillUrl(path: string): Promise<string> {
-  const { data, error } = await supabase.storage.from(EXPENSE_BILLS_BUCKET).createSignedUrl(path, 300);
-  if (error || !data?.signedUrl) throw new Error(error?.message || "Could not open the attached file.");
+  const { data, error } = await supabase.storage
+    .from(EXPENSE_BILLS_BUCKET)
+    .createSignedUrl(path, 300);
+  if (error || !data?.signedUrl)
+    throw new Error(error?.message || "Could not open the attached file.");
   return data.signedUrl;
 }
 

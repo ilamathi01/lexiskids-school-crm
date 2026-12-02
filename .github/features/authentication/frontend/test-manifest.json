@@ -1,0 +1,1 @@
+{"feature":"authentication","sourcePaths":["frontend/src/routes/auth.tsx","frontend/src/routes/signup.tsx","frontend/src/routes/demo.tsx","frontend/src/lib/local-demo.ts"],"testPaths":["frontend/src/test/app-routing.test.tsx","frontend/src/test/local-demo.test.ts"],"testCommand":"npm test -- --run","categories":["unit","routing","authentication"],"validationStatus":"PARTIAL"}

@@ -3,35 +3,86 @@ import { ChevronRight, LogOut } from "lucide-react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { PrimaryButton } from "@/components/shell/ui";
 import { useLogout } from "@/hooks/use-logout";
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuItem,
+} from "@/components/ui/dropdown-menu";
 
 export type DashLink = { m: string; tab?: string | undefined };
-const focusCls = "block cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
+const focusCls =
+  "block cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
 const clickCls = `transition-[box-shadow,border-color,background-color] duration-200 hover:border-primary/40 hover:bg-primary-soft/30 hover:shadow-lg ${focusCls}`;
 // Static mode (net income card): no hover colour, border or shadow change at all.
 const clickClsInstant = focusCls;
-function CardLink({ to, className, label, instant, children }: { to: DashLink; className: string; label: string; instant?: boolean; children: ReactNode }) {
+function CardLink({
+  to,
+  className,
+  label,
+  instant,
+  children,
+}: {
+  to: DashLink;
+  className: string;
+  label: string;
+  instant?: boolean;
+  children: ReactNode;
+}) {
   const location = useLocation();
-  return <Link to={location.pathname === "/demo" ? "/demo" : "/"} search={to} aria-label={label} className={`${className} ${instant ? clickClsInstant : clickCls}`}>{children}</Link>;
+  return (
+    <Link
+      to={location.pathname === "/demo" ? "/demo" : "/"}
+      search={to}
+      aria-label={label}
+      className={`${className} ${instant ? clickClsInstant : clickCls}`}
+    >
+      {children}
+    </Link>
+  );
 }
 
 export type Tone = "income" | "pending" | "daycare" | "activity" | "primary" | "expense";
 
 const toneSoft: Record<Tone, string> = {
-  income: "bg-income-soft", pending: "bg-pending-soft", daycare: "bg-daycare-soft",
-  activity: "bg-activity-soft", primary: "bg-primary-soft", expense: "bg-expense-soft",
+  income: "bg-income-soft",
+  pending: "bg-pending-soft",
+  daycare: "bg-daycare-soft",
+  activity: "bg-activity-soft",
+  primary: "bg-primary-soft",
+  expense: "bg-expense-soft",
 };
 const toneSolid: Record<Tone, string> = {
-  income: "bg-income", pending: "bg-pending", daycare: "bg-daycare",
-  activity: "bg-activity", primary: "bg-primary", expense: "bg-expense",
+  income: "bg-income",
+  pending: "bg-pending",
+  daycare: "bg-daycare",
+  activity: "bg-activity",
+  primary: "bg-primary",
+  expense: "bg-expense",
 };
 const toneText: Record<Tone, string> = {
-  income: "text-income", pending: "text-pending", daycare: "text-daycare",
-  activity: "text-activity", primary: "text-primary", expense: "text-expense",
+  income: "text-income",
+  pending: "text-pending",
+  daycare: "text-daycare",
+  activity: "text-activity",
+  primary: "text-primary",
+  expense: "text-expense",
 };
 
-export function DashboardHeader({ greeting, school, present, total, initials }: {
-  greeting: string; school: string; present: number; total: number; initials: string;
+export function DashboardHeader({
+  greeting,
+  school,
+  present,
+  total,
+  initials,
+}: {
+  greeting: string;
+  school: string;
+  present: number;
+  total: number;
+  initials: string;
 }) {
   const { logout, pending } = useLogout();
   return (
@@ -44,33 +95,86 @@ export function DashboardHeader({ greeting, school, present, total, initials }: 
             Today {present} / {total} present
           </span>
         </div>
-        <DropdownMenu><DropdownMenuTrigger asChild><PrimaryButton variant="ghost" aria-label="Admin profile" className="grid h-11 w-11 place-items-center rounded-full bg-primary-foreground/20 px-0 text-xs font-bold text-primary-foreground">
-          {initials}
-        </PrimaryButton></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Admin Profile</DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuItem disabled={pending} onSelect={() => void logout()} className="min-h-11"><LogOut />Logout</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <PrimaryButton
+              variant="ghost"
+              aria-label="Admin profile"
+              className="grid h-11 w-11 place-items-center rounded-full bg-primary-foreground/20 px-0 text-xs font-bold text-primary-foreground"
+            >
+              {initials}
+            </PrimaryButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuLabel>Admin Profile</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              disabled={pending}
+              onSelect={() => void logout()}
+              className="min-h-11"
+            >
+              <LogOut />
+              Logout
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </header>
   );
 }
 
-export function NetIncomeCard({ to, month, net, change, income, expenses, trend }: {
-  to: DashLink; month: string; net: string; change: string; income: string; expenses: string; trend: number[];
+export function NetIncomeCard({
+  to,
+  month,
+  net,
+  change,
+  income,
+  expenses,
+  trend,
+}: {
+  to: DashLink;
+  month: string;
+  net: string;
+  change: string;
+  income: string;
+  expenses: string;
+  trend: number[];
 }) {
-  const max = Math.max(...trend), min = Math.min(...trend);
+  const max = Math.max(...trend),
+    min = Math.min(...trend);
   const pts = trend.map((v, i) => [i * 26, 26 - ((v - min) / (max - min || 1)) * 25 + 2]);
   const last = pts[pts.length - 1] ?? [0, 0];
   return (
-    <CardLink to={to} instant label={`Net income ${net} — open reports`} className="income-card relative -mt-[48px] rounded-[18px] border border-border bg-card p-4 shadow-card">
+    <CardLink
+      to={to}
+      instant
+      label={`Net income ${net} — open reports`}
+      className="income-card relative -mt-[48px] rounded-[18px] border border-border bg-card p-4 shadow-card"
+    >
       <div className="flex justify-between gap-2">
         <div className="min-w-0">
           <p className="text-[11px] font-medium text-muted-foreground">Net income · {month}</p>
           <p className="mt-1 text-[26px] font-bold leading-tight text-ink">{net}</p>
-          <span className="mt-1.5 inline-flex h-5 items-center rounded-full bg-income-soft px-2.5 text-[10px] font-semibold text-income">▲ {change}</span>
+          <span className="mt-1.5 inline-flex h-5 items-center rounded-full bg-income-soft px-2.5 text-[10px] font-semibold text-income">
+            ▲ {change}
+          </span>
         </div>
         <div className="flex shrink-0 flex-col items-end">
           <p className="text-[11px] font-semibold text-income">Income {income}</p>
           <p className="mt-0.5 text-[11px] font-semibold text-expense">Expenses {expenses}</p>
-          <svg viewBox={`-4 -2 ${(trend.length - 1) * 26 + 8} 34`} className="mt-auto h-8 w-28 text-income" aria-hidden>
-            <polyline points={pts.map((p) => p.join(",")).join(" ")} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          <svg
+            viewBox={`-4 -2 ${(trend.length - 1) * 26 + 8} 34`}
+            className="mt-auto h-8 w-28 text-income"
+            aria-hidden
+          >
+            <polyline
+              points={pts.map((p) => p.join(",")).join(" ")}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
             <circle cx={last[0]} cy={last[1]} r="4" fill="currentColor" />
           </svg>
         </div>
@@ -79,14 +183,30 @@ export function NetIncomeCard({ to, month, net, change, income, expenses, trend 
   );
 }
 
-export function SummaryCard({ label, value, tone, to }: { label: string; value: string; tone: Tone; to: DashLink }) {
+export function SummaryCard({
+  label,
+  value,
+  tone,
+  to,
+}: {
+  label: string;
+  value: string;
+  tone: Tone;
+  to: DashLink;
+}) {
   return (
-    <CardLink to={to} label={`${label}: ${value}`} className="flex min-h-[62px] items-start justify-between rounded-[14px] border border-border bg-card px-3.5 py-3 shadow-card">
+    <CardLink
+      to={to}
+      label={`${label}: ${value}`}
+      className="flex min-h-[62px] items-start justify-between rounded-[14px] border border-border bg-card px-3.5 py-3 shadow-card"
+    >
       <div>
         <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
         <p className="mt-1 text-lg font-bold text-ink">{value}</p>
       </div>
-      <span className={`grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full ${toneSoft[tone]}`}>
+      <span
+        className={`grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full ${toneSoft[tone]}`}
+      >
         <span className={`h-2 w-2 rounded-full ${toneSolid[tone]}`} />
       </span>
     </CardLink>
@@ -104,9 +224,23 @@ export function DashboardSection({ title, children }: { title?: string; children
 
 export const DashboardCard = ListRow;
 
-export function ListRow({ leading, title, subtitle, to }: { leading: ReactNode; title: string; subtitle: string; to: DashLink }) {
+export function ListRow({
+  leading,
+  title,
+  subtitle,
+  to,
+}: {
+  leading: ReactNode;
+  title: string;
+  subtitle: string;
+  to: DashLink;
+}) {
   return (
-    <CardLink to={to} label={`${title} — ${subtitle}`} className="flex min-h-[60px] w-full items-center gap-3 rounded-[14px] border border-border bg-card px-3.5 py-2.5 text-left shadow-card">
+    <CardLink
+      to={to}
+      label={`${title} — ${subtitle}`}
+      className="flex min-h-[60px] w-full items-center gap-3 rounded-[14px] border border-border bg-card px-3.5 py-2.5 text-left shadow-card"
+    >
       {leading}
       <div className="min-w-0 flex-1">
         <p className="truncate text-[13px] font-bold text-ink">{title}</p>
@@ -118,7 +252,13 @@ export function ListRow({ leading, title, subtitle, to }: { leading: ReactNode; 
 }
 
 export function CountBadge({ value, tone }: { value: number | string; tone: Tone }) {
-  return <span className={`grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full text-sm font-bold ${toneSoft[tone]} ${toneText[tone]}`}>{value}</span>;
+  return (
+    <span
+      className={`grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full text-sm font-bold ${toneSoft[tone]} ${toneText[tone]}`}
+    >
+      {value}
+    </span>
+  );
 }
 
 export function DateBadge({ day, month }: { day: string; month: string }) {
@@ -129,4 +269,3 @@ export function DateBadge({ day, month }: { day: string; month: string }) {
     </span>
   );
 }
-

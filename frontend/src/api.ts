@@ -1,17 +1,11 @@
-
 /**
  * Central REST client.
  * All production business data is handled by Spring Boot.
  */
 
-const configuredBaseUrl = (
-  import.meta.env.VITE_API_BASE_URL as string | undefined
-)?.trim();
+const configuredBaseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
 
-export const API_BASE_URL = (configuredBaseUrl || "/api").replace(
-  /\/+$/,
-  "",
-);
+export const API_BASE_URL = (configuredBaseUrl || "/api").replace(/\/+$/, "");
 
 type ApiOptions = RequestInit & {
   token?: string;
@@ -73,16 +67,8 @@ function getErrorMessage(body: unknown, response: Response): string {
   return `Request failed (${response.status} ${response.statusText})`;
 }
 
-export async function apiRequest<T>(
-  path: string,
-  options: ApiOptions = {},
-): Promise<T> {
-  const {
-    token,
-    authenticated = true,
-    headers,
-    ...requestOptions
-  } = options;
+export async function apiRequest<T>(path: string, options: ApiOptions = {}): Promise<T> {
+  const { token, authenticated = true, headers, ...requestOptions } = options;
 
   const authToken = authenticated ? getAuthToken(token) : null;
 
@@ -94,12 +80,9 @@ export async function apiRequest<T>(
 
   requestHeaders.set("Accept", "application/json");
 
-  const hasBody =
-    requestOptions.body !== undefined && requestOptions.body !== null;
+  const hasBody = requestOptions.body !== undefined && requestOptions.body !== null;
 
-  const isFormData =
-    typeof FormData !== "undefined" &&
-    requestOptions.body instanceof FormData;
+  const isFormData = typeof FormData !== "undefined" && requestOptions.body instanceof FormData;
 
   if (hasBody && !isFormData && !requestHeaders.has("Content-Type")) {
     requestHeaders.set("Content-Type", "application/json");

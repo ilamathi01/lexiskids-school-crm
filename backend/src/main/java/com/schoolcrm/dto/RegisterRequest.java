@@ -25,11 +25,6 @@ public class RegisterRequest {
     @NotBlank(message = "Confirm password is required")
     private String confirmPassword;
 
-    @NotBlank(message = "Role is required")
-    @Pattern(
-        regexp = "(?i)^(ADMIN|TEACHER|OFFICE)$",
-        message = "Role must be ADMIN, TEACHER or OFFICE"
-    )
     private String requestedRole;
 
     public RegisterRequest() {

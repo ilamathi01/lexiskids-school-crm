@@ -21,10 +21,7 @@ type LoginResponse = {
 
 const API_BASE = "/api/auth";
 
-async function postAuth<T>(
-  endpoint: string,
-  payload: Record<string, string>,
-): Promise<T> {
+async function postAuth<T>(endpoint: string, payload: Record<string, string>): Promise<T> {
   const response = await fetch(`${API_BASE}/${endpoint}`, {
     method: "POST",
     headers: {
@@ -85,9 +82,7 @@ function Login() {
     if (token && role && ["ADMIN", "TEACHER", "OFFICE"].includes(role)) {
       void navigate({ to: "/", replace: true });
     }
-
   }, [navigate]);
-
 
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -126,7 +121,10 @@ function Login() {
         return;
       }
 
-      const role = result.role.trim().toUpperCase().replace(/^ROLE_/, "");
+      const role = result.role
+        .trim()
+        .toUpperCase()
+        .replace(/^ROLE_/, "");
       if (!["ADMIN", "TEACHER", "OFFICE"].includes(role)) {
         setError(`Unsupported account role: ${result.role}`);
         return;
@@ -175,9 +173,7 @@ function Login() {
     setConfirmPassword("");
   }
 
-  async function requestPasswordReset(
-    event: FormEvent<HTMLFormElement>,
-  ) {
+  async function requestPasswordReset(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     setPending(true);
@@ -185,33 +181,21 @@ function Login() {
     setResetMessage("");
 
     try {
-      const result = await postAuth<ApiMessage>(
-        "forgot-password",
-        {
-          email: email.trim(),
-        },
-      );
+      const result = await postAuth<ApiMessage>("forgot-password", {
+        email: email.trim(),
+      });
 
-      setResetMessage(
-        result.message ||
-          "If the account exists, a reset OTP will be sent.",
-      );
+      setResetMessage(result.message || "If the account exists, a reset OTP will be sent.");
 
       setResetStep("otp");
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to request password reset.",
-      );
+      setError(err instanceof Error ? err.message : "Unable to request password reset.");
     } finally {
       setPending(false);
     }
   }
 
-  async function verifyResetOtp(
-    event: FormEvent<HTMLFormElement>,
-  ) {
+  async function verifyResetOtp(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     if (!/^[0-9]{6}$/.test(otp)) {
@@ -224,33 +208,22 @@ function Login() {
     setResetMessage("");
 
     try {
-      const result = await postAuth<ApiMessage>(
-        "verify-reset-otp",
-        {
-          email: email.trim(),
-          otp,
-        },
-      );
+      const result = await postAuth<ApiMessage>("verify-reset-otp", {
+        email: email.trim(),
+        otp,
+      });
 
-      setResetMessage(
-        result.message || "OTP verified successfully.",
-      );
+      setResetMessage(result.message || "OTP verified successfully.");
 
       setResetStep("password");
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "OTP verification failed.",
-      );
+      setError(err instanceof Error ? err.message : "OTP verification failed.");
     } finally {
       setPending(false);
     }
   }
 
-  async function resetPassword(
-    event: FormEvent<HTMLFormElement>,
-  ) {
+  async function resetPassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     setError("");
@@ -274,17 +247,12 @@ function Login() {
     setPending(true);
 
     try {
-      const result = await postAuth<ApiMessage>(
-        "reset-password",
-        {
-          email: email.trim(),
-          newPassword,
-        },
-      );
+      const result = await postAuth<ApiMessage>("reset-password", {
+        email: email.trim(),
+        newPassword,
+      });
 
-      setResetMessage(
-        result.message || "Password reset successfully.",
-      );
+      setResetMessage(result.message || "Password reset successfully.");
 
       setPassword("");
       setNewPassword("");
@@ -295,11 +263,7 @@ function Login() {
       setResetStep("email");
       setError("");
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Password reset failed.",
-      );
+      setError(err instanceof Error ? err.message : "Password reset failed.");
     } finally {
       setPending(false);
     }
@@ -319,9 +283,7 @@ function Login() {
               }}
             />
 
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">
-              Welcome back
-            </h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Welcome back</h1>
 
             <p className="mt-2 text-sm text-muted-foreground">
               Sign in to Lexis Kids Playschool CRM
@@ -346,10 +308,7 @@ function Login() {
             <>
               <form onSubmit={login} className="space-y-4">
                 <div className="space-y-2">
-                  <label
-                    htmlFor="email"
-                    className="text-sm font-medium text-foreground"
-                  >
+                  <label htmlFor="email" className="text-sm font-medium text-foreground">
                     {demo ? "Demo username" : "Email address"}
                   </label>
 
@@ -360,18 +319,13 @@ function Login() {
                     required
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
-                    placeholder={
-                      demo ? "Enter demo username" : "you@example.com"
-                    }
+                    placeholder={demo ? "Enter demo username" : "you@example.com"}
                     className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-primary"
                   />
                 </div>
 
                 <div className="space-y-2">
-                  <label
-                    htmlFor="password"
-                    className="text-sm font-medium text-foreground"
-                  >
+                  <label htmlFor="password" className="text-sm font-medium text-foreground">
                     Password
                   </label>
 
@@ -390,16 +344,10 @@ function Login() {
                     <button
                       type="button"
                       onClick={() => setShowPassword((value) => !value)}
-                      aria-label={
-                        showPassword ? "Hide password" : "Show password"
-                      }
+                      aria-label={showPassword ? "Hide password" : "Show password"}
                       className="absolute inset-y-0 right-0 grid w-11 place-items-center text-muted-foreground hover:text-foreground"
                     >
-                      {showPassword ? (
-                        <EyeOff className="h-4 w-4" />
-                      ) : (
-                        <Eye className="h-4 w-4" />
-                      )}
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
 
@@ -425,11 +373,7 @@ function Login() {
                   </div>
                 )}
 
-                <PrimaryButton
-                  type="submit"
-                  className="w-full"
-                  disabled={pending}
-                >
+                <PrimaryButton type="submit" className="w-full" disabled={pending}>
                   {pending ? (
                     "Signing in..."
                   ) : (
@@ -444,10 +388,7 @@ function Login() {
               {!demo && (
                 <p className="mt-6 text-center text-sm text-muted-foreground">
                   Don&apos;t have an account?{" "}
-                  <Link
-                    to="/signup"
-                    className="font-semibold text-primary hover:underline"
-                  >
+                  <Link to="/signup" className="font-semibold text-primary hover:underline">
                     Create account
                   </Link>
                 </p>
@@ -460,32 +401,22 @@ function Login() {
                   <KeyRound className="h-6 w-6" />
                 </div>
 
-                <h2 className="text-xl font-bold text-foreground">
-                  Forgot password?
-                </h2>
+                <h2 className="text-xl font-bold text-foreground">Forgot password?</h2>
 
                 <p className="mt-2 text-sm text-muted-foreground">
                   {resetStep === "email" &&
                     "Enter your registered email address to receive an OTP."}
 
-                  {resetStep === "otp" &&
-                    "Enter the 6-digit OTP sent to your registered email."}
+                  {resetStep === "otp" && "Enter the 6-digit OTP sent to your registered email."}
 
-                  {resetStep === "password" &&
-                    "Create a new password for your account."}
+                  {resetStep === "password" && "Create a new password for your account."}
                 </p>
               </div>
 
               {resetStep === "email" && (
-                <form
-                  onSubmit={requestPasswordReset}
-                  className="space-y-4"
-                >
+                <form onSubmit={requestPasswordReset} className="space-y-4">
                   <div className="space-y-2">
-                    <label
-                      htmlFor="reset-email"
-                      className="text-sm font-medium text-foreground"
-                    >
+                    <label htmlFor="reset-email" className="text-sm font-medium text-foreground">
                       Registered email address
                     </label>
 
@@ -505,26 +436,16 @@ function Login() {
                     />
                   </div>
 
-                  <PrimaryButton
-                    type="submit"
-                    className="w-full"
-                    disabled={pending}
-                  >
+                  <PrimaryButton type="submit" className="w-full" disabled={pending}>
                     {pending ? "Sending OTP..." : "Send OTP"}
                   </PrimaryButton>
                 </form>
               )}
 
               {resetStep === "otp" && (
-                <form
-                  onSubmit={verifyResetOtp}
-                  className="space-y-4"
-                >
+                <form onSubmit={verifyResetOtp} className="space-y-4">
                   <div className="space-y-2">
-                    <label
-                      htmlFor="reset-otp"
-                      className="text-sm font-medium text-foreground"
-                    >
+                    <label htmlFor="reset-otp" className="text-sm font-medium text-foreground">
                       6-digit OTP
                     </label>
 
@@ -538,9 +459,7 @@ function Login() {
                       required
                       value={otp}
                       onChange={(event) => {
-                        setOtp(
-                          event.target.value.replace(/\D/g, "").slice(0, 6),
-                        );
+                        setOtp(event.target.value.replace(/\D/g, "").slice(0, 6));
                         setError("");
                       }}
                       placeholder="Enter OTP"
@@ -548,11 +467,7 @@ function Login() {
                     />
                   </div>
 
-                  <PrimaryButton
-                    type="submit"
-                    className="w-full"
-                    disabled={pending}
-                  >
+                  <PrimaryButton type="submit" className="w-full" disabled={pending}>
                     {pending ? "Verifying..." : "Verify OTP"}
                   </PrimaryButton>
 
@@ -572,15 +487,9 @@ function Login() {
               )}
 
               {resetStep === "password" && (
-                <form
-                  onSubmit={resetPassword}
-                  className="space-y-4"
-                >
+                <form onSubmit={resetPassword} className="space-y-4">
                   <div className="space-y-2">
-                    <label
-                      htmlFor="new-password"
-                      className="text-sm font-medium text-foreground"
-                    >
+                    <label htmlFor="new-password" className="text-sm font-medium text-foreground">
                       New password
                     </label>
 
@@ -592,9 +501,7 @@ function Login() {
                       maxLength={72}
                       required
                       value={newPassword}
-                      onChange={(event) =>
-                        setNewPassword(event.target.value)
-                      }
+                      onChange={(event) => setNewPassword(event.target.value)}
                       placeholder="At least 8 characters"
                       className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-primary"
                     />
@@ -616,19 +523,13 @@ function Login() {
                       maxLength={72}
                       required
                       value={confirmPassword}
-                      onChange={(event) =>
-                        setConfirmPassword(event.target.value)
-                      }
+                      onChange={(event) => setConfirmPassword(event.target.value)}
                       placeholder="Re-enter new password"
                       className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-primary"
                     />
                   </div>
 
-                  <PrimaryButton
-                    type="submit"
-                    className="w-full"
-                    disabled={pending}
-                  >
+                  <PrimaryButton type="submit" className="w-full" disabled={pending}>
                     {pending ? "Updating password..." : "Reset Password"}
                   </PrimaryButton>
                 </form>

@@ -1,21 +1,13 @@
-
 import { useState } from "react";
 
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  useNavigate,
-  useRouter,
-} from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
 
-import {
-  clearAuthenticationSession,
-  clearLocalDemo,
-  hasLocalDemoSession,
-} from "@/lib/local-demo";
+import { clearAuthenticationSession, clearLocalDemo, hasLocalDemoSession } from "@/lib/local-demo";
 
 export function useLogout() {
   const queryClient = useQueryClient();
@@ -38,18 +30,13 @@ export function useLogout() {
 
       const isDemoSession =
         hasLocalDemoSession() ||
-        (
-          typeof window !== "undefined" &&
-          window.sessionStorage.getItem("schoolCrmRole") === "DEMO"
-        );
+        (typeof window !== "undefined" &&
+          window.sessionStorage.getItem("schoolCrmRole") === "DEMO");
 
       // Local Demo uses backend-issued demo credentials.
       // It does not require a Supabase sign-out.
       if (!isDemoSession) {
-        const {
-          data,
-          error: sessionError,
-        } = await supabase.auth.getSession();
+        const { data, error: sessionError } = await supabase.auth.getSession();
 
         if (sessionError) {
           throw sessionError;
@@ -58,8 +45,7 @@ export function useLogout() {
         // Only sign out from Supabase when a Supabase
         // session actually exists.
         if (data.session) {
-          const { error: signOutError } =
-            await supabase.auth.signOut();
+          const { error: signOutError } = await supabase.auth.signOut();
 
           if (signOutError) {
             throw signOutError;
@@ -94,9 +80,7 @@ export function useLogout() {
     }
 
     if (logoutError) {
-      toast.error(
-        "Local session cleared, but server sign-out could not be confirmed.",
-      );
+      toast.error("Local session cleared, but server sign-out could not be confirmed.");
     } else {
       toast.success("Logged out successfully");
     }

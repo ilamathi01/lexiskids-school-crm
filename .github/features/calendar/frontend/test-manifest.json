@@ -1,0 +1,1 @@
+{"feature":"calendar","sourcePaths":["frontend/src/components/calendar/Calendar.tsx","frontend/src/lib/calendar-store.ts","frontend/src/lib/calendar-events.ts"],"testPaths":["frontend/src/test/calendar-events.test.ts"],"testCommand":"npm test -- --run","categories":["unit","integration","date-handling"],"validationStatus":"PASS"}

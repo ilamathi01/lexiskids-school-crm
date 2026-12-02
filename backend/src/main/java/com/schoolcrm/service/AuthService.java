@@ -4,6 +4,7 @@ package com.schoolcrm.service;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -162,5 +163,43 @@ public class AuthService {
         logger.info("An admin account was approved.");
 
         return "Admin account approved successfully";
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> listUsers() {
+        return userRepository.findAll().stream()
+                .map(user -> Map.<String, Object>of(
+                        "id", user.getId(),
+                        "username", user.getUsername(),
+                        "fullName", user.getFullName() == null ? "" : user.getFullName(),
+                        "role", user.getRole(),
+                        "active", user.isActive()))
+                .toList();
+    }
+
+    @Transactional
+    public String updateUserRole(Long userId, String role, String updatedBy) {
+        if (!StringUtils.hasText(updatedBy)) {
+            throw new AccessDeniedException("Administrator identity is required");
+        }
+        String normalizedRole = role == null
+                ? ""
+                : role.trim().toUpperCase(Locale.ROOT);
+        if (!"ADMIN".equals(normalizedRole)
+                && !"TEACHER".equals(normalizedRole)
+                && !"OFFICE".equals(normalizedRole)) {
+            throw new IllegalArgumentException("Role must be ADMIN, TEACHER or OFFICE");
+        }
+
+        AuthUser user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+        if (user.getUsername().equalsIgnoreCase(updatedBy.trim())) {
+            throw new AccessDeniedException("An administrator cannot change their own role");
+        }
+
+        user.setRole(normalizedRole);
+        userRepository.save(user);
+        logger.info("User role updated by an administrator.");
+        return "User role updated successfully";
     }
 }

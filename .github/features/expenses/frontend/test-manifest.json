@@ -1,0 +1,1 @@
+{"feature":"expenses","sourcePaths":["frontend/src/components/expenses/Expenses.tsx","frontend/src/lib/expense-store.ts","frontend/src/lib/expense-attachments.ts"],"testPaths":[],"testCommand":"npm test -- --run","categories":["component","form","attachment","integration"],"validationStatus":"BLOCKED"}

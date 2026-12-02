@@ -1,13 +1,8 @@
 export type UserRole = "ADMIN" | "TEACHER" | "OFFICE" | "DEMO";
 
-export const PUBLIC_REGISTRATION_ROLES = [
-  "ADMIN",
-  "TEACHER",
-  "OFFICE",
-] as const;
+export const PUBLIC_REGISTRATION_ROLES = ["ADMIN", "TEACHER", "OFFICE"] as const;
 
-export type PublicRegistrationRole =
-  (typeof PUBLIC_REGISTRATION_ROLES)[number];
+export type PublicRegistrationRole = (typeof PUBLIC_REGISTRATION_ROLES)[number];
 
 export const ROLE_MODULES: Record<UserRole, string[]> = {
   ADMIN: [
@@ -23,22 +18,9 @@ export const ROLE_MODULES: Record<UserRole, string[]> = {
     "messages",
   ],
 
-  TEACHER: [
-    "dashboard",
-    "students",
-    "attendance",
-    "reports",
-    "calendar",
-  ],
+  TEACHER: ["dashboard", "students", "attendance", "reports", "calendar"],
 
-  OFFICE: [
-    "dashboard",
-    "admissions",
-    "fees",
-    "attendance",
-    "messages",
-    "calendar",
-  ],
+  OFFICE: ["dashboard", "admissions", "fees", "attendance", "messages", "calendar"],
 
   DEMO: [
     "dashboard",
@@ -63,12 +45,7 @@ export function getCurrentRole(): UserRole | null {
     .toUpperCase()
     .replace(/^ROLE_/, "");
 
-  if (
-    role === "ADMIN" ||
-    role === "TEACHER" ||
-    role === "OFFICE" ||
-    role === "DEMO"
-  ) {
+  if (role === "ADMIN" || role === "TEACHER" || role === "OFFICE" || role === "DEMO") {
     return role;
   }
 
@@ -86,7 +63,5 @@ export function canAccessModule(moduleId: string): boolean {
 export function isPublicRole(role: string | null | undefined): boolean {
   if (!role) return false;
 
-  return PUBLIC_REGISTRATION_ROLES.includes(
-    role.trim().toUpperCase() as PublicRegistrationRole,
-  );
+  return PUBLIC_REGISTRATION_ROLES.includes(role.trim().toUpperCase() as PublicRegistrationRole);
 }

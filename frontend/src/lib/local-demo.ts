@@ -39,23 +39,21 @@ export function enableLocalDemo(enabled: boolean): void {
 }
 
 export function localDemoEnabled(): boolean {
-  return localDemoAvailable() &&
-    window.sessionStorage.getItem(enabledKey) === "true";
+  return localDemoAvailable() && window.sessionStorage.getItem(enabledKey) === "true";
 }
 
 /** A frontend presence check only; the backend remains token authority. */
 export function hasLocalDemoSession(): boolean {
   if (!localDemoEnabled()) return false;
 
-  return window.sessionStorage.getItem(sessionKey) === "active" &&
+  return (
+    window.sessionStorage.getItem(sessionKey) === "active" &&
     Boolean(window.sessionStorage.getItem(tokenKey)?.trim()) &&
-    window.sessionStorage.getItem(roleKey) === "DEMO";
+    window.sessionStorage.getItem(roleKey) === "DEMO"
+  );
 }
 
-export function startLocalDemoSession(
-  token: string,
-  username = "local-demo",
-): void {
+export function startLocalDemoSession(token: string, username = "local-demo"): void {
   if (typeof window === "undefined") {
     throw new Error("Local Demo requires a browser environment.");
   }
@@ -86,7 +84,10 @@ export async function signInLocalDemo(
 
   try {
     const result = await authenticate(username.trim(), password);
-    const role = result?.role?.trim().toUpperCase().replace(/^ROLE_/, "");
+    const role = result?.role
+      ?.trim()
+      .toUpperCase()
+      .replace(/^ROLE_/, "");
 
     if (!result || typeof result.token !== "string" || !result.token.trim() || role !== "DEMO") {
       clearAuthenticationSession();

@@ -58,20 +58,35 @@ describe("daycare attendance and billing store", () => {
 
   it("rejects checkout before check-in and invalid rates", () => {
     const visit: CareVisit = {
-      id: "visit-1", studentId: student.id, studentName: student.name,
-      date: "2025-10-01", checkIn: start.toISOString(), checkOut: "2025-10-01T02:00:00Z",
-      type: "Weekday", snacks: false, billingStatus: "Pending",
+      id: "visit-1",
+      studentId: student.id,
+      studentName: student.name,
+      date: "2025-10-01",
+      checkIn: start.toISOString(),
+      checkOut: "2025-10-01T02:00:00Z",
+      type: "Weekday",
+      snacks: false,
+      billingStatus: "Pending",
     };
-    expect(() => careCharge(visit, emptyCareData().settings)).toThrow("Check-out must be after check-in");
-    expect(() => careCharge({ ...visit, checkOut: end }, {
-      ...emptyCareData().settings,
-      rates: { ...emptyCareData().settings.rates, hourly: 0 },
-    })).toThrow("valid daycare billing method and rate");
+    expect(() => careCharge(visit, emptyCareData().settings)).toThrow(
+      "Check-out must be after check-in",
+    );
+    expect(() =>
+      careCharge(
+        { ...visit, checkOut: end },
+        {
+          ...emptyCareData().settings,
+          rates: { ...emptyCareData().settings.rates, hourly: 0 },
+        },
+      ),
+    ).toThrow("valid daycare billing method and rate");
   });
 
   it("prevents duplicate active check-ins for the same student", () => {
     const data = checkInCare(emptyCareData(), student, start);
-    expect(() => checkInCare(data, student, new Date("2025-10-01T04:00:00Z"))).toThrow("already has an active check-in");
+    expect(() => checkInCare(data, student, new Date("2025-10-01T04:00:00Z"))).toThrow(
+      "already has an active check-in",
+    );
   });
 
   it("links a completed attendance record to one stable fee", () => {
@@ -104,20 +119,33 @@ describe("daycare attendance and billing store", () => {
     const data = completedCare();
     const id = firstVisit(data).id;
     const once = payCare(data, id, "Cash", new Date("2025-10-02T03:00:00Z"), 100, "same-receipt");
-    expect(payCare(once, id, "Cash", new Date("2025-10-02T03:00:00Z"), 100, "same-receipt")).toEqual(once);
+    expect(
+      payCare(once, id, "Cash", new Date("2025-10-02T03:00:00Z"), 100, "same-receipt"),
+    ).toEqual(once);
   });
 
   it("rejects overpayments and unsupported payment methods", () => {
     const data = completedCare();
     const id = firstVisit(data).id;
-    expect(() => payCare(data, id, "Cash", new Date("2025-10-02T03:00:00Z"), 251, "too-much")).toThrow("outstanding balance");
-    expect(() => payCare(data, id, "Crypto", new Date("2025-10-02T03:00:00Z"), 50, "bad-method")).toThrow("valid payment method");
+    expect(() =>
+      payCare(data, id, "Cash", new Date("2025-10-02T03:00:00Z"), 251, "too-much"),
+    ).toThrow("outstanding balance");
+    expect(() =>
+      payCare(data, id, "Crypto", new Date("2025-10-02T03:00:00Z"), 50, "bad-method"),
+    ).toThrow("valid payment method");
   });
 
   it("persists attendance and payment snapshots across reload", () => {
     const data = completedCare();
     const id = firstVisit(data).id;
-    const paid = payCare(data, id, "Cash", new Date("2025-10-02T03:00:00Z"), 100, "persisted-receipt");
+    const paid = payCare(
+      data,
+      id,
+      "Cash",
+      new Date("2025-10-02T03:00:00Z"),
+      100,
+      "persisted-receipt",
+    );
     saveCareData(paid);
     expect(loadCareData()).toEqual(paid);
   });
@@ -129,6 +157,8 @@ describe("daycare attendance and billing store", () => {
     if (!secondId) throw new Error("Expected second attendance fixture");
     data = completeCare(data, secondId, "2025-10-01T07:00:00Z");
     const originalId = firstVisit(data).id;
-    expect(() => correctCare(data, originalId, start.toISOString(), "2025-10-01T06:30:00Z")).toThrow("overlaps another visit");
+    expect(() =>
+      correctCare(data, originalId, start.toISOString(), "2025-10-01T06:30:00Z"),
+    ).toThrow("overlaps another visit");
   });
 });

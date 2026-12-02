@@ -1,0 +1,1 @@
+{"feature":"dashboard","sourcePaths":["frontend/src/routes/_authenticated/index.tsx","frontend/src/components/dashboard/Dashboard.tsx"],"testPaths":[],"testCommand":"npm test -- --run","categories":["component","integration"],"validationStatus":"BLOCKED"}

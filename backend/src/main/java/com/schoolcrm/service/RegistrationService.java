@@ -103,21 +103,9 @@ public class RegistrationService {
                     "Password and confirm password do not match");
         }
 
-        String role = request.getRequestedRole() == null
-                ? ""
-                : request.getRequestedRole()
-                        .trim()
-                        .toUpperCase(Locale.ROOT);
-
-        // ADMIN registration is allowed only as a pending account.
-        // The first ADMIN can be activated only through the configured
-        // bootstrap email after successful OTP verification.
-        if (!role.equals("ADMIN")
-                && !role.equals("TEACHER")
-                && !role.equals("OFFICE")) {
-            throw new IllegalArgumentException(
-                    "Invalid registration role");
-        }
+        // Public registration is always assigned the least-privileged staff role.
+        // Privileged role assignment is handled exclusively by an existing ADMIN.
+        String role = "TEACHER";
 
         if (userRepository.findByUsernameIgnoreCase(email).isPresent()) {
             throw new IllegalArgumentException(
@@ -230,14 +218,7 @@ public class RegistrationService {
             return "Registration details are incomplete. Please register again.";
         }
 
-        if (!role.equals("ADMIN")
-                && !role.equals("TEACHER")
-                && !role.equals("OFFICE")) {
-
-            otpRepository.delete(verification);
-
-            return "Invalid registration role. Please register again.";
-        }
+        role = "TEACHER";
 
         if (userRepository.findByUsernameIgnoreCase(email).isPresent()) {
             otpRepository.delete(verification);

@@ -1,13 +1,6 @@
-
 import { useState, type ReactNode } from "react";
 
-import {
-  LayoutGrid,
-  X,
-  PanelLeftClose,
-  PanelLeftOpen,
-  LogOut,
-} from "lucide-react";
+import { LayoutGrid, X, PanelLeftClose, PanelLeftOpen, LogOut } from "lucide-react";
 
 import { PrimaryButton } from "@/components/shell/ui";
 import { useLogout } from "@/hooks/use-logout";
@@ -38,22 +31,9 @@ const ROLE_MODULES: Record<UserRole, readonly ModuleItem["id"][]> = {
     "messages",
   ],
 
-  TEACHER: [
-    "dashboard",
-    "students",
-    "attendance",
-    "calendar",
-    "reports",
-  ],
+  TEACHER: ["dashboard", "students", "attendance", "calendar", "reports"],
 
-  OFFICE: [
-    "dashboard",
-    "admissions",
-    "fees",
-    "attendance",
-    "messages",
-    "calendar",
-  ],
+  OFFICE: ["dashboard", "admissions", "fees", "attendance", "messages", "calendar"],
 
   DEMO: [
     "dashboard",
@@ -72,12 +52,7 @@ const ROLE_MODULES: Record<UserRole, readonly ModuleItem["id"][]> = {
 /**
  * Mobile bottom navigation modules.
  */
-const bottomIds: ModuleItem["id"][] = [
-  "dashboard",
-  "attendance",
-  "fees",
-  "admissions",
-];
+const bottomIds: ModuleItem["id"][] = ["dashboard", "attendance", "fees", "admissions"];
 
 /**
  * Read and validate authenticated user role.
@@ -93,12 +68,7 @@ function getUserRole(): UserRole | null {
     .toUpperCase()
     .replace(/^ROLE_/, "");
 
-  if (
-    role === "ADMIN" ||
-    role === "TEACHER" ||
-    role === "OFFICE" ||
-    role === "DEMO"
-  ) {
+  if (role === "ADMIN" || role === "TEACHER" || role === "OFFICE" || role === "DEMO") {
     return role;
   }
 
@@ -117,25 +87,15 @@ function getAllowedModules(): ModuleItem[] {
 
   const allowedIds = ROLE_MODULES[role];
 
-  return modules.filter((module) =>
-    allowedIds.includes(module.id),
-  );
+  return modules.filter((module) => allowedIds.includes(module.id));
 }
 
-function getBottomModules(
-  allowedModules: ModuleItem[],
-): ModuleItem[] {
-  return allowedModules.filter((module) =>
-    bottomIds.includes(module.id),
-  );
+function getBottomModules(allowedModules: ModuleItem[]): ModuleItem[] {
+  return allowedModules.filter((module) => bottomIds.includes(module.id));
 }
 
-function getMoreModules(
-  allowedModules: ModuleItem[],
-): ModuleItem[] {
-  return allowedModules.filter(
-    (module) => !bottomIds.includes(module.id),
-  );
+function getMoreModules(allowedModules: ModuleItem[]): ModuleItem[] {
+  return allowedModules.filter((module) => !bottomIds.includes(module.id));
 }
 
 /**
@@ -149,13 +109,7 @@ type SidebarProps = {
   allowedModules: ModuleItem[];
 };
 
-export function Sidebar({
-  active,
-  onSelect,
-  expanded,
-  onToggle,
-  allowedModules,
-}: SidebarProps) {
+export function Sidebar({ active, onSelect, expanded, onToggle, allowedModules }: SidebarProps) {
   const { logout, pending } = useLogout();
 
   return (
@@ -177,29 +131,14 @@ export function Sidebar({
       <PrimaryButton
         variant="ghost"
         onClick={onToggle}
-        aria-label={
-          expanded
-            ? "Collapse navigation"
-            : "Expand navigation"
-        }
-        title={
-          expanded
-            ? "Collapse navigation"
-            : "Expand navigation"
-        }
+        aria-label={expanded ? "Collapse navigation" : "Expand navigation"}
+        title={expanded ? "Collapse navigation" : "Expand navigation"}
         className="sidebar-toggle mb-3 grid w-11 shrink-0 place-items-center px-0"
       >
-        {expanded ? (
-          <PanelLeftClose className="h-5 w-5" />
-        ) : (
-          <PanelLeftOpen className="h-5 w-5" />
-        )}
+        {expanded ? <PanelLeftClose className="h-5 w-5" /> : <PanelLeftOpen className="h-5 w-5" />}
       </PrimaryButton>
 
-      <nav
-        className="space-y-1"
-        aria-label="Main navigation"
-      >
+      <nav className="space-y-1" aria-label="Main navigation">
         {allowedModules.map(({ id, label, icon: Icon }) => {
           const isActive = id === active;
 
@@ -210,23 +149,16 @@ export function Sidebar({
               onClick={() => onSelect(id)}
               aria-label={label}
               title={label}
-              aria-current={
-                isActive ? "page" : undefined
-              }
+              aria-current={isActive ? "page" : undefined}
               className={`flex h-11 w-full items-center gap-3 rounded-[12px] px-3 text-[13px] ${
                 isActive
                   ? "bg-primary-soft font-bold text-primary"
                   : "font-medium text-muted-foreground hover:bg-muted"
               }`}
             >
-              <Icon
-                className="h-[18px] w-[18px] shrink-0"
-                strokeWidth={1.8}
-              />
+              <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8} />
 
-              <span className="sidebar-label">
-                {label}
-              </span>
+              <span className="sidebar-label">{label}</span>
             </PrimaryButton>
           );
         })}
@@ -241,14 +173,9 @@ export function Sidebar({
           title="Logout"
           className="flex h-11 w-full items-center gap-3 rounded-[12px] px-3 text-[13px] font-medium text-muted-foreground hover:bg-muted"
         >
-          <LogOut
-            className="h-[18px] w-[18px] shrink-0"
-            strokeWidth={1.8}
-          />
+          <LogOut className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8} />
 
-          <span className="sidebar-label">
-            {pending ? "Logging out..." : "Logout"}
-          </span>
+          <span className="sidebar-label">{pending ? "Logging out..." : "Logout"}</span>
         </PrimaryButton>
       </div>
     </aside>
@@ -266,13 +193,7 @@ type MoreMenuProps = {
   allowedModules: ModuleItem[];
 };
 
-export function MoreMenu({
-  open,
-  onClose,
-  onSelect,
-  active,
-  allowedModules,
-}: MoreMenuProps) {
+export function MoreMenu({ open, onClose, onSelect, active, allowedModules }: MoreMenuProps) {
   const { logout, pending } = useLogout();
 
   if (!open) {
@@ -288,17 +209,11 @@ export function MoreMenu({
       aria-modal="true"
       aria-label="More modules"
     >
-      <button
-        aria-label="Close menu"
-        onClick={onClose}
-        className="absolute inset-0 bg-ink/40"
-      />
+      <button aria-label="Close menu" onClick={onClose} className="absolute inset-0 bg-ink/40" />
 
       <div className="absolute inset-x-0 bottom-0 rounded-t-[20px] bg-card p-4 pb-6">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-[15px] font-bold text-ink">
-            More
-          </h2>
+          <h2 className="text-[15px] font-bold text-ink">More</h2>
 
           <button
             onClick={onClose}
@@ -310,38 +225,29 @@ export function MoreMenu({
         </div>
 
         <div className="grid grid-cols-3 gap-2.5">
-          {moreModules.map(
-            ({ id, label, icon: Icon }) => {
-              const isActive = id === active;
+          {moreModules.map(({ id, label, icon: Icon }) => {
+            const isActive = id === active;
 
-              return (
-                <button
-                  key={id}
-                  onClick={() => {
-                    onSelect(id);
-                    onClose();
-                  }}
-                  aria-current={
-                    isActive ? "page" : undefined
-                  }
-                  className={`flex h-20 flex-col items-center justify-center gap-1.5 rounded-[14px] border border-border text-[11px] font-semibold ${
-                    isActive
-                      ? "bg-primary-soft text-primary"
-                      : "bg-card text-ink"
-                  }`}
-                >
-                  <span className="grid h-9 w-9 place-items-center rounded-[10px] bg-primary-soft text-primary">
-                    <Icon
-                      className="h-[18px] w-[18px]"
-                      strokeWidth={1.8}
-                    />
-                  </span>
+            return (
+              <button
+                key={id}
+                onClick={() => {
+                  onSelect(id);
+                  onClose();
+                }}
+                aria-current={isActive ? "page" : undefined}
+                className={`flex h-20 flex-col items-center justify-center gap-1.5 rounded-[14px] border border-border text-[11px] font-semibold ${
+                  isActive ? "bg-primary-soft text-primary" : "bg-card text-ink"
+                }`}
+              >
+                <span className="grid h-9 w-9 place-items-center rounded-[10px] bg-primary-soft text-primary">
+                  <Icon className="h-[18px] w-[18px]" strokeWidth={1.8} />
+                </span>
 
-                  {label}
-                </button>
-              );
-            },
-          )}
+                {label}
+              </button>
+            );
+          })}
         </div>
 
         <PrimaryButton
@@ -390,9 +296,7 @@ export function BottomNavigation({
       : []),
   ];
 
-  const moreActive =
-    moreModules.length > 0 &&
-    !bottomIds.includes(active as ModuleItem["id"]);
+  const moreActive = moreModules.length > 0 && !bottomIds.includes(active as ModuleItem["id"]);
 
   return (
     <nav
@@ -408,9 +312,7 @@ export function BottomNavigation({
         {items.map(({ id, label, icon: Icon }) => {
           const isMore = id === "more";
 
-          const isActive = isMore
-            ? moreActive
-            : id === active;
+          const isActive = isMore ? moreActive : id === active;
 
           return (
             <li key={id} className="relative">
@@ -426,20 +328,13 @@ export function BottomNavigation({
                     onSelect(id);
                   }
                 }}
-                aria-current={
-                  isActive ? "page" : undefined
-                }
+                aria-current={isActive ? "page" : undefined}
                 aria-label={label}
                 className={`flex h-[60px] w-full flex-col items-center justify-center gap-1 text-[10px] ${
-                  isActive
-                    ? "font-bold text-primary"
-                    : "font-medium text-muted-foreground"
+                  isActive ? "font-bold text-primary" : "font-medium text-muted-foreground"
                 }`}
               >
-                <Icon
-                  className="h-5 w-5"
-                  strokeWidth={1.8}
-                />
+                <Icon className="h-5 w-5" strokeWidth={1.8} />
 
                 {label}
               </button>
@@ -460,26 +355,17 @@ type AppShellProps = {
   onSelect: (id: ModuleId) => void;
 };
 
-export function AppShell({
-  render,
-  active,
-  onSelect,
-}: AppShellProps) {
+export function AppShell({ render, active, onSelect }: AppShellProps) {
   const [moreOpen, setMoreOpen] = useState(false);
-  const [sidebarExpanded, setSidebarExpanded] =
-    useState(false);
+  const [sidebarExpanded, setSidebarExpanded] = useState(false);
 
   const allowedModules = getAllowedModules();
 
   const isAllowed = (id: ModuleId): boolean => {
-    return allowedModules.some(
-      (module) => module.id === id,
-    );
+    return allowedModules.some((module) => module.id === id);
   };
 
-  const safeActive: ModuleId = isAllowed(active)
-    ? active
-    : "dashboard";
+  const safeActive: ModuleId = isAllowed(active) ? active : "dashboard";
 
   function selectAllowedModule(id: ModuleId) {
     if (!isAllowed(id)) {
@@ -491,18 +377,12 @@ export function AppShell({
 
   if (allowedModules.length === 0) {
     return (
-      <main
-        className="grid min-h-screen place-items-center bg-background p-6"
-        role="alert"
-      >
+      <main className="grid min-h-screen place-items-center bg-background p-6" role="alert">
         <div className="max-w-md rounded-xl border border-border bg-card p-6 text-center">
-          <h1 className="text-lg font-bold text-ink">
-            Access denied
-          </h1>
+          <h1 className="text-lg font-bold text-ink">Access denied</h1>
 
           <p className="mt-2 text-sm text-muted-foreground">
-            Your account does not have permission to access
-            the CRM modules. Please sign in again.
+            Your account does not have permission to access the CRM modules. Please sign in again.
           </p>
         </div>
       </main>
@@ -518,17 +398,13 @@ export function AppShell({
           setSidebarExpanded(false);
         }}
         expanded={sidebarExpanded}
-        onToggle={() =>
-          setSidebarExpanded((value) => !value)
-        }
+        onToggle={() => setSidebarExpanded((value) => !value)}
         allowedModules={allowedModules}
       />
 
       <div className="app-main min-w-0 pb-24 md:pb-8">
         <div className="app-content min-w-0 w-full">
-          {isAllowed(safeActive)
-            ? render(safeActive)
-            : null}
+          {isAllowed(safeActive) ? render(safeActive) : null}
         </div>
       </div>
 
@@ -553,33 +429,23 @@ export function AppShell({
 /**
  * Placeholder for modules under development.
  */
-export function ModulePlaceholder({
-  id,
-}: {
-  id: ModuleId;
-}) {
+export function ModulePlaceholder({ id }: { id: ModuleId }) {
   const module = modules.find((item) => item.id === id);
 
   const Icon = module?.icon ?? LayoutGrid;
 
   return (
     <div className="px-4 pt-10">
-      <h1 className="text-xl font-bold text-ink">
-        {module?.label ?? "Module"}
-      </h1>
+      <h1 className="text-xl font-bold text-ink">{module?.label ?? "Module"}</h1>
 
       <div className="mt-6 flex flex-col items-center rounded-[14px] border border-border bg-card p-8 text-center shadow-card">
         <span className="grid h-12 w-12 place-items-center rounded-[14px] bg-primary-soft text-primary">
           <Icon className="h-6 w-6" />
         </span>
 
-        <p className="mt-3 text-[13px] font-bold text-ink">
-          Coming soon
-        </p>
+        <p className="mt-3 text-[13px] font-bold text-ink">Coming soon</p>
 
-        <p className="mt-1 text-[11px] text-muted-foreground">
-          This module will be built next.
-        </p>
+        <p className="mt-1 text-[11px] text-muted-foreground">This module will be built next.</p>
       </div>
     </div>
   );

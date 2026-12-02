@@ -1,4 +1,3 @@
-
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { CrmScreen } from "./_authenticated/index";
@@ -33,8 +32,7 @@ export const Route = createFileRoute("/demo")({
       },
       {
         name: "description",
-        content:
-          "Local demonstration of Lexis Kids Playschool CRM using sample records.",
+        content: "Local demonstration of Lexis Kids Playschool CRM using sample records.",
       },
       {
         property: "og:title",
@@ -42,8 +40,7 @@ export const Route = createFileRoute("/demo")({
       },
       {
         property: "og:description",
-        content:
-          "School management demonstration using sample records.",
+        content: "School management demonstration using sample records.",
       },
       {
         property: "og:type",

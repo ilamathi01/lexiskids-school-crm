@@ -1,12 +1,7 @@
-
 import { useMemo, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { Card, Field, inputCls } from "@/components/shell/ui";
-import {
-  buildMessage,
-  templates,
-  todayIso,
-} from "@/data/enquiries";
+import { buildMessage, templates, todayIso } from "@/data/enquiries";
 
 export type Recipient = {
   id: string;
@@ -22,9 +17,7 @@ type MessagesProps = {
 
 export function Messages({ list }: MessagesProps) {
   const [template, setTemplate] = useState<string>(templates[0]);
-  const [recipientId, setRecipientId] = useState<string>(
-    list[0]?.id ?? "",
-  );
+  const [recipientId, setRecipientId] = useState<string>(list[0]?.id ?? "");
   const [date, setDate] = useState(todayIso());
   const [extra, setExtra] = useState("");
   const [copied, setCopied] = useState(false);
@@ -42,8 +35,7 @@ export function Messages({ list }: MessagesProps) {
     extra,
   });
 
-  const phoneNumber = (recipient?.whatsapp || recipient?.phone || "")
-    .replace(/\D/g, "");
+  const phoneNumber = (recipient?.whatsapp || recipient?.phone || "").replace(/\D/g, "");
 
   async function copyMessage() {
     setCopyError("");
@@ -57,11 +49,7 @@ export function Messages({ list }: MessagesProps) {
       setCopied(true);
     } catch (error) {
       setCopied(false);
-      setCopyError(
-        error instanceof Error
-          ? error.message
-          : "Unable to copy the message.",
-      );
+      setCopyError(error instanceof Error ? error.message : "Unable to copy the message.");
     }
   }
 
@@ -154,11 +142,7 @@ export function Messages({ list }: MessagesProps) {
           onClick={() => void copyMessage()}
           className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {copied ? (
-            <Check className="h-4 w-4" />
-          ) : (
-            <Copy className="h-4 w-4" />
-          )}
+          {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
           {copied ? "Copied" : "Copy message"}
         </button>
 

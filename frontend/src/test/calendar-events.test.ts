@@ -1,7 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { calendarMonth, deviceDate, monthGrid, eventsInMonth, eventsOnDate, validateEvent, type CalendarEvent } from "@/lib/calendar-events";
+import {
+  calendarMonth,
+  deviceDate,
+  monthGrid,
+  eventsInMonth,
+  eventsOnDate,
+  validateEvent,
+  type CalendarEvent,
+} from "@/lib/calendar-events";
 
-const event: CalendarEvent = { id: "1", title: "School break", start_date: "2026-12-30", end_date: "2027-01-03", time: "", category: "School holidays", description: "", location: "" };
+const event: CalendarEvent = {
+  id: "1",
+  title: "School break",
+  start_date: "2026-12-30",
+  end_date: "2027-01-03",
+  time: "",
+  category: "School holidays",
+  description: "",
+  location: "",
+};
 describe("Calendar rules", () => {
   it("uses the device's current date and month instead of a fixed development month", () => {
     const now = new Date(2031, 4, 9, 12);

@@ -1,0 +1,1 @@
+{"feature":"communication","sourcePaths":["frontend/src/components/communication/Communication.tsx","frontend/src/components/communication/Messages.tsx"],"testPaths":[],"testCommand":"npm test -- --run","categories":["component","form","integration"],"validationStatus":"BLOCKED"}

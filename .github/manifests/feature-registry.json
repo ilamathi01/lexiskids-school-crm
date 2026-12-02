@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "features": [
+    "authentication",
+    "dashboard",
+    "students",
+    "admissions-enquiries",
+    "attendance",
+    "fees-payments",
+    "daycare",
+    "expenses",
+    "staff-salaries",
+    "calendar",
+    "reports",
+    "communication",
+    "parents-classes-tuition",
+    "health-admin-approval",
+    "shared-infrastructure"
+  ]
+}

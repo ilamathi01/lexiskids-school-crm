@@ -1,0 +1,1 @@
+{"feature":"staff-salaries","sourcePaths":["frontend/src/components/staff/Staff.tsx"],"testPaths":["frontend/src/test/payslip.test.ts"],"testCommand":"npm test -- --run","categories":["unit","payslip","regression"],"validationStatus":"PASS"}

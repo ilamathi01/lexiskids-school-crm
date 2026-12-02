@@ -1,4 +1,3 @@
-
 import { initialStudents, type Student } from "@/data/students";
 import { apiRequest } from "@/api";
 import { hasLocalDemoSession } from "@/lib/local-demo";
@@ -42,10 +41,7 @@ export type StudentCreateInput = {
 };
 
 function isDemoMode(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    hasLocalDemoSession()
-  );
+  return typeof window !== "undefined" && hasLocalDemoSession();
 }
 
 function getToken(): string | undefined {
@@ -66,9 +62,7 @@ function readDemoStudents(): Student[] {
 
     const parsed: unknown = JSON.parse(saved);
 
-    return Array.isArray(parsed)
-      ? (parsed as Student[])
-      : initialStudents;
+    return Array.isArray(parsed) ? (parsed as Student[]) : initialStudents;
   } catch {
     return initialStudents;
   }
@@ -119,9 +113,7 @@ function toApiRequest(input: StudentCreateInput) {
 
 function toCreateInput(student: StudentWithParent): StudentCreateInput {
   if (!student.parentId) {
-    throw new Error(
-      `Parent selection is required for ${student.name}.`
-    );
+    throw new Error(`Parent selection is required for ${student.name}.`);
   }
 
   return {
@@ -143,20 +135,15 @@ export async function loadStudents(): Promise<Student[]> {
     return readDemoStudents();
   }
 
-  const response = await apiRequest<StudentApiResponse[]>(
-    "/students",
-    {
-      method: "GET",
-      token: getToken(),
-    }
-  );
+  const response = await apiRequest<StudentApiResponse[]>("/students", {
+    method: "GET",
+    token: getToken(),
+  });
 
   return response.map(mapApiStudent);
 }
 
-export async function createStudent(
-  input: StudentCreateInput
-): Promise<Student> {
+export async function createStudent(input: StudentCreateInput): Promise<Student> {
   if (isDemoMode()) {
     const students = readDemoStudents();
 
@@ -182,22 +169,16 @@ export async function createStudent(
     return newStudent;
   }
 
-  const response = await apiRequest<StudentApiResponse>(
-    "/students",
-    {
-      method: "POST",
-      token: getToken(),
-      body: JSON.stringify(toApiRequest(input)),
-    }
-  );
+  const response = await apiRequest<StudentApiResponse>("/students", {
+    method: "POST",
+    token: getToken(),
+    body: JSON.stringify(toApiRequest(input)),
+  });
 
   return mapApiStudent(response);
 }
 
-export async function updateStudent(
-  id: string,
-  input: StudentCreateInput
-): Promise<Student> {
+export async function updateStudent(id: string, input: StudentCreateInput): Promise<Student> {
   if (isDemoMode()) {
     const students = readDemoStudents();
     const index = students.findIndex((s) => s.id === id);
@@ -227,14 +208,11 @@ export async function updateStudent(
     return updated;
   }
 
-  const response = await apiRequest<StudentApiResponse>(
-    `/students/${encodeURIComponent(id)}`,
-    {
-      method: "PUT",
-      token: getToken(),
-      body: JSON.stringify(toApiRequest(input)),
-    }
-  );
+  const response = await apiRequest<StudentApiResponse>(`/students/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    token: getToken(),
+    body: JSON.stringify(toApiRequest(input)),
+  });
 
   return mapApiStudent(response);
 }
@@ -243,29 +221,22 @@ export async function deleteStudent(id: string): Promise<void> {
   if (isDemoMode()) {
     const students = readDemoStudents();
 
-    writeDemoStudents(
-      students.filter((s) => s.id !== id)
-    );
+    writeDemoStudents(students.filter((s) => s.id !== id));
 
     return;
   }
 
-  await apiRequest<void>(
-    `/students/${encodeURIComponent(id)}`,
-    {
-      method: "DELETE",
-      token: getToken(),
-    }
-  );
+  await apiRequest<void>(`/students/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    token: getToken(),
+  });
 }
 
 /**
  * Compatibility function for existing callers.
  * In production, this reconciles the list through API CRUD operations.
  */
-export async function saveStudents(
-  nextStudents: Student[]
-): Promise<void> {
+export async function saveStudents(nextStudents: Student[]): Promise<void> {
   if (isDemoMode()) {
     writeDemoStudents(nextStudents);
     return;
