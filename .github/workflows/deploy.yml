@@ -64,7 +64,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: school-crm-frontend
-          path: frontend/dist
+          path: frontend/.output/public
           if-no-files-found: error
           retention-days: 7
 

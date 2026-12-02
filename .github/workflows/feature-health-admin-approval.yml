@@ -26,6 +26,25 @@ jobs:
   backend:
     name: health-admin-approval - backend
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: school_crm
+          POSTGRES_USER: school_crm
+          POSTGRES_PASSWORD: school_crm_test_password
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U school_crm -d school_crm" --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      DB_URL: jdbc:postgresql://localhost:5432/school_crm
+      DB_USERNAME: school_crm
+      DB_PASSWORD: school_crm_test_password
+      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/school_crm
+      SPRING_DATASOURCE_USERNAME: school_crm
+      SPRING_DATASOURCE_PASSWORD: school_crm_test_password
+      DDL_AUTO: update
+      JWT_SECRET: ci-only-test-secret-that-is-not-a-production-secret
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

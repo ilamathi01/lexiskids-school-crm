@@ -67,5 +67,4 @@ jobs:
           java-version: 21
       - name: Run backend tests
         working-directory: backend
-        run: |
-          if [ -f mvnw ]; then bash ./mvnw verify; else mvn verify; fi
+        run: bash ./mvnw --batch-mode --no-transfer-progress clean verify

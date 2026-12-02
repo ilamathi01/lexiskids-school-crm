@@ -177,7 +177,6 @@ jobs:
 
       - name: Run AI repair
         id: repair
-        continue-on-error: true
         run: |
           python .github/scripts/ai_repair.py
           STATUS=$?

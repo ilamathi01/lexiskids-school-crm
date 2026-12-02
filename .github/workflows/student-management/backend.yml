@@ -19,6 +19,16 @@ jobs:
   student-management-backend:
     name: Student Management Backend Tests
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: schoolcrm_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres -d schoolcrm_test" --health-interval 10s --health-timeout 5s --health-retries 5
 
     defaults:
       run:
@@ -39,4 +49,8 @@ jobs:
         run: chmod +x ./mvnw
 
       - name: Run Student Management controller tests
-        run: ./mvnw -B -Dtest=StudentControllerTest test
+        env:
+          SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/schoolcrm_test
+          SPRING_DATASOURCE_USERNAME: postgres
+          SPRING_DATASOURCE_PASSWORD: postgres
+        run: ./mvnw -B test

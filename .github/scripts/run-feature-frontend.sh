@@ -18,9 +18,7 @@ while IFS= read -r file || [[ -n "$file" ]]; do
   tests+=("${file#frontend/}")
 done < "$MANIFEST"
 if [[ ${#tests[@]} -eq 0 ]]; then
-  echo "NOTICE: No dedicated frontend tests mapped for '$FEATURE'. Running lint and build only; feature functional coverage is not established."
-  npm run lint
-  npm run build
-  exit 0
+  echo "BLOCKED: No dedicated frontend test files are mapped for '$FEATURE'."
+  exit 2
 fi
 npx vitest run "${tests[@]}"
