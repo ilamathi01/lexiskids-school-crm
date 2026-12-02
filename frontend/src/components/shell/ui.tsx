@@ -127,12 +127,29 @@ export function Sheet({
   );
 }
 
-export function Field({ t, children }: { t: string; children: ReactNode }) {
+export function Field({
+  t,
+  children,
+  error,
+  errorId,
+}: {
+  t: string;
+  children: ReactNode;
+  error?: string;
+  errorId?: string;
+}) {
   return (
-    <label className="block min-w-0">
-      <span className="mb-1 block text-[11px] font-semibold text-muted-foreground">{t}</span>
-      {children}
-    </label>
+    <div className="block min-w-0">
+      <label className="block min-w-0">
+        <span className="mb-1 block text-[11px] font-semibold text-muted-foreground">{t}</span>
+        {children}
+      </label>
+      {error && (
+        <p id={errorId} role="alert" className="mt-1 text-[11px] text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 

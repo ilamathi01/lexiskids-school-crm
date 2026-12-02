@@ -1,14 +1,28 @@
 package com.schoolcrm.dto;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+
 import java.time.LocalDate;
 import java.util.List;
 
 /** Request to save a class register in one transaction. */
 public class ClassAttendanceRequest {
 
+    @NotNull(message = "Attendance date is required")
     private LocalDate date;
+
+    @NotBlank(message = "Class name is required")
+    @Size(max = 100, message = "Class name is too long")
     private String className;
-    private List<Mark> records;
+
+    @NotEmpty(message = "At least one attendance record is required")
+    private List<@Valid Mark> records;
 
     public ClassAttendanceRequest() {
     }
@@ -21,8 +35,18 @@ public class ClassAttendanceRequest {
     public void setRecords(List<Mark> records) { this.records = records; }
 
     public static class Mark {
+
+        @NotNull(message = "Student ID is required")
+        @Positive(message = "Student ID must be positive")
         private Long studentId;
+
+        @NotBlank(message = "Attendance status is required")
+        @Pattern(
+                regexp = "(?i)PRESENT|ABSENT|LEAVE|LATE",
+                message = "Attendance status must be PRESENT, ABSENT, LEAVE, or LATE")
         private String status;
+
+        @Size(max = 500, message = "Remarks are too long")
         private String remarks;
 
         public Mark() {

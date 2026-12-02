@@ -69,10 +69,58 @@ for (const featureDir of fs.readdirSync(featuresDir, { withFileTypes: true }).fi
       console.error(`ERROR: ${relativeManifest} feature mismatch: ${manifest.feature}`);
       failed = true;
     }
-    for (const testPath of manifest.testPaths || []) {
-      if (!exists(testPath)) {
+    if (!Array.isArray(manifest.testPaths) || manifest.testPaths.length === 0) {
+      console.error(`ERROR: ${relativeManifest} must declare a non-empty testPaths array`);
+      failed = true;
+      continue;
+    }
+    for (const testPath of manifest.testPaths) {
+      if (typeof testPath !== "string" || testPath.trim().length === 0) {
+        console.error(`ERROR: ${relativeManifest} contains an invalid test path`);
+        failed = true;
+      } else if (!exists(testPath)) {
         console.error(`ERROR: ${relativeManifest} references missing test path: ${testPath}`);
         failed = true;
+      }
+    }
+  }
+
+  const frontendTestList = path.join(featuresDir, featureDir.name, "frontend", "test-files.txt");
+  if (fs.existsSync(frontendTestList)) {
+    const relativeList = path.relative(root, frontendTestList).replaceAll(path.sep, "/");
+    const testPaths = fs
+      .readFileSync(frontendTestList, "utf8")
+      .split(/\r?\n/)
+      .map((testPath) => testPath.trim())
+      .filter((testPath) => testPath.length > 0 && !testPath.startsWith("#"));
+    if (testPaths.length === 0) {
+      console.error(`ERROR: ${relativeList} must declare at least one test path`);
+      failed = true;
+    }
+    for (const testPath of testPaths) {
+      if (!testPath.startsWith("frontend/") || !exists(testPath)) {
+        console.error(`ERROR: ${relativeList} references invalid or missing test path: ${testPath}`);
+        failed = true;
+      }
+    }
+
+    const frontendManifestPath = path.join(
+      featuresDir,
+      featureDir.name,
+      "frontend",
+      "test-manifest.json",
+    );
+    if (fs.existsSync(frontendManifestPath)) {
+      const manifest = readJson(
+        path.relative(root, frontendManifestPath).replaceAll(path.sep, "/"),
+      );
+      if (manifest && Array.isArray(manifest.testPaths)) {
+        const listed = [...testPaths].sort();
+        const declared = [...manifest.testPaths].sort();
+        if (JSON.stringify(listed) !== JSON.stringify(declared)) {
+          console.error(`ERROR: ${relativeList} does not match test-manifest.json testPaths`);
+          failed = true;
+        }
       }
     }
   }

@@ -59,7 +59,7 @@ public class GlobalExceptionHandler {
 
     // VALIDATION ERRORS
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Map<String, String>> handleValidation(
+    public ResponseEntity<Map<String, Object>> handleValidation(
             MethodArgumentNotValidException ex) {
 
         Map<String, String> errors = new HashMap<>();
@@ -71,9 +71,10 @@ public class GlobalExceptionHandler {
                 )
         );
 
-        return ResponseEntity
-                .status(HttpStatus.BAD_REQUEST)
-                .body(errors);
+        Map<String, Object> response = new HashMap<>();
+        response.put("error", "Validation failed");
+        response.put("fields", errors);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
 
     // INVALID JSON
@@ -93,7 +94,7 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity
                 .badRequest()
-                .body(Map.of("error", ex.getMessage()));
+                .body(Map.of("error", "Invalid request"));
     }
 
     // GENERAL EXCEPTION

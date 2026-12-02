@@ -1,1 +1,1 @@
-frontend/src/test/enquiries.test.ts
+frontend/src/test/communication.test.tsx

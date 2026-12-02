@@ -40,21 +40,11 @@ jobs:
 
       - name: Lint
         working-directory: frontend
-        run: npm run lint --if-present
-
-      - name: Type check
-        working-directory: frontend
-        run: npm run typecheck --if-present
+        run: npm run lint
 
       - name: Run frontend tests
         working-directory: frontend
-        shell: bash
-        run: |
-          if npm run | grep -qE '^[[:space:]]*test([[:space:]]|$)'; then
-            CI=true npm test -- --run
-          else
-            echo "No frontend test script configured."
-          fi
+        run: CI=true npm test -- --run
 
       - name: Add deployment commit marker
         run: |

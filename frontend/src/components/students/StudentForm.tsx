@@ -40,14 +40,22 @@ export function StudentForm({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const text = (key: keyof Student, label: string, type = "text") => (
-    <Field key={key} t={label}>
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const updateText = (key: string, value: string) => {
+    setForm((current) => ({ ...current, [key]: value }));
+    setFieldErrors((current) => ({ ...current, [key]: "" }));
+  };
+  const text = (key: string, label: string, type = "text") => (
+    <Field key={key} t={label} error={fieldErrors[key]} errorId={`student-${key}-error`}>
       <input
         className={inputCls}
         type={type}
-        value={String(form[key] ?? "")}
-        onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-        required={key === "name"}
+        id={`student-${key}`}
+        value={String((form as unknown as Record<string, unknown>)[key] ?? "")}
+        onChange={(e) => updateText(key, e.target.value)}
+        aria-required={key === "name"}
+        aria-invalid={Boolean(fieldErrors[key])}
+        aria-describedby={fieldErrors[key] ? `student-${key}-error` : undefined}
       />
     </Field>
   );
@@ -62,6 +70,27 @@ export function StudentForm({
         className="space-y-3"
         onSubmit={async (e) => {
           e.preventDefault();
+          const errors: Record<string, string> = {};
+          if (!form.name.trim()) errors.name = "Enter the student's name.";
+          for (const [key, label] of [
+            ["phone", "Phone"],
+            ["whatsapp", "WhatsApp"],
+            ["emergency", "Emergency contact"],
+          ]) {
+            const value = String((form as unknown as Record<string, unknown>)[key] ?? "").trim();
+            if (value) {
+              const digits = value.replace(/\D/g, "");
+              if (digits.length < 10 || digits.length > 15) {
+                errors[key] = `Enter a valid ${label.toLowerCase()} number with 10 to 15 digits.`;
+              }
+            }
+          }
+          const email = String((form as unknown as Record<string, unknown>).email ?? "").trim();
+          if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            errors.email = "Enter a valid email address.";
+          }
+          setFieldErrors(errors);
+          if (Object.keys(errors).length) return;
           setBusy(true);
           setError("");
           try {

@@ -1,8 +1,11 @@
 
 package com.schoolcrm.controller;
 
+import com.schoolcrm.dto.FeePaymentRequest;
 import com.schoolcrm.entity.FeePayment;
 import com.schoolcrm.service.FeePaymentService;
+
+import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -53,16 +56,29 @@ public class FeePaymentController {
     }
 
     @PostMapping
-    public ResponseEntity<FeePayment> create(@RequestBody FeePayment payment) {
+    public ResponseEntity<FeePayment> create(@Valid @RequestBody FeePaymentRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
-            .body(service.create(payment));
+            .body(service.create(toEntity(request)));
     }
 
     @PutMapping("/{id}")
     public FeePayment update(
             @PathVariable Long id,
-            @RequestBody FeePayment payment) {
-        return service.update(id, payment);
+            @Valid @RequestBody FeePaymentRequest request) {
+        return service.update(id, toEntity(request));
+    }
+
+    private FeePayment toEntity(FeePaymentRequest request) {
+        FeePayment payment = new FeePayment();
+        payment.setAmount(request.amount());
+        payment.setNotes(request.notes());
+        payment.setPaymentDate(request.paymentDate());
+        payment.setPaymentMethod(request.paymentMethod());
+        payment.setReceiptNumber(request.receiptNumber());
+        payment.setTransactionReference(request.transactionReference());
+        payment.setFeeStructureId(request.feeStructureId());
+        payment.setStudentId(request.studentId());
+        return payment;
     }
 
     @DeleteMapping("/{id}")

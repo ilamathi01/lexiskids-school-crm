@@ -62,6 +62,10 @@ const blankEnquiry = (): Omit<Enquiry, "id"> => ({
   followUpDone: false,
   stage: "New Enquiry",
 });
+const contactNumberIsValid = (value: string) => {
+  const digits = value.replace(/\D/g, "");
+  return digits.length >= 10 && digits.length <= 15;
+};
 
 export function AdmissionsModule({ initialTab }: { initialTab?: string | undefined } = {}) {
   const [list, setList] = useState<Enquiry[]>([]);
@@ -96,9 +100,10 @@ export function AdmissionsModule({ initialTab }: { initialTab?: string | undefin
     setBusy(true);
     setError("");
     try {
-      const saved = "id" in enquiry ? await updateEnquiry(enquiry) : await createEnquiry(enquiry);
+      const isExisting = "id" in enquiry && typeof enquiry.id === "string";
+      const saved = isExisting ? await updateEnquiry(enquiry) : await createEnquiry(enquiry);
       setList((current) =>
-        "id" in enquiry
+        isExisting
           ? current.map((item) => (item.id === saved.id ? saved : item))
           : [saved, ...current],
       );
@@ -448,46 +453,62 @@ function EnquiryForm({
   onClose: () => void;
   onSave: (value: Omit<Enquiry, "id">) => void;
 }) {
-  const [form, setForm] = useState<Omit<Enquiry, "id">>({ ...initial, id: undefined } as Omit<
-    Enquiry,
-    "id"
-  >);
+  const [form, setForm] = useState<Omit<Enquiry, "id">>(() => {
+    const fields = { ...initial } as Partial<Enquiry>;
+    delete fields.id;
+    return fields as Omit<Enquiry, "id">;
+  });
   const [sameWhatsapp, setSameWhatsapp] = useState(
     !initial.whatsapp || initial.whatsapp === initial.phone,
   );
-  const [formError, setFormError] = useState("");
-  const update = (key: keyof Omit<Enquiry, "id">, value: string | boolean) =>
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const update = (key: keyof Omit<Enquiry, "id">, value: string | boolean) => {
     setForm((current) => ({ ...current, [key]: value }));
+    setFieldErrors((current) => ({ ...current, [key]: "" }));
+  };
+  const fieldA11y = (name: string) => ({
+    id: `enquiry-${name}`,
+    "aria-invalid": Boolean(fieldErrors[name]),
+    "aria-describedby": fieldErrors[name] ? `enquiry-${name}-error` : undefined,
+  });
   function submit() {
-    if (!form.parent.trim() || !form.child.trim() || !form.phone.trim()) {
-      setFormError("Parent name, child name, and phone are required.");
-      return;
-    }
-    setFormError("");
+    const errors: Record<string, string> = {};
+    if (!form.parent.trim()) errors.parent = "Enter the parent or guardian name.";
+    if (!form.child.trim()) errors.child = "Enter the child name.";
+    if (!form.phone.trim()) errors.phone = "Enter a phone number.";
+    else if (!contactNumberIsValid(form.phone))
+      errors.phone = "Enter a valid phone number with 10 to 15 digits.";
+    if (!sameWhatsapp && form.whatsapp.trim() && !contactNumberIsValid(form.whatsapp))
+      errors.whatsapp = "Enter a valid WhatsApp number with 10 to 15 digits.";
+    setFieldErrors(errors);
+    if (Object.keys(errors).length) return;
     onSave({ ...form, whatsapp: sameWhatsapp ? form.phone : form.whatsapp });
   }
   return (
     <Sheet title={title} onClose={onClose}>
       <div className="space-y-3">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <Field t="Parent name *">
+          <Field t="Parent name *" error={fieldErrors.parent} errorId="enquiry-parent-error">
             <input
               className={inputCls}
+              {...fieldA11y("parent")}
               autoComplete="name"
               value={form.parent}
               onChange={(e) => update("parent", e.target.value)}
             />
           </Field>
-          <Field t="Child name *">
+          <Field t="Child name *" error={fieldErrors.child} errorId="enquiry-child-error">
             <input
               className={inputCls}
+              {...fieldA11y("child")}
               value={form.child}
               onChange={(e) => update("child", e.target.value)}
             />
           </Field>
-          <Field t="Phone *">
+          <Field t="Phone *" error={fieldErrors.phone} errorId="enquiry-phone-error">
             <input
               className={inputCls}
+              {...fieldA11y("phone")}
               type="tel"
               autoComplete="tel"
               value={form.phone}
@@ -513,9 +534,10 @@ function EnquiryForm({
           Use phone number for WhatsApp
         </label>
         {!sameWhatsapp && (
-          <Field t="WhatsApp">
+          <Field t="WhatsApp" error={fieldErrors.whatsapp} errorId="enquiry-whatsapp-error">
             <input
               className={inputCls}
+              {...fieldA11y("whatsapp")}
               type="tel"
               value={form.whatsapp}
               onChange={(e) => update("whatsapp", e.target.value)}
@@ -595,11 +617,6 @@ function EnquiryForm({
             onChange={(e) => update("notes", e.target.value)}
           />
         </Field>
-        {formError && (
-          <p role="alert" className="text-sm text-destructive">
-            {formError}
-          </p>
-        )}
         <PrimaryButton disabled={busy} className="w-full" onClick={submit}>
           {busy ? "Saving…" : "Save Enquiry"}
         </PrimaryButton>

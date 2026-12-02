@@ -1,8 +1,11 @@
 package com.schoolcrm.controller;
 
+import com.schoolcrm.dto.AttendanceRequest;
 import com.schoolcrm.dto.ClassAttendanceRequest;
 import com.schoolcrm.entity.Attendance;
 import com.schoolcrm.service.AttendanceService;
+
+import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -38,18 +41,30 @@ public class AttendanceController {
 
     @PostMapping("/class-register")
     public ResponseEntity<List<Attendance>> saveClassRegister(
-            @RequestBody ClassAttendanceRequest request) {
+            @Valid @RequestBody ClassAttendanceRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.saveClass(request));
     }
 
     @PostMapping
-    public ResponseEntity<Attendance> create(@RequestBody Attendance attendance) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.save(attendance));
+    public ResponseEntity<Attendance> create(@Valid @RequestBody AttendanceRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.save(toEntity(request)));
     }
 
     @PutMapping("/{id}")
-    public Attendance update(@PathVariable Long id, @RequestBody Attendance attendance) {
-        return service.update(id, attendance);
+    public Attendance update(@PathVariable Long id, @Valid @RequestBody AttendanceRequest request) {
+        return service.update(id, toEntity(request));
+    }
+
+    private Attendance toEntity(AttendanceRequest request) {
+        Attendance attendance = new Attendance();
+        attendance.setAttendanceDate(request.attendanceDate());
+        attendance.setStudentId(request.studentId());
+        attendance.setStatus(request.status());
+        attendance.setRemarks(request.remarks());
+        attendance.setClassName(request.className());
+        attendance.setCheckInTime(request.checkInTime());
+        attendance.setCheckOutTime(request.checkOutTime());
+        return attendance;
     }
 
     @DeleteMapping("/{id}")

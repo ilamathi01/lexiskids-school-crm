@@ -1,2 +1,2 @@
 frontend/src/test/public-registration.test.ts
-frontend/src/test/local-demo.test.ts
+frontend/src/test/auth-session.test.ts

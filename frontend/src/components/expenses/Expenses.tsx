@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Download, Paperclip, Upload } from "lucide-react";
 import {
   Card,
@@ -32,23 +32,21 @@ export function ExpensesModule() {
     .sort((a, b) => b.date.localeCompare(a.date));
   const total = shown.reduce((a, e) => a + e.amount, 0);
 
-  useEffect(() => {
-    let active = true;
-    loadExpenses()
-      .then((expenses) => {
-        if (active) setList(expenses);
-      })
-      .catch((error) => {
-        if (active)
-          setLoadError(error instanceof Error ? error.message : "Could not load expenses.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setLoadError("");
+    try {
+      setList(await loadExpenses());
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "Could not load expenses.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
 
   const addExpense = async (e: Expense) => {
     const saved = await createExpense(e);
@@ -60,7 +58,11 @@ export function ExpensesModule() {
     <>
       <PageHeader
         title="Expenses"
-        action={<PrimaryButton onClick={() => setAdding(true)}>+ Add Expense</PrimaryButton>}
+        action={
+          <PrimaryButton disabled={loading || Boolean(loadError)} onClick={() => setAdding(true)}>
+            + Add Expense
+          </PrimaryButton>
+        }
       />
       <div className="page-content space-y-3 pt-3">
         {loading && (
@@ -69,19 +71,31 @@ export function ExpensesModule() {
           </p>
         )}
         {loadError && (
-          <p role="alert" className="rounded-[12px] bg-pending-soft p-3 text-[12px] text-pending">
-            Could not load expenses: {loadError}
-          </p>
-        )}
-        <Card className="flex items-center justify-between p-4">
-          <div>
-            <p className="text-[11px] font-medium text-muted-foreground">Total expenses</p>
-            <p className="text-[26px] font-bold leading-tight text-ink">{inr(total)}</p>
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-3 rounded-[12px] bg-pending-soft p-3 text-[12px] text-pending"
+          >
+            <span>Could not load expenses: {loadError}</span>
+            <button
+              type="button"
+              className="shrink-0 font-bold underline"
+              onClick={() => void refresh()}
+            >
+              Retry
+            </button>
           </div>
-          <span className="rounded-full bg-pending-soft px-3 py-1 text-[11px] font-semibold text-pending">
-            {shown.length} entries
-          </span>
-        </Card>
+        )}
+        {!loading && !loadError && (
+          <Card className="flex items-center justify-between p-4">
+            <div>
+              <p className="text-[11px] font-medium text-muted-foreground">Total expenses</p>
+              <p className="text-[26px] font-bold leading-tight text-ink">{inr(total)}</p>
+            </div>
+            <span className="rounded-full bg-pending-soft px-3 py-1 text-[11px] font-semibold text-pending">
+              {shown.length} entries
+            </span>
+          </Card>
+        )}
         <div className="grid grid-cols-2 gap-2">
           <Field t="From">
             <input
@@ -108,43 +122,50 @@ export function ExpensesModule() {
           ))}
         </div>
         <div className="record-grid gap-2.5">
-          {shown.map((e) => (
-            <Card key={e.id} className="flex items-center gap-3 p-3">
-              <span className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-[10px] bg-pending-soft text-pending">
-                <span className="text-sm font-bold leading-none">
-                  {fmtDate(e.date).split(" ")[0]}
+          {!loading &&
+            !loadError &&
+            shown.map((e) => (
+              <Card key={e.id} className="flex items-center gap-3 p-3">
+                <span className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-[10px] bg-pending-soft text-pending">
+                  <span className="text-sm font-bold leading-none">
+                    {fmtDate(e.date).split(" ")[0]}
+                  </span>
+                  <span className="text-[8.5px] font-bold uppercase">
+                    {fmtDate(e.date).split(" ")[1]}
+                  </span>
                 </span>
-                <span className="text-[8.5px] font-bold uppercase">
-                  {fmtDate(e.date).split(" ")[1]}
-                </span>
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-bold text-ink">
-                  {e.description || e.category}
-                </p>
-                <p className="truncate text-[11px] text-muted-foreground">
-                  {e.category} · {e.method}
-                  {e.vendor ? ` · ${e.vendor}` : ""}
-                </p>
-              </div>
-              <div className="shrink-0 text-right">
-                <p className="text-[13px] font-bold text-ink">{inr(e.amount)}</p>
-                {e.billPath && (
-                  <button
-                    type="button"
-                    onClick={() => setViewing(e)}
-                    aria-label={`Open attached bill for ${e.description || e.category}`}
-                    className="ml-auto mt-0.5 grid h-7 w-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-primary-soft hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
-                  >
-                    <Paperclip className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-            </Card>
-          ))}
-          {shown.length === 0 && (
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-bold text-ink">
+                    {e.description || e.category}
+                  </p>
+                  <p className="truncate text-[11px] text-muted-foreground">
+                    {e.category} · {e.method}
+                    {e.vendor ? ` · ${e.vendor}` : ""}
+                  </p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="text-[13px] font-bold text-ink">{inr(e.amount)}</p>
+                  {e.billPath && (
+                    <button
+                      type="button"
+                      onClick={() => setViewing(e)}
+                      aria-label={`Open attached bill for ${e.description || e.category}`}
+                      className="ml-auto mt-0.5 grid h-7 w-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-primary-soft hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
+                    >
+                      <Paperclip className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </Card>
+            ))}
+          {!loading && !loadError && shown.length === 0 && list.length === 0 && (
             <p className="py-6 text-center text-[13px] text-muted-foreground">
-              No expenses for this filter.
+              No expenses have been recorded yet.
+            </p>
+          )}
+          {!loading && !loadError && shown.length === 0 && list.length > 0 && (
+            <p className="py-6 text-center text-[13px] text-muted-foreground">
+              No expenses match the selected filters.
             </p>
           )}
         </div>
@@ -248,12 +269,20 @@ function ExpenseForm({
   const [bill, setBill] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const set = (k: keyof typeof f) => (ev: { target: { value: string } }) =>
     setF({ ...f, [k]: ev.target.value });
   const amt = Number(f.amount) || 0;
 
   const save = async () => {
-    if (!amt || saving) return;
+    if (saving) return;
+    const errors: Record<string, string> = {};
+    if (!f.amount || amt <= 0) errors.amount = "Enter an amount greater than zero.";
+    if (!f.date) errors.date = "Select an expense date.";
+    if (!f.category.trim()) errors.category = "Select an expense category.";
+    if (!f.method.trim()) errors.method = "Select a payment method.";
+    setFieldErrors(errors);
+    if (Object.keys(errors).length) return;
     setSaving(true);
     setError("");
     const id = `X${Date.now() % 100000}`;
@@ -270,31 +299,65 @@ function ExpenseForm({
       setSaving(false);
     }
   };
+  const update = (key: keyof typeof f) => (ev: { target: { value: string } }) => {
+    setF((current) => ({ ...current, [key]: ev.target.value }));
+    setFieldErrors((current) => ({ ...current, [key]: "" }));
+  };
+  const fieldId = (name: string) => `expense-${name}`;
+  const fieldA11y = (name: string) => ({
+    id: fieldId(name),
+    "aria-invalid": Boolean(fieldErrors[name]),
+    "aria-describedby": fieldErrors[name] ? `${fieldId(name)}-error` : undefined,
+  });
 
   return (
-    <Sheet title="Add Expense" onClose={onClose}>
+    <Sheet title="Add Expense" onClose={() => !saving && onClose()}>
       <div className="grid grid-cols-2 gap-2">
-        <Field t="Amount (₹) *">
+        <Field t="Amount (₹) *" error={fieldErrors.amount} errorId={`${fieldId("amount")}-error`}>
           <input
             className={inputCls}
             inputMode="numeric"
             autoFocus
+            {...fieldA11y("amount")}
             value={f.amount}
-            onChange={(e) => setF({ ...f, amount: e.target.value.replace(/\D/g, "") })}
+            onChange={(e) => {
+              setF({ ...f, amount: e.target.value.replace(/\D/g, "") });
+              setFieldErrors((current) => ({ ...current, amount: "" }));
+            }}
           />
         </Field>
-        <Field t="Date">
-          <input className={inputCls} type="date" value={f.date} onChange={set("date")} />
+        <Field t="Date *" error={fieldErrors.date} errorId={`${fieldId("date")}-error`}>
+          <input
+            className={inputCls}
+            type="date"
+            {...fieldA11y("date")}
+            value={f.date}
+            onChange={update("date")}
+          />
         </Field>
-        <Field t="Category">
-          <select className={inputCls} value={f.category} onChange={set("category")}>
+        <Field t="Category *" error={fieldErrors.category} errorId={`${fieldId("category")}-error`}>
+          <select
+            className={inputCls}
+            {...fieldA11y("category")}
+            value={f.category}
+            onChange={update("category")}
+          >
             {expenseCategories.map((c) => (
               <option key={c}>{c}</option>
             ))}
           </select>
         </Field>
-        <Field t="Payment method">
-          <select className={inputCls} value={f.method} onChange={set("method")}>
+        <Field
+          t="Payment method *"
+          error={fieldErrors.method}
+          errorId={`${fieldId("method")}-error`}
+        >
+          <select
+            className={inputCls}
+            {...fieldA11y("method")}
+            value={f.method}
+            onChange={update("method")}
+          >
             {paymentMethods.map((m) => (
               <option key={m}>{m}</option>
             ))}
@@ -332,7 +395,7 @@ function ExpenseForm({
           {error}
         </p>
       )}
-      <PrimaryButton className={`w-full ${amt && !saving ? "" : "opacity-50"}`} onClick={save}>
+      <PrimaryButton disabled={saving} className="w-full disabled:opacity-50" onClick={save}>
         {saving ? "Saving…" : "Save Expense"}
       </PrimaryButton>
     </Sheet>

@@ -15,6 +15,13 @@ const period = (year: number, month = 0): ReportPeriod => ({
   month,
   date: `${year}-01-01`,
 });
+const empty: ReportSources = {
+  students: [],
+  enquiries: [],
+  expenses: [],
+  daycare: [],
+  activities: [],
+};
 describe("Report calendar periods", () => {
   it("uses India time for today", () =>
     expect(reportToday(new Date("2026-10-13T20:00:00Z"))).toBe("2026-10-14"));
@@ -30,20 +37,13 @@ describe("Report calendar periods", () => {
     expect(range).toEqual({ start: "2026-09-01", end: "2026-10-01" });
     expect(inRange("2026-09-30", range)).toBe(true);
     expect(inRange("2026-10-01", range)).toBe(false);
-    expect(reportSeries(period(2024, 1))).toHaveLength(29);
-    expect(reportSeries(period(2025, 1))).toHaveLength(28);
-    expect(reportSeries(period(2026, 3))).toHaveLength(30);
-    expect(reportSeries(period(2026, 0))).toHaveLength(31);
+    expect(reportSeries(period(2024, 1), empty)).toHaveLength(29);
+    expect(reportSeries(period(2025, 1), empty)).toHaveLength(28);
+    expect(reportSeries(period(2026, 3), empty)).toHaveLength(30);
+    expect(reportSeries(period(2026, 0), empty)).toHaveLength(31);
   });
 });
 describe("Report aggregation", () => {
-  const empty: ReportSources = {
-    students: [],
-    enquiries: [],
-    expenses: [],
-    daycare: [],
-    activities: [],
-  };
   it.each([
     [2025, 0],
     [2026, 4],
@@ -51,7 +51,7 @@ describe("Report aggregation", () => {
     [2027, 11],
   ])("filters requested month %i/%i against exact dated source records", (year, month) => {
     const selection = period(year, month);
-    const report = aggregateReports(selection);
+    const report = aggregateReports(selection, reportSources);
     expect(report.expenseTotal).toBe(
       reportSources.expenses
         .filter((row) => inRange(row.date, periodRange(selection)))
@@ -67,7 +67,7 @@ describe("Report aggregation", () => {
     );
   });
   it("never reuses cumulative fees or dashboard attendance", () => {
-    const report = aggregateReports(period(2026));
+    const report = aggregateReports(period(2026), reportSources);
     expect(report).not.toHaveProperty("feeCollected");
     expect(report).not.toHaveProperty("attendance");
   });
@@ -86,12 +86,12 @@ describe("Report aggregation", () => {
     expect(aggregateReports({ ...selection, date: moveDay(row.date, -1) }, data).expenseTotal).toBe(
       0,
     );
-    expect(aggregateReports(selection).activityTotal).toBeNull();
+    expect(aggregateReports(selection, reportSources).activityTotal).toBeNull();
   });
   it.each([2025, 2026, 2027])("includes all twelve months and correct totals for %i", (year) => {
     const selection = { ...period(year), mode: "year" as const };
-    const series = reportSeries(selection);
-    const total = aggregateReports(selection);
+    const series = reportSeries(selection, reportSources);
+    const total = aggregateReports(selection, reportSources);
     expect(series).toHaveLength(12);
     expect(series[0]?.label).toBe("January");
     expect(series[11]?.label).toBe("December");
