@@ -391,6 +391,7 @@ export function StaffModule() {
             setEditing(null);
             setIsNew(false);
           }}
+          onDelete={() => setDeleteTarget(editing)}
           onSave={async (s) => {
             if (isNew) {
               const added = await addStaff(s);
@@ -445,6 +446,8 @@ export function StaffModule() {
             await deleteStaff(deleteTarget.id);
             setStaff((all) => all.filter((s) => s.id !== deleteTarget.id));
             setOpenId(null);
+            setEditing(null);
+            setIsNew(false);
             setDeleteTarget(null);
             toast.success("Staff deleted");
           } catch (e) {
@@ -622,11 +625,13 @@ function EditStaff({
   s,
   isNew,
   onClose,
+  onDelete,
   onSave,
 }: {
   s: StaffRecord;
   isNew?: boolean;
   onClose: () => void;
+  onDelete: () => void;
   onSave: (s: StaffRecord) => Promise<void>;
 }) {
   const [f, setF] = useState<StaffRecord>(s);
@@ -805,6 +810,16 @@ function EditStaff({
           {busy ? "Saving…" : isNew ? "Add Staff" : "Save Changes"}
         </PrimaryButton>
       </div>
+      {!isNew && (
+        <PrimaryButton
+          variant="ghost"
+          className="w-full border border-border font-bold text-destructive"
+          onClick={onDelete}
+          disabled={busy}
+        >
+          Delete Staff
+        </PrimaryButton>
+      )}
     </Sheet>
   );
 }

@@ -48,4 +48,28 @@ describe("staff deletion", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Linked salary records"));
     expect(screen.getByRole("dialog", { name: "Rani" })).toBeInTheDocument();
   });
+
+  it("allows deletion from the edit screen", async () => {
+    vi.mocked(deleteStaff).mockResolvedValue();
+    render(<StaffModule />);
+    fireEvent.click(await screen.findByRole("button", { name: /Rani/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit Profile" }));
+    const edit = screen.getByRole("dialog", { name: "Edit · Rani" });
+    fireEvent.click(within(edit).getByRole("button", { name: "Delete Staff" }));
+    const confirmation = screen.getByRole("dialog", { name: "Delete staff?" });
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(deleteStaff).toHaveBeenCalledWith("12"));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit · Rani" })).toBeNull());
+  });
+
+  it("does not offer deletion for a new staff draft", async () => {
+    render(<StaffModule />);
+    await screen.findByRole("button", { name: /Rani/ });
+    fireEvent.click(screen.getByRole("button", { name: "+ Add Staff" }));
+    expect(
+      within(screen.getByRole("dialog", { name: "Add Staff" })).queryByRole("button", {
+        name: "Delete Staff",
+      }),
+    ).toBeNull();
+  });
 });
