@@ -1,40 +1,31 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { loadStudents, saveStudents } from "@/lib/student-store";
 import { Search, Phone, MessageCircle, FileText, Pencil } from "lucide-react";
-import { classes, initialStudents, type ClassName, type Student } from "@/data/students";
+import { classes, type ClassName, type Student } from "@/data/students";
 import { Avatar, Card, Chip, PageHeader, PrimaryButton, StatusPill } from "@/components/shell/ui";
 import { StudentForm } from "./StudentForm";
 import { StudentDocuments } from "./StudentDocuments";
-import { loadStudentProfiles, saveStudentProfile } from "@/lib/student-profile";
 import { hasLocalDemoSession } from "@/lib/local-demo";
 import { toast } from "sonner";
 
 export function StudentsModule() {
-  const [students, setStudents] = useState(initialStudents);
+  const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [demo, setDemo] = useState(false);
   useEffect(() => {
     let active = true;
-    const local = loadStudents();
     const isDemo = hasLocalDemoSession();
     setDemo(isDemo);
-    if (isDemo) {
-      setStudents(local);
-      setLoading(false);
-      return;
-    }
-    loadStudentProfiles(local)
+    loadStudents()
       .then((next) => {
         if (active) {
           setStudents(next);
-          saveStudents(next);
         }
       })
       .catch(() => {
         if (active) {
-          setStudents(local);
-          setError("Could not load saved student profiles. Refresh to retry.");
+          setError("Could not load students from the server. Refresh to retry.");
         }
       })
       .finally(() => {
@@ -63,11 +54,10 @@ export function StudentsModule() {
 
   const persist = async (student: Student) => {
     if (demo) throw new Error("Sign in with a school account to save profiles.");
-    await saveStudentProfile(student);
     const next = students.some((s) => s.id === student.id)
       ? students.map((s) => (s.id === student.id ? student : s))
       : [student, ...students];
-    saveStudents(next);
+    await saveStudents(next);
     setStudents(next);
     setSelected(student);
     setAdding(false);
