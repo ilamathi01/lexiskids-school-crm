@@ -22,6 +22,7 @@ import com.schoolcrm.dto.LoginResponse;
 @Service
 public class DemoAuthService {
 
+    private static final System.Logger LOGGER = System.getLogger(DemoAuthService.class.getName());
     private static final String KEY_ID = "school-crm-hs256";
     private static final String ISSUER = "school-crm";
     private static final String DEMO_SUBJECT = "local-demo";
@@ -40,9 +41,11 @@ public class DemoAuthService {
             @Value("${app.jwt.expiration-ms:3600000}") long expirationMs) {
 
         this.jwtEncoder = jwtEncoder;
-        this.demoEnabled = demoEnabled;
         this.demoUsername = demoUsername == null ? "" : demoUsername.trim();
         this.demoPassword = demoPassword == null ? "" : demoPassword;
+        this.demoEnabled = demoEnabled
+                && StringUtils.hasText(this.demoUsername)
+                && StringUtils.hasText(this.demoPassword);
         this.expirationMs = expirationMs;
 
         if (expirationMs <= 0) {
@@ -50,11 +53,10 @@ public class DemoAuthService {
                     "JWT expiration must be greater than zero");
         }
 
-        if (demoEnabled &&
-                (!StringUtils.hasText(this.demoUsername)
-                || !StringUtils.hasText(this.demoPassword))) {
-            throw new IllegalStateException(
-                    "Demo credentials must be configured when demo mode is enabled");
+        if (demoEnabled && !this.demoEnabled) {
+            LOGGER.log(
+                    System.Logger.Level.WARNING,
+                    "Local Demo is disabled because dedicated demo credentials are not configured.");
         }
     }
 

@@ -30,7 +30,7 @@ To enable Local Demo on a deployed backend, configure these dedicated service en
 
 On the current EC2 deployment, the backend service reads `/etc/lexiskids/backend.env`. Add the variables there, keep the file restricted to the service administrator, then restart `lexiskids-backend.service` once. The frontend queries `/api/auth/demo-status`, so the live checkbox appears only after the backend confirms demo mode is enabled.
 
-Store the credentials only in that protected environment file or a secret manager, never in the frontend or repository. Do not reuse `ADMIN_USERNAME` or `ADMIN_PASSWORD`. The demo login issues only the `DEMO` role; backend business APIs require an authorized staff role, while demo records remain in browser-local storage.
+Store the credentials only in that protected environment file or a secret manager, never in the frontend or repository. Do not reuse `ADMIN_USERNAME` or `ADMIN_PASSWORD`. If the flag is true but dedicated credentials are missing, the backend logs a warning and keeps Local Demo disabled without preventing normal service startup. The demo login issues only the `DEMO` role; backend business APIs require an authorized staff role, while demo records remain in browser-local storage.
 
 ## Build status
 I inspected the source and corrected the API shape/configuration issues listed above. A Maven build could not be completed in this environment because the Maven wrapper could not download Maven from Maven Central. Run `mvnw.cmd -DskipTests package` on your Windows machine with internet access to validate compilation, then fix any remaining compiler errors before deployment.

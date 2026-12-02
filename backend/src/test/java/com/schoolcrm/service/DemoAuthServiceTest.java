@@ -31,15 +31,15 @@ class DemoAuthServiceTest {
     }
 
     @Test
-    void demoRequiresSeparateCredentialsWhenEnabled() {
-        assertThrows(
-                IllegalStateException.class,
-                () -> new DemoAuthService(
-                        mock(JwtEncoder.class),
-                        true,
-                        "",
-                        "",
-                        3_600_000));
+    void demoFailsClosedWhenDedicatedCredentialsAreMissing() {
+        DemoAuthService service = new DemoAuthService(
+                mock(JwtEncoder.class),
+                true,
+                "",
+                "",
+                3_600_000);
+
+        assertFalse(service.isEnabled());
     }
 
     @Test
