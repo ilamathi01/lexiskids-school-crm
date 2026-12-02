@@ -1,4 +1,3 @@
-import logoAsset from "@/assets/lexis-kids-logo.png.asset.json";
 import type { PayslipSnapshot } from "./staff-store";
 
 const rs = (v: number) => "₹" + Math.round(v).toLocaleString("en-IN");
@@ -7,7 +6,9 @@ const monthLabel = (m: string) =>
 
 async function logoData(): Promise<string | null> {
   try {
-    const blob = await (await fetch(logoAsset.url)).blob();
+    const response = await fetch("/lexis-kids-logo.png");
+    if (!response.ok) return null;
+    const blob = await response.blob();
     return await new Promise((res) => {
       const r = new FileReader();
       r.onload = () => res(String(r.result));

@@ -230,10 +230,7 @@ function Login() {
             <img
               src="/lexis-kids-logo.png"
               alt="Lexis Kids Logo"
-              className="mb-4 h-16 w-auto object-contain"
-              onError={(event) => {
-                event.currentTarget.style.display = "none";
-              }}
+              className="mb-4 w-40 max-w-full object-contain"
             />
 
             <h1 className="text-2xl font-bold tracking-tight text-foreground">Welcome back</h1>

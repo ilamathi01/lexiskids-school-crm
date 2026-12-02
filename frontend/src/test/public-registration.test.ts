@@ -15,6 +15,11 @@ describe("public registration safety", () => {
     expect("/signup").toBe("/signup");
   });
 
+  it("uses the bundled local logo instead of a hosted asset", () => {
+    const signupSource = readFileSync(resolve(process.cwd(), "src/routes/signup.tsx"), "utf8");
+    expect(signupSource).toContain('src="/lexis-kids-logo.png"');
+  });
+
   it("uses the backend registration and OTP endpoints without Supabase credentials", () => {
     const signupSource = readFileSync(resolve(process.cwd(), "src/routes/signup.tsx"), "utf8");
 

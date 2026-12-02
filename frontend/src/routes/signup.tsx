@@ -13,7 +13,6 @@ import {
   Clock,
 } from "lucide-react";
 import { publicApiPost } from "@/api";
-import logoAsset from "@/assets/lexis-kids-logo.png.asset.json";
 
 export const Route = createFileRoute("/signup")({
   head: () => ({
@@ -50,7 +49,7 @@ function BrandPanel({ compact }: { compact?: boolean }) {
       }
     >
       <img
-        src={logoAsset.url}
+        src="/lexis-kids-logo.png"
         alt="Lexis Kids — education… reimagined!"
         className={compact ? "w-40" : "w-64 max-w-full"}
       />

@@ -23,6 +23,10 @@ describe("registered login page", () => {
     const LoginPage = Route.options.component;
     render(<LoginPage />);
 
+    expect(screen.getByRole("img", { name: "Lexis Kids Logo" })).toHaveAttribute(
+      "src",
+      "/lexis-kids-logo.png",
+    );
     expect(screen.getByText("Forgot password?")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Create account" })).toHaveAttribute("href", "/signup");
   });
