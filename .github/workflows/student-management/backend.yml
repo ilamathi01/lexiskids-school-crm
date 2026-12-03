@@ -6,10 +6,8 @@ on:
 
   pull_request:
     paths:
-      - "backend/src/main/java/com/schoolcrm/controller/StudentController.java"
-      - "backend/src/main/java/com/schoolcrm/service/StudentService.java"
-      - "backend/src/main/java/com/schoolcrm/dto/Student*.java"
-      - "backend/src/test/java/com/schoolcrm/testing/studentmanagement/backend/**"
+      - "backend/services/student-service/src/**"
+      - "backend/common/src/main/java/com/schoolcrm/dto/Student*.java"
       - ".github/workflows/student-management/backend.yml"
 
 permissions:

@@ -19,8 +19,8 @@ VALIDATION_SCRIPT = Path(".github/scripts/validate.sh")
 
 ALLOWED_PATHS = (
     "frontend/src/",
-    "backend/src/main/java/",
-    "backend/src/test/java/",
+    "backend/common/src/",
+    "backend/services/",
 )
 MAX_LOG_CHARS = 25000
 MAX_SOURCE_FILES = 8
@@ -117,7 +117,7 @@ def normalize_path(raw_path: str) -> Optional[str]:
 def extract_source_paths(log_content: str) -> list[str]:
     pattern = re.compile(
         r"(?<![\w])"
-        r"((?:frontend/src|backend/src/main/java|backend/src/test/java)"
+        r"((?:frontend/src|backend/common/src|backend/services/[a-z-]+/src)"
         r"[/\\][A-Za-z0-9_./\\-]+\.[A-Za-z0-9]+)"
     )
     paths: list[str] = []
@@ -271,8 +271,8 @@ Task:
 
 Allowed source directories:
 - frontend/src/
-- backend/src/main/java/
-- backend/src/test/java/
+- backend/common/src/
+- backend/services/
 
 Output:
 Return only a standard unified diff patch. No explanation or markdown fences.

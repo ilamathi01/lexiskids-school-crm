@@ -191,7 +191,10 @@ jobs:
       - frontend
       - backend
 
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    # The EC2 host still runs a single backend jar. It must be provisioned with the
+    # per-service units (see backend/README-MICROSERVICES.md) and this job updated
+    # before MICROSERVICES_HOST_READY is set to 'true'.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.MICROSERVICES_HOST_READY == 'true'
 
     concurrency:
       group: school-crm-production-deploy
