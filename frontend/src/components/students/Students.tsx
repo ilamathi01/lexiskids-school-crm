@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { deleteStudent, loadStudents, saveStudent } from "@/lib/student-store";
+import { archiveStudent, deleteStudent, loadStudents, saveStudent } from "@/lib/student-store";
 import { Search, Phone, MessageCircle, FileText, Pencil } from "lucide-react";
 import { classes, type ClassName, type Student } from "@/data/students";
 import {
@@ -73,6 +73,15 @@ export function StudentsModule() {
         s={selected}
         onBack={() => setSelected(null)}
         onSave={persist}
+        onArchive={async () => {
+          const saved = await archiveStudent(selected.id);
+          setStudents((current) =>
+            current.map((student) => (student.id === saved.id ? saved : student)),
+          );
+          setStatus("Active");
+          setSelected(null);
+          toast.success("Student marked as Left. Records have been kept.");
+        }}
         onDelete={async () => {
           await deleteStudent(selected.id);
           setStudents((current) => current.filter((student) => student.id !== selected.id));
@@ -187,14 +196,16 @@ function StudentProfile({
   onBack,
   onSave,
   onDelete,
+  onArchive,
 }: {
   s: Student;
   onBack: () => void;
   onSave: (s: Student) => Promise<void>;
   onDelete: () => Promise<void>;
+  onArchive: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<"delete" | "archive" | null>(null);
   const [deleting, setDeleting] = useState(false);
   const deletingRef = useRef(false);
   const isAdmin = getCurrentRole() === "ADMIN";
@@ -241,13 +252,24 @@ function StudentProfile({
           </div>
         </Card>
         {isAdmin ? (
-          <PrimaryButton
-            variant="ghost"
-            className="w-full border border-pending text-pending"
-            onClick={() => setConfirmDelete(true)}
-          >
-            Delete Student
-          </PrimaryButton>
+          <div className="flex flex-wrap gap-2">
+            {s.status === "Active" && (
+              <PrimaryButton
+                variant="ghost"
+                className="flex-1 border border-border"
+                onClick={() => setConfirmAction("archive")}
+              >
+                Mark as Left
+              </PrimaryButton>
+            )}
+            <PrimaryButton
+              variant="ghost"
+              className="flex-1 border border-pending text-pending"
+              onClick={() => setConfirmAction("delete")}
+            >
+              Delete Student
+            </PrimaryButton>
+          </div>
         ) : (
           <p className="text-[12px] text-muted-foreground">Only an admin can delete students.</p>
         )}
@@ -316,24 +338,29 @@ function StudentProfile({
         />
       )}
       <ConfirmDialog
-        open={confirmDelete}
-        title="Delete student?"
-        description={`Delete ${s.name}? Parent details will be kept. Students with linked attendance, fees, payments or documents cannot be deleted.`}
-        confirmLabel="Delete"
-        destructive
+        open={confirmAction !== null}
+        title={confirmAction === "archive" ? "Mark student as Left?" : "Delete student?"}
+        description={
+          confirmAction === "archive"
+            ? `Mark ${s.name} as Left? They will be removed from active lists, but their profile, parent details and all records will be kept. You can find them using the Left filter.`
+            : `Delete ${s.name}? Parent details will be kept. Students with linked attendance, fees, payments or documents cannot be deleted; use Mark as Left instead.`
+        }
+        confirmLabel={confirmAction === "archive" ? "Mark as Left" : "Delete"}
+        destructive={confirmAction === "delete"}
         busy={deleting}
         onCancel={() => {
-          if (!deletingRef.current) setConfirmDelete(false);
+          if (!deletingRef.current) setConfirmAction(null);
         }}
         onConfirm={async () => {
           if (deletingRef.current) return;
           deletingRef.current = true;
           setDeleting(true);
           try {
-            await onDelete();
+            if (confirmAction === "archive") await onArchive();
+            else if (confirmAction === "delete") await onDelete();
           } catch (error) {
-            toast.error(error instanceof Error ? error.message : "Could not delete student.");
-            setConfirmDelete(false);
+            toast.error(error instanceof Error ? error.message : "Could not update student.");
+            setConfirmAction(null);
           } finally {
             deletingRef.current = false;
             setDeleting(false);

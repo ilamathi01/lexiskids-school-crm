@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiRequest } from "@/api";
-import { saveStudent } from "@/lib/student-store";
+import { archiveStudent, saveStudent } from "@/lib/student-store";
 import type { Student } from "@/data/students";
 
 vi.mock("@/api", () => ({ apiRequest: vi.fn() }));
@@ -24,6 +24,23 @@ const student: Student = {
 
 describe("student saving", () => {
   beforeEach(() => vi.mocked(apiRequest).mockReset());
+
+  it("marks a student as Left using the status-only endpoint", async () => {
+    vi.mocked(apiRequest).mockResolvedValue({
+      id: 25,
+      studentName: "Meera",
+      className: "LKG",
+      status: "Left",
+      parentId: 7,
+    });
+    const saved = await archiveStudent("25");
+    expect(saved.status).toBe("Left");
+    expect(apiRequest).toHaveBeenCalledWith(
+      "/students/25/archive",
+      expect.objectContaining({ method: "PATCH" }),
+    );
+    expect(vi.mocked(apiRequest).mock.calls[0]![1]?.body).toBeUndefined();
+  });
 
   it("creates one student with ISO dates and returns the persisted ID", async () => {
     vi.mocked(apiRequest).mockResolvedValue({
@@ -131,6 +148,7 @@ describe("student saving", () => {
       className: "LKG",
       status: "Active",
       parentId: 7,
+      emergencyContactName: "Emergency person",
       ...fields,
     });
     const created = await saveStudent({ ...student, ...fields }, true);
@@ -140,6 +158,7 @@ describe("student saving", () => {
     expect(JSON.parse(String(vi.mocked(apiRequest).mock.calls[1]![1]?.body))).toMatchObject({
       ...fields,
       notes: "",
+      emergencyContactName: "Emergency person",
     });
   });
 });

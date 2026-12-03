@@ -72,4 +72,9 @@ public class StudentController {
         studentService.deleteStudent(id);
         return ResponseEntity.noContent().build();
     }
+
+    @PatchMapping("/{id}/archive")
+    public ResponseEntity<StudentResponse> archiveStudent(@PathVariable Long id) {
+        return ResponseEntity.ok(studentService.archiveStudent(id));
+    }
 }

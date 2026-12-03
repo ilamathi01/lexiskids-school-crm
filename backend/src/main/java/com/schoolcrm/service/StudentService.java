@@ -84,6 +84,13 @@ public class StudentService {
         studentRepository.delete(student);
     }
 
+    public StudentResponse archiveStudent(Long id) {
+        Student student = studentRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new StudentNotFoundException("Student not found: " + id));
+        student.setStatus("Left");
+        return toResponse(student);
+    }
+
     @Transactional(readOnly = true)
     public List<StudentResponse> searchStudents(String keyword) {
         if (keyword == null || keyword.isBlank()) {

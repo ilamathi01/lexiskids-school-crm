@@ -11,6 +11,7 @@ export type Student = {
   phone: string;
   whatsapp: string;
   emergency: string;
+  emergencyContactName?: string;
   status: "Active" | "Left";
   documents: string[];
   activities: string[];

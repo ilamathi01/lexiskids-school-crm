@@ -23,8 +23,11 @@ React/Vite should run on a local origin such as `http://localhost:5173`; backend
 ## Student deletion
 Only administrators can delete a student. Deletion is blocked when attendance,
 fee, payment, fee-structure, or document records are linked, and the parent
-record is retained. The student documents database migration must be applied
-before using this endpoint.
+record is retained. Administrators can instead mark a student as Left, retaining
+the student and all associated records while removing them from active lists.
+They remain available through the Left filter and can be restored by editing
+their status. The student documents database migration must be applied before
+using the delete endpoint.
 
 ## Build status
 I inspected the source and corrected the API shape/configuration issues listed above. A Maven build could not be completed in this environment because the Maven wrapper could not download Maven from Maven Central. Run `mvnw.cmd -DskipTests package` on your Windows machine with internet access to validate compilation, then fix any remaining compiler errors before deployment.

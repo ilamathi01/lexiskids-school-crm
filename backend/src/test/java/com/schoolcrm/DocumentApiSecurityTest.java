@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -54,6 +55,21 @@ class DocumentApiSecurityTest {
     private PayslipService payslips;
     @MockitoBean
     private StudentService students;
+
+    @Test
+    void onlyAdminCanMarkStudentAsLeft() throws Exception {
+        var admin = jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+        var office = jwt().authorities(new SimpleGrantedAuthority("ROLE_OFFICE"));
+        var teacher = jwt().authorities(new SimpleGrantedAuthority("ROLE_TEACHER"));
+        StudentResponse response = new StudentResponse();
+        response.setStatus("Left");
+        when(students.archiveStudent(7L)).thenReturn(response);
+        mvc.perform(patch("/api/students/7/archive").with(office)).andExpect(status().isForbidden());
+        mvc.perform(patch("/api/students/7/archive").with(teacher)).andExpect(status().isForbidden());
+        mvc.perform(patch("/api/students/7/archive").with(admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("Left"));
+        verify(students).archiveStudent(7L);
+    }
 
     @Test
     void onlyAdminCanDeleteAndLinkedRecordsReturnConflict() throws Exception {

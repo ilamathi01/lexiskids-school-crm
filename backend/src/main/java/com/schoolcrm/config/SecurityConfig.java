@@ -45,6 +45,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/attendance/class-register").hasAnyRole("ADMIN", "TEACHER", "OFFICE")
                 .requestMatchers(HttpMethod.POST, "/api/students/**").hasAnyRole("ADMIN", "OFFICE")
                 .requestMatchers(HttpMethod.PUT, "/api/students/**").hasAnyRole("ADMIN", "OFFICE")
+                .requestMatchers(HttpMethod.PATCH, "/api/students/*/archive").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.DELETE, "/api/students/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/api/attendance/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.DELETE, "/api/attendance/**").hasRole("ADMIN")

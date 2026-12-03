@@ -75,6 +75,7 @@ function mapApiStudent(dto: StudentApiResponse): Student {
     email: dto.parentEmail ?? "",
     address: dto.parentAddress ?? "",
     emergency: dto.emergencyContact ?? "",
+    emergencyContactName: dto.emergencyContactName ?? "",
     status: dto.status,
     documents: dto.documents ?? [],
     activities: dto.activities ?? [],
@@ -147,6 +148,7 @@ function toCreateInput(student: Student, isNew: boolean): StudentCreateInput {
           }
         : undefined,
     emergency: student.emergency,
+    emergencyContactName: student.emergencyContactName,
     status: student.status,
     documents: student.documents,
     activities: student.activities,
@@ -195,6 +197,15 @@ export async function deleteStudent(id: string): Promise<void> {
     method: "DELETE",
     ...(token ? { token } : {}),
   });
+}
+
+export async function archiveStudent(id: string): Promise<Student> {
+  const token = getToken();
+  const response = await apiRequest<StudentApiResponse>(
+    `/students/${encodeURIComponent(id)}/archive`,
+    { method: "PATCH", ...(token ? { token } : {}) },
+  );
+  return mapApiStudent(response);
 }
 
 export async function saveStudent(student: Student, isNew: boolean): Promise<Student> {

@@ -89,6 +89,32 @@ class StudentDeletionPostgresTest {
         assertTrue(students.existsById(student.getId()));
     }
 
+    @Test
+    void archiveChangesOnlyStatusAndKeepsLinkedRecords() {
+        StudentRequest request = new StudentRequest();
+        request.setStudentName("Archive test");
+        request.setStatus("Active");
+        request.setNotes("Keep notes");
+        request.setEmergencyContactName("Emergency person");
+        request.setDocuments(List.of("Legacy certificate"));
+        request.setParentDetails(new StudentRequest.ParentDetails("Test parent", "", "", "", ""));
+        StudentResponse student = service.createStudent(request);
+        students.flush();
+        jdbc.update("INSERT INTO crm_attendance (id, attendance_date, student_id, status) VALUES (900001, CURRENT_DATE, ?, 'PRESENT')", student.getId());
+        jdbc.update("INSERT INTO crm_student_documents (owner_name, student_id, kind, file_name, file_path, content_type, file_size, uploaded_at) VALUES ('test', ?, 'birth', 'birth.pdf', 'test-key', 'application/pdf', 10, CURRENT_TIMESTAMP)", student.getId());
+
+        assertTrue(service.archiveStudent(student.getId()).getStatus().equals("Left"));
+        students.flush();
+        var reloaded = students.findById(student.getId()).orElseThrow();
+        assertTrue(reloaded.getStatus().equals("Left"));
+        assertTrue(reloaded.getNotes().equals("Keep notes"));
+        assertTrue(reloaded.getEmergencyContactName().equals("Emergency person"));
+        assertTrue(reloaded.getDocumentsJson().contains("Legacy certificate"));
+        assertTrue(parents.existsById(student.getParentId()));
+        assertTrue(jdbc.queryForObject("SELECT count(*) FROM crm_attendance WHERE student_id = ?", Integer.class, student.getId()) == 1);
+        assertTrue(jdbc.queryForObject("SELECT count(*) FROM crm_student_documents WHERE student_id = ?", Integer.class, student.getId()) == 1);
+    }
+
     static Stream<String> linkedRecords() {
         return Stream.of(
                 "INSERT INTO crm_attendance (id, attendance_date, student_id, status) VALUES (900001, CURRENT_DATE, ?, 'PRESENT')",
