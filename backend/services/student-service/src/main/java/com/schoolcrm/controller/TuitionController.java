@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.schoolcrm.entity.TuitionProgram;
+import com.schoolcrm.student.entity.TuitionProgram;
 import com.schoolcrm.service.TuitionProgramService;
 
 @RestController

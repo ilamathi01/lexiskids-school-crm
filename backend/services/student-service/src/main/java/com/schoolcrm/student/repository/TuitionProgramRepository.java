@@ -1,12 +1,12 @@
 
-package com.schoolcrm.repository;
+package com.schoolcrm.student.repository;
 
 import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
-import com.schoolcrm.entity.TuitionProgram;
+import com.schoolcrm.student.entity.TuitionProgram;
 
 @Repository
 public interface TuitionProgramRepository

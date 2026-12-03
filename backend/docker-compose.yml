@@ -15,7 +15,7 @@ x-service: &service
     AWS_S3_BUCKET: ${AWS_S3_BUCKET:-}
     AWS_REGION: ${AWS_REGION:-}
   depends_on:
-    student-service:
+    staff-service:
       condition: service_healthy
   healthcheck:
     test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/public/health"]
@@ -53,33 +53,42 @@ services:
       postgres:
         condition: service_healthy
 
-  # Interim owner of the legacy shared schema (DDL_AUTO=update) until each service has its own Flyway
-  # migrations; the remaining services wait for it and only validate.
+  # Student owns its own database ("student"), migrated with Flyway. It calls attendance/finance over REST.
   student-service:
     <<: *service
     build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE: student-service } }
     environment:
       <<: *service-env
-      DDL_AUTO: ${DDL_AUTO:-update}
+      DB_URL: jdbc:postgresql://postgres:5432/student
       SERVICE_NAME: student-service
+      ATTENDANCE_SERVICE_URL: http://attendance-service:8080
+      FINANCE_SERVICE_URL: http://finance-service:8080
     depends_on:
       postgres:
         condition: service_healthy
 
+  # Interim owner of the remaining legacy shared schema (DDL_AUTO=update) until those services get their own
+  # Flyway migrations; the other legacy-schema services wait for it and only validate.
   staff-service:
     <<: *service
     build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE: staff-service } }
-    environment: { <<: *service-env, SERVICE_NAME: staff-service }
+    environment:
+      <<: *service-env
+      DDL_AUTO: ${DDL_AUTO:-update}
+      SERVICE_NAME: staff-service
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   attendance-service:
     <<: *service
     build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE: attendance-service } }
-    environment: { <<: *service-env, SERVICE_NAME: attendance-service }
+    environment: { <<: *service-env, SERVICE_NAME: attendance-service, STUDENT_SERVICE_URL: http://student-service:8080 }
 
   finance-service:
     <<: *service
     build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE: finance-service } }
-    environment: { <<: *service-env, SERVICE_NAME: finance-service }
+    environment: { <<: *service-env, SERVICE_NAME: finance-service, STUDENT_SERVICE_URL: http://student-service:8080 }
 
   engagement-service:
     <<: *service
@@ -89,7 +98,7 @@ services:
   reporting-service:
     <<: *service
     build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE: reporting-service } }
-    environment: { <<: *service-env, SERVICE_NAME: reporting-service }
+    environment: { <<: *service-env, SERVICE_NAME: reporting-service, STUDENT_SERVICE_URL: http://student-service:8080 }
 
   file-service:
     <<: *service

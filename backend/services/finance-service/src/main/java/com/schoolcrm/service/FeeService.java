@@ -3,7 +3,9 @@ package com.schoolcrm.service;
 
 import com.schoolcrm.entity.Fee;
 import com.schoolcrm.repository.FeeRepository;
-import com.schoolcrm.repository.StudentRepository;
+import com.schoolcrm.client.StudentClient;
+import com.schoolcrm.repository.FeePaymentRepository;
+import com.schoolcrm.repository.FeeStructureRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
@@ -13,11 +15,22 @@ import java.util.List;
 public class FeeService {
 
     private final FeeRepository repository;
-    private final StudentRepository students;
+    private final StudentClient students;
+    private final FeePaymentRepository payments;
+    private final FeeStructureRepository structures;
 
-    public FeeService(FeeRepository repository, StudentRepository students) {
+    public FeeService(FeeRepository repository, StudentClient students,
+                      FeePaymentRepository payments, FeeStructureRepository structures) {
         this.repository = repository;
         this.students = students;
+        this.payments = payments;
+        this.structures = structures;
+    }
+
+    public boolean hasRecordsForStudent(Long studentId) {
+        return repository.existsByStudentId(studentId)
+                || payments.existsByStudentId(studentId)
+                || structures.existsByStudentId(studentId);
     }
 
     public List<Fee> getAll() {
@@ -87,8 +100,7 @@ public class FeeService {
     }
 
     private void requireStudent(Long studentId) {
-        students.findByIdForUpdate(studentId)
-                .orElseThrow(() -> new IllegalArgumentException("Student not found: " + studentId));
+        students.requireStudent(studentId);
     }
 
     private void updateStatus(Fee fee) {

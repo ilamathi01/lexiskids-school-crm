@@ -1,7 +1,7 @@
 
-package com.schoolcrm.repository;
+package com.schoolcrm.student.repository;
 
-import com.schoolcrm.entity.Parent;
+import com.schoolcrm.student.entity.Parent;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;

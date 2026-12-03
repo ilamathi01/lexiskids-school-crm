@@ -14,10 +14,10 @@ import java.util.Optional;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.schoolcrm.dto.StudentRequest;
 import com.schoolcrm.dto.StudentResponse;
-import com.schoolcrm.entity.Parent;
-import com.schoolcrm.entity.Student;
-import com.schoolcrm.repository.ParentRepository;
-import com.schoolcrm.repository.StudentRepository;
+import com.schoolcrm.student.entity.Parent;
+import com.schoolcrm.student.entity.Student;
+import com.schoolcrm.student.repository.ParentRepository;
+import com.schoolcrm.student.repository.StudentRepository;
 import com.schoolcrm.service.ParentService;
 import com.schoolcrm.service.StudentService;
 import org.junit.jupiter.api.Test;
@@ -29,7 +29,7 @@ class ParentStudentFlowTest {
         ParentRepository parents = mock(ParentRepository.class);
         StudentRepository students = mock(StudentRepository.class);
         ParentService parentService = new ParentService(parents, students);
-        StudentService studentService = new StudentService(students, parents, parentService, new ObjectMapper());
+        StudentService studentService = new StudentService(students, parents, parentService, new ObjectMapper(), mock(com.schoolcrm.client.LinkedRecordsClient.class));
         when(parents.save(any(Parent.class))).thenAnswer(invocation -> {
             Parent parent = invocation.getArgument(0);
             parent.setId(7L);
@@ -60,7 +60,7 @@ class ParentStudentFlowTest {
         ParentRepository parents = mock(ParentRepository.class);
         StudentRepository students = mock(StudentRepository.class);
         StudentService service = new StudentService(students, parents,
-                new ParentService(parents, students), new ObjectMapper());
+                new ParentService(parents, students), new ObjectMapper(), mock(com.schoolcrm.client.LinkedRecordsClient.class));
         when(parents.save(any(Parent.class))).thenAnswer(invocation -> {
             Parent parent = invocation.getArgument(0);
             parent.setId(8L);
@@ -84,7 +84,7 @@ class ParentStudentFlowTest {
         ParentRepository parents = mock(ParentRepository.class);
         StudentRepository students = mock(StudentRepository.class);
         StudentService service = new StudentService(students, parents,
-                new ParentService(parents, students), new ObjectMapper());
+                new ParentService(parents, students), new ObjectMapper(), mock(com.schoolcrm.client.LinkedRecordsClient.class));
         StudentRequest request = new StudentRequest();
         request.setStudentName("Meera");
         assertThrows(ResponseStatusException.class, () -> service.createStudent(request));

@@ -9,6 +9,8 @@ import java.util.Optional;
 public interface AttendanceRepository extends JpaRepository<Attendance, Long> {
     List<Attendance> findByAttendanceDate(LocalDate attendanceDate);
     List<Attendance> findByStudentId(Long studentId);
+
+    boolean existsByStudentId(Long studentId);
     List<Attendance> findByAttendanceDateAndClassName(LocalDate attendanceDate, String className);
     Optional<Attendance> findByAttendanceDateAndClassNameAndStudentId(
             LocalDate attendanceDate, String className, Long studentId);

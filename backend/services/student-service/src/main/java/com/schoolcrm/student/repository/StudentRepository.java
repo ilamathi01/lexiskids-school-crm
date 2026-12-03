@@ -1,7 +1,7 @@
 
-package com.schoolcrm.repository;
+package com.schoolcrm.student.repository;
 
-import com.schoolcrm.entity.Student;
+import com.schoolcrm.student.entity.Student;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -19,16 +19,9 @@ public interface StudentRepository extends JpaRepository<Student, Long> {
     @Query("SELECT s FROM Student s WHERE s.id = :id")
     Optional<Student> findByIdForUpdate(@Param("id") Long id);
 
-    @Query(value = """
-        SELECT EXISTS (
-            SELECT 1 FROM crm_attendance WHERE student_id = :id
-            UNION ALL SELECT 1 FROM crm_fee WHERE student_id = :id
-            UNION ALL SELECT 1 FROM crm_fee_payments WHERE student_id = :id
-            UNION ALL SELECT 1 FROM crm_fee_structures WHERE student_id = :id
-            UNION ALL SELECT 1 FROM crm_student_documents WHERE student_id = :id
-        )
-        """, nativeQuery = true)
-    boolean hasLinkedRecords(@Param("id") Long id);
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM crm_student_documents WHERE student_id = :id)",
+            nativeQuery = true)
+    boolean hasDocuments(@Param("id") Long id);
 
     List<Student> findByStatusIgnoreCase(String status);
 

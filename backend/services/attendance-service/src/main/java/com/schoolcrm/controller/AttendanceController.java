@@ -39,6 +39,11 @@ public class AttendanceController {
         return service.byStudent(studentId);
     }
 
+    @GetMapping("/student/{studentId}/exists")
+    public boolean existsForStudent(@PathVariable Long studentId) {
+        return service.hasRecordsForStudent(studentId);
+    }
+
     @PostMapping("/class-register")
     public ResponseEntity<List<Attendance>> saveClassRegister(
             @Valid @RequestBody ClassAttendanceRequest request) {

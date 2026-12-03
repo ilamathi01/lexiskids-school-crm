@@ -3,7 +3,7 @@ package com.schoolcrm.service;
 import com.schoolcrm.dto.ClassAttendanceRequest;
 import com.schoolcrm.entity.Attendance;
 import com.schoolcrm.repository.AttendanceRepository;
-import com.schoolcrm.repository.StudentRepository;
+import com.schoolcrm.client.StudentClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
@@ -17,11 +17,15 @@ public class AttendanceService {
     private static final Set<String> VALID_STATUSES = Set.of("PRESENT", "ABSENT", "LEAVE", "LATE");
 
     private final AttendanceRepository repository;
-    private final StudentRepository studentRepository;
+    private final StudentClient studentClient;
 
-    public AttendanceService(AttendanceRepository repository, StudentRepository studentRepository) {
+    public AttendanceService(AttendanceRepository repository, StudentClient studentClient) {
         this.repository = repository;
-        this.studentRepository = studentRepository;
+        this.studentClient = studentClient;
+    }
+
+    public boolean hasRecordsForStudent(Long studentId) {
+        return repository.existsByStudentId(studentId);
     }
 
     public List<Attendance> getAll() {
@@ -123,7 +127,6 @@ public class AttendanceService {
     }
 
     private void requireStudent(Long studentId) {
-        studentRepository.findByIdForUpdate(studentId)
-                .orElseThrow(() -> new IllegalArgumentException("Student not found: " + studentId));
+        studentClient.requireStudent(studentId);
     }
 }

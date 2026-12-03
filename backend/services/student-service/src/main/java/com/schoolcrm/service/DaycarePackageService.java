@@ -1,8 +1,8 @@
 
 package com.schoolcrm.service;
 
-import com.schoolcrm.entity.DaycarePackage;
-import com.schoolcrm.repository.DaycarePackageRepository;
+import com.schoolcrm.student.entity.DaycarePackage;
+import com.schoolcrm.student.repository.DaycarePackageRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

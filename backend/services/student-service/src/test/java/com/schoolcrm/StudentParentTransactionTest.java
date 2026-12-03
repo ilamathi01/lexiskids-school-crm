@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.schoolcrm.dto.StudentRequest;
 import com.schoolcrm.dto.StudentResponse;
-import com.schoolcrm.repository.ParentRepository;
+import com.schoolcrm.student.repository.ParentRepository;
 import com.schoolcrm.service.StudentService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -34,6 +34,8 @@ class StudentParentTransactionTest {
     }
 
     @Autowired private StudentService service;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    private com.schoolcrm.client.LinkedRecordsClient linkedRecords;
     @Autowired private ParentRepository parents;
 
     @Test

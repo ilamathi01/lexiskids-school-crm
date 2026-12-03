@@ -33,6 +33,11 @@ public class FeeController {
         return service.getByStudent(studentId);
     }
 
+    @GetMapping("/student/{studentId}/linked")
+    public boolean linkedForStudent(@PathVariable Long studentId) {
+        return service.hasRecordsForStudent(studentId);
+    }
+
     @PostMapping
     public ResponseEntity<Fee> create(@RequestBody Fee fee) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(fee));

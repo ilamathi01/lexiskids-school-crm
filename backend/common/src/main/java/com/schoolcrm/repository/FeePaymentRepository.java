@@ -13,6 +13,8 @@ public interface FeePaymentRepository extends JpaRepository<FeePayment, Long> {
 
     List<FeePayment> findByStudentId(Long studentId);
 
+    boolean existsByStudentId(Long studentId);
+
     List<FeePayment> findByFeeStructureId(Long feeStructureId);
 
     @Query("""

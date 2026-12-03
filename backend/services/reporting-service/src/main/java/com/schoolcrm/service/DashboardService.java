@@ -8,7 +8,7 @@ import com.schoolcrm.repository.ExpenseRepository;
 import com.schoolcrm.repository.FeePaymentRepository;
 import com.schoolcrm.repository.FeeRepository;
 import com.schoolcrm.repository.StaffRepository;
-import com.schoolcrm.repository.StudentRepository;
+import com.schoolcrm.client.StudentClient;
 
 import org.springframework.stereotype.Service;
 
@@ -22,7 +22,7 @@ import java.util.Map;
 @Service
 public class DashboardService {
 
-    private final StudentRepository studentRepository;
+    private final StudentClient studentClient;
     private final StaffRepository staffRepository;
     private final EnquiryRepository enquiryRepository;
     private final FeeRepository feeRepository;
@@ -30,14 +30,14 @@ public class DashboardService {
     private final ExpenseRepository expenseRepository;
 
     public DashboardService(
-        StudentRepository studentRepository,
+        StudentClient studentClient,
         StaffRepository staffRepository,
         EnquiryRepository enquiryRepository,
         FeeRepository feeRepository,
         FeePaymentRepository feePaymentRepository,
         ExpenseRepository expenseRepository
     ) {
-        this.studentRepository = studentRepository;
+        this.studentClient = studentClient;
         this.staffRepository = staffRepository;
         this.enquiryRepository = enquiryRepository;
         this.feeRepository = feeRepository;
@@ -82,7 +82,7 @@ public class DashboardService {
         Map<String, Object> dashboard = new LinkedHashMap<>();
 
         dashboard.put("date", today);
-        dashboard.put("totalStudents", studentRepository.count());
+        dashboard.put("totalStudents", studentClient.count());
         dashboard.put("totalStaff", staffRepository.count());
         dashboard.put("totalEnquiries", enquiryRepository.count());
         dashboard.put("totalFeeRecords", fees.size());

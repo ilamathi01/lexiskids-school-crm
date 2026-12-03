@@ -6,8 +6,8 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.schoolcrm.entity.TuitionProgram;
-import com.schoolcrm.repository.TuitionProgramRepository;
+import com.schoolcrm.student.entity.TuitionProgram;
+import com.schoolcrm.student.repository.TuitionProgramRepository;
 
 @Service
 public class TuitionProgramService {

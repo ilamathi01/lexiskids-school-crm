@@ -1,5 +1,5 @@
 
-package com.schoolcrm.entity;
+package com.schoolcrm.student.entity;
 
 import jakarta.persistence.*;
 

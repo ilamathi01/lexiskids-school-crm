@@ -1,8 +1,8 @@
 package com.schoolcrm.service;
 
-import com.schoolcrm.entity.Parent;
-import com.schoolcrm.repository.ParentRepository;
-import com.schoolcrm.repository.StudentRepository;
+import com.schoolcrm.student.entity.Parent;
+import com.schoolcrm.student.repository.ParentRepository;
+import com.schoolcrm.student.repository.StudentRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

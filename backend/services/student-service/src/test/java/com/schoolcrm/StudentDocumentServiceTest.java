@@ -14,7 +14,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 
-import com.schoolcrm.repository.StudentRepository;
+import com.schoolcrm.student.repository.StudentRepository;
 import com.schoolcrm.service.S3DocumentStorage;
 import com.schoolcrm.service.StudentDocumentService;
 import com.schoolcrm.service.StudentDocumentService.Document;

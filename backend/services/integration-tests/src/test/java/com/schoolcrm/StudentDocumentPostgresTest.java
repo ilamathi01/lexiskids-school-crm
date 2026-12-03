@@ -16,7 +16,7 @@ import java.util.concurrent.Future;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.schoolcrm.exception.PayslipConflictException;
-import com.schoolcrm.repository.StudentRepository;
+import com.schoolcrm.student.repository.StudentRepository;
 import com.schoolcrm.service.PayslipService;
 import com.schoolcrm.service.PrivateFileService;
 import com.schoolcrm.service.S3DocumentStorage;

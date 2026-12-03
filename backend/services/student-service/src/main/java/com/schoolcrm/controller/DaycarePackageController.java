@@ -1,7 +1,7 @@
 
 package com.schoolcrm.controller;
 
-import com.schoolcrm.entity.DaycarePackage;
+import com.schoolcrm.student.entity.DaycarePackage;
 import com.schoolcrm.service.DaycarePackageService;
 
 import org.springframework.http.HttpStatus;

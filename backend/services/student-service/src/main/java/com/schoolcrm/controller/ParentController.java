@@ -1,7 +1,7 @@
 
 package com.schoolcrm.controller;
 
-import com.schoolcrm.entity.Parent;
+import com.schoolcrm.student.entity.Parent;
 import com.schoolcrm.service.ParentService;
 
 import jakarta.validation.Valid;

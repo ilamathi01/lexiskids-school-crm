@@ -29,6 +29,11 @@ public class StudentController {
         return ResponseEntity.ok(studentService.getAllStudents());
     }
 
+    @GetMapping("/count")
+    public ResponseEntity<java.util.Map<String, Long>> countStudents() {
+        return ResponseEntity.ok(java.util.Map.of("count", studentService.countStudents()));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<StudentResponse> getStudentById(
             @PathVariable Long id

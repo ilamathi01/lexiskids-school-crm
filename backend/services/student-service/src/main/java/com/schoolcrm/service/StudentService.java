@@ -7,11 +7,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import com.schoolcrm.dto.StudentRequest;
 import com.schoolcrm.dto.StudentResponse;
-import com.schoolcrm.entity.Parent;
-import com.schoolcrm.entity.Student;
+import com.schoolcrm.student.entity.Parent;
+import com.schoolcrm.student.entity.Student;
 import com.schoolcrm.exception.StudentInUseException;
-import com.schoolcrm.repository.ParentRepository;
-import com.schoolcrm.repository.StudentRepository;
+import com.schoolcrm.client.LinkedRecordsClient;
+import com.schoolcrm.student.repository.ParentRepository;
+import com.schoolcrm.student.repository.StudentRepository;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -29,17 +30,25 @@ public class StudentService {
     private final ParentRepository parentRepository;
     private final ParentService parentService;
     private final ObjectMapper objectMapper;
+    private final LinkedRecordsClient linkedRecords;
 
     public StudentService(
             StudentRepository studentRepository,
             ParentRepository parentRepository,
             ParentService parentService,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            LinkedRecordsClient linkedRecords
     ) {
         this.studentRepository = studentRepository;
         this.parentRepository = parentRepository;
         this.parentService = parentService;
         this.objectMapper = objectMapper;
+        this.linkedRecords = linkedRecords;
+    }
+
+    @Transactional(readOnly = true)
+    public long countStudents() {
+        return studentRepository.count();
     }
 
     @Transactional(readOnly = true)
@@ -78,7 +87,9 @@ public class StudentService {
     public void deleteStudent(Long id) {
         Student student = studentRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new StudentNotFoundException("Student not found: " + id));
-        if (!fromJson(student.getDocumentsJson()).isEmpty() || studentRepository.hasLinkedRecords(id)) {
+        if (!fromJson(student.getDocumentsJson()).isEmpty()
+                || studentRepository.hasDocuments(id)
+                || linkedRecords.hasLinkedRecords(id)) {
             throw new StudentInUseException();
         }
         studentRepository.delete(student);
