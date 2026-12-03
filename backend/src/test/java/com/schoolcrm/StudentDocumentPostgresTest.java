@@ -36,6 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @EnabledIfEnvironmentVariable(named = "DOC_TEST_DATABASE_URL", matches = ".+")
 class StudentDocumentPostgresTest {
     private JdbcTemplate admin;
+    private JdbcTemplate jdbc;
     private String schema;
     private StudentDocumentService service;
     private PrivateFileService files;
@@ -55,7 +56,7 @@ class StudentDocumentPostgresTest {
         String separator = url.contains("?") ? "&" : "?";
         DriverManagerDataSource isolated = new DriverManagerDataSource(
                 url + separator + "currentSchema=" + schema, user, password);
-        JdbcTemplate jdbc = new JdbcTemplate(isolated);
+        jdbc = new JdbcTemplate(isolated);
         jdbc.execute("CREATE TABLE crm_students (id BIGINT PRIMARY KEY)");
         jdbc.update("INSERT INTO crm_students (id) VALUES (?)", 7);
         jdbc.execute("CREATE TABLE crm_staff (id BIGINT PRIMARY KEY)");
@@ -152,6 +153,40 @@ class StudentDocumentPostgresTest {
                 new PayslipService.CreateRequest(snapshot, 1, "Correction")));
         assertEquals(java.util.List.of(2, 1),
                 payslips.list(42).stream().map(PayslipService.Payslip::revision).toList());
+    }
+
+    @Test
+    void calendarMigrationConvertsLegacyTimesAndCanBeReapplied() throws Exception {
+        jdbc.execute("CREATE TABLE crm_calendar_event (id BIGINT PRIMARY KEY, event_time VARCHAR(255))");
+        jdbc.update("INSERT INTO crm_calendar_event (id, event_time) VALUES (?, ?)", 1, "09:30");
+        String migration = new String(new ClassPathResource("db/manual/20261203_calendar_event_fields.sql")
+                .getContentAsByteArray(), StandardCharsets.UTF_8);
+        transactions.executeWithoutResult(status -> jdbc.execute(migration));
+        transactions.executeWithoutResult(status -> jdbc.execute(migration));
+        assertEquals("09:30:00", jdbc.queryForObject(
+                "SELECT event_time::text FROM crm_calendar_event WHERE id = 1", String.class));
+        assertEquals("time without time zone", jdbc.queryForObject("""
+                SELECT data_type FROM information_schema.columns
+                WHERE table_schema = current_schema() AND table_name = 'crm_calendar_event'
+                  AND column_name = 'event_time'
+                """, String.class));
+    }
+
+    @Test
+    void calendarMigrationRejectsInvalidLegacyTimeWithoutChangingIt() throws Exception {
+        jdbc.execute("CREATE TABLE crm_calendar_event (id BIGINT PRIMARY KEY, event_time VARCHAR(255))");
+        jdbc.update("INSERT INTO crm_calendar_event (id, event_time) VALUES (?, ?)", 1, "invalid-time");
+        String migration = new String(new ClassPathResource("db/manual/20261203_calendar_event_fields.sql")
+                .getContentAsByteArray(), StandardCharsets.UTF_8);
+        assertThrows(org.springframework.dao.DataAccessException.class,
+                () -> transactions.executeWithoutResult(status -> jdbc.execute(migration)));
+        assertEquals("invalid-time", jdbc.queryForObject(
+                "SELECT event_time FROM crm_calendar_event WHERE id = 1", String.class));
+        assertEquals("character varying", jdbc.queryForObject("""
+                SELECT data_type FROM information_schema.columns
+                WHERE table_schema = current_schema() AND table_name = 'crm_calendar_event'
+                  AND column_name = 'event_time'
+                """, String.class));
     }
 
     private static BigDecimal money(int value) {
