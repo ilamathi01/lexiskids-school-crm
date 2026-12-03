@@ -2,7 +2,7 @@
 package com.schoolcrm.controller;
 
 import com.schoolcrm.dto.FeePaymentRequest;
-import com.schoolcrm.entity.FeePayment;
+import com.schoolcrm.finance.entity.FeePayment;
 import com.schoolcrm.service.FeePaymentService;
 
 import jakarta.validation.Valid;

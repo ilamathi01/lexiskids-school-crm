@@ -93,10 +93,18 @@ services:
       postgres:
         condition: service_healthy
 
+  # Finance owns its own database ("finance"), migrated with Flyway.
   finance-service:
     <<: *service
     build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE: finance-service } }
-    environment: { <<: *service-env, SERVICE_NAME: finance-service, STUDENT_SERVICE_URL: http://student-service:8080 }
+    environment:
+      <<: *service-env
+      DB_URL: jdbc:postgresql://postgres:5432/finance
+      SERVICE_NAME: finance-service
+      STUDENT_SERVICE_URL: http://student-service:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   engagement-service:
     <<: *service
@@ -106,7 +114,7 @@ services:
   reporting-service:
     <<: *service
     build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE: reporting-service } }
-    environment: { <<: *service-env, SERVICE_NAME: reporting-service, STUDENT_SERVICE_URL: http://student-service:8080, ATTENDANCE_SERVICE_URL: http://attendance-service:8080 }
+    environment: { <<: *service-env, SERVICE_NAME: reporting-service, STUDENT_SERVICE_URL: http://student-service:8080, ATTENDANCE_SERVICE_URL: http://attendance-service:8080, FINANCE_SERVICE_URL: http://finance-service:8080 }
 
   file-service:
     <<: *service

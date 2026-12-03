@@ -1,8 +1,8 @@
 
 package com.schoolcrm.service;
 
-import com.schoolcrm.entity.Expense;
-import com.schoolcrm.repository.ExpenseRepository;
+import com.schoolcrm.finance.entity.Expense;
+import com.schoolcrm.finance.repository.ExpenseRepository;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;

@@ -1,11 +1,11 @@
 
 package com.schoolcrm.service;
 
-import com.schoolcrm.entity.Fee;
-import com.schoolcrm.repository.FeeRepository;
+import com.schoolcrm.finance.entity.Fee;
+import com.schoolcrm.finance.repository.FeeRepository;
 import com.schoolcrm.client.StudentClient;
-import com.schoolcrm.repository.FeePaymentRepository;
-import com.schoolcrm.repository.FeeStructureRepository;
+import com.schoolcrm.finance.repository.FeePaymentRepository;
+import com.schoolcrm.finance.repository.FeeStructureRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;

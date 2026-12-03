@@ -2,14 +2,9 @@
 package com.schoolcrm.service;
 
 import com.schoolcrm.client.AttendanceClient;
-import com.schoolcrm.entity.Expense;
-import com.schoolcrm.entity.Fee;
-import com.schoolcrm.entity.FeePayment;
 import com.schoolcrm.entity.Salary;
 
-import com.schoolcrm.repository.ExpenseRepository;
-import com.schoolcrm.repository.FeePaymentRepository;
-import com.schoolcrm.repository.FeeRepository;
+import com.schoolcrm.client.FinanceClient;
 import com.schoolcrm.repository.SalaryRepository;
 
 import org.springframework.stereotype.Service;
@@ -24,22 +19,16 @@ import java.util.Map;
 public class ReportService {
 
     private final AttendanceClient attendanceClient;
-    private final FeeRepository feeRepository;
-    private final FeePaymentRepository feePaymentRepository;
-    private final ExpenseRepository expenseRepository;
+    private final FinanceClient financeClient;
     private final SalaryRepository salaryRepository;
 
     public ReportService(
             AttendanceClient attendanceClient,
-            FeeRepository feeRepository,
-            FeePaymentRepository feePaymentRepository,
-            ExpenseRepository expenseRepository,
+            FinanceClient financeClient,
             SalaryRepository salaryRepository) {
 
         this.attendanceClient = attendanceClient;
-        this.feeRepository = feeRepository;
-        this.feePaymentRepository = feePaymentRepository;
-        this.expenseRepository = expenseRepository;
+        this.financeClient = financeClient;
         this.salaryRepository = salaryRepository;
     }
 
@@ -61,59 +50,15 @@ public class ReportService {
     public Map<String, Object> getFeeCollectionReport(
             LocalDate startDate,
             LocalDate endDate) {
-
         validateDates(startDate, endDate);
-
-        List<FeePayment> payments = feePaymentRepository.findAll()
-                .stream()
-                .filter(p -> p.getPaymentDate() != null)
-                .filter(p -> {
-                    LocalDate paymentDate =
-                            p.getPaymentDate().toLocalDate();
-
-                    return !paymentDate.isBefore(startDate)
-                            && !paymentDate.isAfter(endDate);
-                })
-                .toList();
-
-        BigDecimal total = payments.stream()
-                .map(FeePayment::getAmount)
-                .filter(amount -> amount != null)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        Map<String, Object> report = new LinkedHashMap<>();
-        report.put("startDate", startDate);
-        report.put("endDate", endDate);
-        report.put("paymentCount", payments.size());
-        report.put("totalCollection", total);
-        report.put("payments", payments);
-
-        return report;
+        return financeClient.feeCollection(startDate, endDate);
     }
 
     public Map<String, Object> getExpenseReport(
             LocalDate startDate,
             LocalDate endDate) {
-
         validateDates(startDate, endDate);
-
-        List<Expense> expenses =
-                expenseRepository.findByExpenseDateBetween(
-                        startDate, endDate);
-
-        BigDecimal total = expenses.stream()
-                .map(Expense::getAmount)
-                .filter(amount -> amount != null)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        Map<String, Object> report = new LinkedHashMap<>();
-        report.put("startDate", startDate);
-        report.put("endDate", endDate);
-        report.put("expenseCount", expenses.size());
-        report.put("totalExpenses", total);
-        report.put("expenses", expenses);
-
-        return report;
+        return financeClient.expenses(startDate, endDate);
     }
 
     public Map<String, Object> getSalaryReport(
@@ -147,38 +92,7 @@ public class ReportService {
     }
 
     public Map<String, Object> getPendingFeesReport() {
-        List<Fee> pendingFees = feeRepository.findAll()
-                .stream()
-                .filter(fee -> calculateBalance(fee)
-                        .compareTo(BigDecimal.ZERO) > 0)
-                .toList();
-
-        BigDecimal totalPending = pendingFees.stream()
-                .map(this::calculateBalance)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        Map<String, Object> report = new LinkedHashMap<>();
-        report.put("pendingFeeCount", pendingFees.size());
-        report.put("totalPendingAmount", totalPending);
-        report.put("fees", pendingFees);
-
-        return report;
-    }
-
-    private BigDecimal calculateBalance(Fee fee) {
-        BigDecimal total = fee.getTotalAmount() == null
-                ? BigDecimal.ZERO : fee.getTotalAmount();
-
-        BigDecimal discount = fee.getDiscount() == null
-                ? BigDecimal.ZERO : fee.getDiscount();
-
-        BigDecimal paid = fee.getPaidAmount() == null
-                ? BigDecimal.ZERO : fee.getPaidAmount();
-
-        BigDecimal balance = total.subtract(discount).subtract(paid);
-
-        return balance.compareTo(BigDecimal.ZERO) > 0
-                ? balance : BigDecimal.ZERO;
+        return financeClient.pendingFees();
     }
 
     private void validateDates(

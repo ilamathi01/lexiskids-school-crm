@@ -9,7 +9,7 @@ The backend is a multi-module Maven build. Java packages are unchanged (`com.sch
 | `services/student-service` | `/api/students`, `/api/parents`, `/api/daycare`, `/api/tuition`. Owns its own `student` database, entities (`com.schoolcrm.student`) and Flyway migrations (`db/student`). Attendance, finance and reporting call it over REST (`StudentClient`); it asks attendance/finance whether a student has linked records before deleting (`LinkedRecordsClient`). |
 | `services/staff-service` | `/api/staff`, `/api/salaries` (incl. payslips, staff attendance) |
 | `services/attendance-service` | `/api/attendance` Owns its own `attendance` database, entity (`com.schoolcrm.attendance`) and Flyway migrations (`db/attendance`); reporting reads it over REST (`AttendanceClient`). |
-| `services/finance-service` | `/api/fees`, `/api/fee-payments`, `/api/expenses` |
+| `services/finance-service` | `/api/fees`, `/api/fee-payments`, `/api/expenses` Owns its own `finance` database, entities (`com.schoolcrm.finance`) and Flyway migrations (`db/finance`). Reporting reads aggregates from the internal `/api/finance/summary/**` endpoints via `FinanceClient` (not routed through the gateway). |
 | `services/engagement-service` | `/api/enquiries`, `/api/messages`, `/api/calendar` |
 | `services/reporting-service` | `/api/dashboard`, `/api/reports` |
 | `services/file-service` | `/api/staff/files`, `/api/expenses/attachments` |

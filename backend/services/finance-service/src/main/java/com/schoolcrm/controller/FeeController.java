@@ -1,7 +1,7 @@
 
 package com.schoolcrm.controller;
 
-import com.schoolcrm.entity.Fee;
+import com.schoolcrm.finance.entity.Fee;
 import com.schoolcrm.service.FeeService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;

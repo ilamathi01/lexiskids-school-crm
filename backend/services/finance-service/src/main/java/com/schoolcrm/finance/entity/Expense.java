@@ -1,5 +1,5 @@
 
-package com.schoolcrm.entity;
+package com.schoolcrm.finance.entity;
 
 import jakarta.persistence.*;
 import java.math.BigDecimal;

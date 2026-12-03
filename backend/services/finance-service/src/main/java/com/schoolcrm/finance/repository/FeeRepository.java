@@ -1,7 +1,7 @@
 
-package com.schoolcrm.repository;
+package com.schoolcrm.finance.repository;
 
-import com.schoolcrm.entity.Fee;
+import com.schoolcrm.finance.entity.Fee;
 import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 

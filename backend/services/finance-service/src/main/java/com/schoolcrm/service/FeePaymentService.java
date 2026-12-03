@@ -1,10 +1,10 @@
 
 package com.schoolcrm.service;
 
-import com.schoolcrm.entity.FeePayment;
-import com.schoolcrm.entity.FeeStructure;
-import com.schoolcrm.repository.FeePaymentRepository;
-import com.schoolcrm.repository.FeeStructureRepository;
+import com.schoolcrm.finance.entity.FeePayment;
+import com.schoolcrm.finance.entity.FeeStructure;
+import com.schoolcrm.finance.repository.FeePaymentRepository;
+import com.schoolcrm.finance.repository.FeeStructureRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
