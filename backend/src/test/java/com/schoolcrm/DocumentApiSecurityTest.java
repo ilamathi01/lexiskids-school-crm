@@ -19,9 +19,12 @@ import com.schoolcrm.config.SecurityConfig;
 import com.schoolcrm.controller.PayslipController;
 import com.schoolcrm.controller.PrivateFileController;
 import com.schoolcrm.controller.StudentDocumentController;
+import com.schoolcrm.controller.StudentController;
+import com.schoolcrm.dto.StudentResponse;
 import com.schoolcrm.service.PayslipService;
 import com.schoolcrm.service.PrivateFileService;
 import com.schoolcrm.service.StudentDocumentService;
+import com.schoolcrm.service.StudentService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -32,7 +35,8 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest(controllers = {StudentDocumentController.class, PrivateFileController.class, PayslipController.class},
+@WebMvcTest(controllers = {StudentDocumentController.class, PrivateFileController.class, PayslipController.class,
+        StudentController.class},
         properties = "app.jwt.secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 @Import({SecurityConfig.class, JwtConfig.class})
 class DocumentApiSecurityTest {
@@ -45,6 +49,33 @@ class DocumentApiSecurityTest {
     private PrivateFileService files;
     @MockitoBean
     private PayslipService payslips;
+    @MockitoBean
+    private StudentService students;
+
+    @Test
+    void studentCreationAcceptsParentDetailsAndValidatesParentName() throws Exception {
+        var office = jwt().jwt(token -> token.subject("office"))
+                .authorities(new SimpleGrantedAuthority("ROLE_OFFICE"));
+        StudentResponse response = new StudentResponse();
+        response.setParentId(8L);
+        response.setParentName("Kavitha");
+        when(students.createStudent(any())).thenReturn(response);
+        mvc.perform(post("/api/students").contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"studentName":"Meera","status":"Active",
+                         "parentDetails":{"name":"Kavitha","phone":"9876543210"}}
+                        """).with(office))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.parentName").value("Kavitha"));
+        verify(students).createStudent(org.mockito.ArgumentMatchers.argThat(request ->
+                request.getParentId() == null && request.getParentDetails().name().equals("Kavitha")
+                        && request.getParentDetails().phone().equals("9876543210")));
+        mvc.perform(post("/api/students").contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"studentName":"Meera","status":"Active","parentDetails":{"name":" "}}
+                        """).with(office))
+                .andExpect(status().isBadRequest());
+    }
 
     @Test
     void officeUploadPassesAuthenticatedOwnerAndReturnsDocument() throws Exception {

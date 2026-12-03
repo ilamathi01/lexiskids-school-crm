@@ -2,7 +2,8 @@
 package com.schoolcrm.dto;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
@@ -23,8 +24,21 @@ public class StudentRequest {
     @NotBlank(message = "Status is required")
     private String status;
 
-    @NotNull(message = "Parent ID is required")
+    @Positive(message = "Parent ID must be positive")
     private Long parentId;
+
+    @Valid
+    private ParentDetails parentDetails;
+
+    public record ParentDetails(
+            @NotBlank(message = "Parent name is required")
+            @Size(max = 150, message = "Parent name cannot exceed 150 characters")
+            String name,
+            String phone,
+            String whatsappNumber,
+            String email,
+            String address
+    ) {}
 
     private String emergencyContact;
 
@@ -85,6 +99,14 @@ public class StudentRequest {
 
     public void setParentId(Long parentId) {
         this.parentId = parentId;
+    }
+
+    public ParentDetails getParentDetails() {
+        return parentDetails;
+    }
+
+    public void setParentDetails(ParentDetails parentDetails) {
+        this.parentDetails = parentDetails;
     }
 
     public String getEmergencyContact() {

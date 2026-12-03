@@ -20,6 +20,8 @@ public class StudentResponse {
     private String parentName;
     private String phone;
     private String whatsappNumber;
+    private String parentEmail;
+    private String parentAddress;
 
     private String emergencyContact;
     private String emergencyContactName;
@@ -111,6 +113,11 @@ public class StudentResponse {
     public void setWhatsappNumber(String whatsappNumber) {
         this.whatsappNumber = whatsappNumber;
     }
+
+    public String getParentEmail() { return parentEmail; }
+    public void setParentEmail(String parentEmail) { this.parentEmail = parentEmail; }
+    public String getParentAddress() { return parentAddress; }
+    public void setParentAddress(String parentAddress) { this.parentAddress = parentAddress; }
 
     public String getEmergencyContact() {
         return emergencyContact;

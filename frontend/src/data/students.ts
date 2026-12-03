@@ -15,7 +15,13 @@ export type Student = {
   documents: string[];
   activities: string[];
   daycare: boolean;
-  parentId?: number;
+  parentId?: number | undefined;
+  email?: string;
+  address?: string;
+  gender?: string;
+  admissionNumber?: string;
+  guardianRelationship?: string;
+  notes?: string;
 };
 
 // Student records are loaded from the backend; never seed fake records in the app bundle.

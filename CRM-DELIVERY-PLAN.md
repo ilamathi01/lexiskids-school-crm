@@ -8,7 +8,7 @@ Work is being completed in small, reviewable phases on `master`. A module is onl
 - [x] Class attendance uses the authenticated API and backend persistence.
 - [x] Parent frontend data store uses authenticated API calls.
 - [x] Prevent deleting a parent while student records reference it.
-- [x] Connect student form to parent selection and creation, and make its submit path async/API-backed.
+- [x] Student creation saves parent details and the student in one transaction, or links an existing parent without modifying shared contact details.
 - [ ] Complete backend/frontend automated integration tests for parent/student/attendance flows.
 
 ## Phase 2 — Fees, payments, and daycare billing

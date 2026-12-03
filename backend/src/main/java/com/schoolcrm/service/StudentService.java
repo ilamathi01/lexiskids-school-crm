@@ -26,15 +26,18 @@ public class StudentService {
 
     private final StudentRepository studentRepository;
     private final ParentRepository parentRepository;
+    private final ParentService parentService;
     private final ObjectMapper objectMapper;
 
     public StudentService(
             StudentRepository studentRepository,
             ParentRepository parentRepository,
+            ParentService parentService,
             ObjectMapper objectMapper
     ) {
         this.studentRepository = studentRepository;
         this.parentRepository = parentRepository;
+        this.parentService = parentService;
         this.objectMapper = objectMapper;
     }
 
@@ -52,21 +55,23 @@ public class StudentService {
     }
 
     public StudentResponse createStudent(StudentRequest request) {
-        validateRequest(request);
+        validateRequest(request, true);
 
         Student student = new Student();
-        updateStudentFields(student, request);
+        Parent parent = resolveParent(request);
+        updateStudentFields(student, request, parent);
 
-        return toResponse(studentRepository.save(student));
+        return toResponse(studentRepository.save(student), parent);
     }
 
     public StudentResponse updateStudent(Long id, StudentRequest request) {
-        validateRequest(request);
+        validateRequest(request, false);
 
         Student student = findStudent(id);
-        updateStudentFields(student, request);
+        Parent parent = resolveParent(request);
+        updateStudentFields(student, request, parent);
 
-        return toResponse(studentRepository.save(student));
+        return toResponse(studentRepository.save(student), parent);
     }
 
     public void deleteStudent(Long id) {
@@ -93,7 +98,7 @@ public class StudentService {
                 ));
     }
 
-    private void validateRequest(StudentRequest request) {
+    private void validateRequest(StudentRequest request, boolean creating) {
         if (request == null) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -109,31 +114,40 @@ public class StudentService {
             );
         }
 
-        if (request.getParentId() == null) {
+        if ((request.getParentId() == null) == (request.getParentDetails() == null)) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Parent ID is required"
+                    "Provide either a parent ID or parent details"
             );
         }
 
-        if (!parentRepository.existsById(request.getParentId())) {
+        if (!creating && request.getParentDetails() != null) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Selected parent or guardian does not exist"
+                    "Parent details can only be provided when creating a student"
             );
         }
     }
 
-    private void updateStudentFields(
-            Student student,
-            StudentRequest request
-    ) {
-        Parent parent = parentRepository.findById(request.getParentId())
+    private Parent resolveParent(StudentRequest request) {
+        if (request.getParentDetails() != null) {
+            var details = request.getParentDetails();
+            Parent parent = new Parent();
+            parent.setName(details.name());
+            parent.setPhone(details.phone());
+            parent.setWhatsappNumber(details.whatsappNumber());
+            parent.setEmail(details.email());
+            parent.setAddress(details.address());
+            return parentService.createParent(parent);
+        }
+        return parentRepository.findById(request.getParentId())
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
                         "Selected parent or guardian does not exist"
                 ));
+    }
 
+    private void updateStudentFields(Student student, StudentRequest request, Parent parent) {
         student.setStudentName(request.getStudentName().trim());
         student.setClassName(request.getClassName());
         student.setDateOfBirth(request.getDateOfBirth());
@@ -162,6 +176,11 @@ public class StudentService {
     }
 
     private StudentResponse toResponse(Student student) {
+        Parent parent = parentRepository.findById(student.getParentId()).orElse(null);
+        return toResponse(student, parent);
+    }
+
+    private StudentResponse toResponse(Student student, Parent parent) {
         StudentResponse response = new StudentResponse();
 
         response.setId(student.getId());
@@ -172,14 +191,13 @@ public class StudentService {
         response.setStatus(student.getStatus());
         response.setParentId(student.getParentId());
 
-        parentRepository.findById(student.getParentId())
-                .ifPresent(parent -> {
-                    response.setParentName(parent.getName());
-                    response.setPhone(parent.getPhone());
-                    response.setWhatsappNumber(
-                            parent.getWhatsappNumber()
-                    );
-                });
+        if (parent != null) {
+            response.setParentName(parent.getName());
+            response.setPhone(parent.getPhone());
+            response.setWhatsappNumber(parent.getWhatsappNumber());
+            response.setParentEmail(parent.getEmail());
+            response.setParentAddress(parent.getAddress());
+        }
 
         response.setEmergencyContact(
                 student.getEmergencyContact()

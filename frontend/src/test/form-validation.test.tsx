@@ -77,14 +77,13 @@ describe("admission and student form validation", () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<StudentForm onClose={vi.fn()} onSave={onSave} />);
 
-    await screen.findByRole("option", { name: /Asha/ });
-    fireEvent.change(screen.getByLabelText("Parent / guardian"), { target: { value: "1" } });
     fireEvent.click(screen.getByRole("button", { name: "Save Student" }));
     const name = screen.getByLabelText("Student name", { exact: false });
     expect(name).toHaveAttribute("aria-invalid", "true");
     expect(name).toHaveAttribute("aria-describedby", "student-name-error");
 
     fireEvent.change(name, { target: { value: "Riya Sharma" } });
+    fireEvent.change(screen.getByLabelText("Parent name"), { target: { value: "Asha" } });
     fireEvent.change(screen.getByLabelText("Phone", { exact: false }), {
       target: { value: "123" },
     });

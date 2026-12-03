@@ -12,6 +12,8 @@ type StudentApiResponse = {
   parentName?: string;
   phone?: string;
   whatsappNumber?: string;
+  parentEmail?: string;
+  parentAddress?: string;
   emergencyContact?: string;
   emergencyContactName?: string;
   activities?: string[];
@@ -24,7 +26,16 @@ export type StudentCreateInput = {
   className: Student["className"];
   dob: string;
   joined: string;
-  parentId: number;
+  parentId?: number | undefined;
+  parentDetails?:
+    | {
+        name: string;
+        phone: string;
+        whatsappNumber: string;
+        email: string;
+        address: string;
+      }
+    | undefined;
   emergency: string;
   emergencyContactName?: string;
   status: Student["status"];
@@ -49,6 +60,8 @@ function mapApiStudent(dto: StudentApiResponse): Student {
     parent: dto.parentName ?? "",
     phone: dto.phone ?? "",
     whatsapp: dto.whatsappNumber ?? "",
+    email: dto.parentEmail ?? "",
+    address: dto.parentAddress ?? "",
     emergency: dto.emergencyContact ?? "",
     status: dto.status,
     documents: dto.documents ?? [],
@@ -66,8 +79,14 @@ function apiDate(value: string): string | null {
 }
 
 function toApiRequest(input: StudentCreateInput) {
-  if (!Number.isInteger(input.parentId) || input.parentId <= 0) {
-    throw new Error("Please select a valid parent or guardian.");
+  if (input.parentId !== undefined && (!Number.isInteger(input.parentId) || input.parentId <= 0)) {
+    throw new Error("Please select a valid parent.");
+  }
+  if ((input.parentId === undefined) === (input.parentDetails === undefined)) {
+    throw new Error("Provide either an existing parent or parent details.");
+  }
+  if (input.parentDetails && !input.parentDetails.name.trim()) {
+    throw new Error("Parent name is required.");
   }
 
   return {
@@ -77,6 +96,7 @@ function toApiRequest(input: StudentCreateInput) {
     joiningDate: apiDate(input.joined),
     status: input.status,
     parentId: input.parentId,
+    parentDetails: input.parentDetails,
     emergencyContact: input.emergency,
     emergencyContactName: input.emergencyContactName ?? "",
     activities: input.activities,
@@ -85,9 +105,9 @@ function toApiRequest(input: StudentCreateInput) {
   };
 }
 
-function toCreateInput(student: Student): StudentCreateInput {
-  if (!student.parentId) {
-    throw new Error(`Parent selection is required for ${student.name}.`);
+function toCreateInput(student: Student, isNew: boolean): StudentCreateInput {
+  if (!isNew && !student.parentId) {
+    throw new Error("Please select an existing parent for this student.");
   }
 
   return {
@@ -96,6 +116,16 @@ function toCreateInput(student: Student): StudentCreateInput {
     dob: student.dob,
     joined: student.joined,
     parentId: student.parentId,
+    parentDetails:
+      student.parentId === undefined && isNew
+        ? {
+            name: student.parent.trim(),
+            phone: student.phone.trim(),
+            whatsappNumber: student.whatsapp.trim(),
+            email: (student.email ?? "").trim(),
+            address: (student.address ?? "").trim(),
+          }
+        : undefined,
     emergency: student.emergency,
     status: student.status,
     documents: student.documents,
@@ -105,18 +135,20 @@ function toCreateInput(student: Student): StudentCreateInput {
 }
 
 export async function loadStudents(): Promise<Student[]> {
+  const token = getToken();
   const response = await apiRequest<StudentApiResponse[]>("/students", {
     method: "GET",
-    token: getToken(),
+    ...(token ? { token } : {}),
   });
 
   return response.map(mapApiStudent);
 }
 
 export async function createStudent(input: StudentCreateInput): Promise<Student> {
+  const token = getToken();
   const response = await apiRequest<StudentApiResponse>("/students", {
     method: "POST",
-    token: getToken(),
+    ...(token ? { token } : {}),
     body: JSON.stringify(toApiRequest(input)),
   });
 
@@ -124,9 +156,13 @@ export async function createStudent(input: StudentCreateInput): Promise<Student>
 }
 
 export async function updateStudent(id: string, input: StudentCreateInput): Promise<Student> {
+  if (input.parentId === undefined || input.parentDetails !== undefined) {
+    throw new Error("Please select an existing parent for this student.");
+  }
+  const token = getToken();
   const response = await apiRequest<StudentApiResponse>(`/students/${encodeURIComponent(id)}`, {
     method: "PUT",
-    token: getToken(),
+    ...(token ? { token } : {}),
     body: JSON.stringify(toApiRequest(input)),
   });
 
@@ -134,13 +170,14 @@ export async function updateStudent(id: string, input: StudentCreateInput): Prom
 }
 
 export async function deleteStudent(id: string): Promise<void> {
+  const token = getToken();
   await apiRequest<void>(`/students/${encodeURIComponent(id)}`, {
     method: "DELETE",
-    token: getToken(),
+    ...(token ? { token } : {}),
   });
 }
 
 export async function saveStudent(student: Student, isNew: boolean): Promise<Student> {
-  const input = toCreateInput(student);
+  const input = toCreateInput(student, isNew);
   return isNew ? createStudent(input) : updateStudent(student.id, input);
 }
