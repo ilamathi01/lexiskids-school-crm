@@ -23,12 +23,14 @@ import com.schoolcrm.controller.PayslipController;
 import com.schoolcrm.controller.PrivateFileController;
 import com.schoolcrm.controller.StudentDocumentController;
 import com.schoolcrm.controller.StudentController;
+import com.schoolcrm.controller.StaffAttendanceController;
 import com.schoolcrm.dto.StudentResponse;
 import com.schoolcrm.exception.StudentInUseException;
 import com.schoolcrm.service.PayslipService;
 import com.schoolcrm.service.PrivateFileService;
 import com.schoolcrm.service.StudentDocumentService;
 import com.schoolcrm.service.StudentService;
+import com.schoolcrm.service.StaffAttendanceService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -40,7 +42,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(controllers = {StudentDocumentController.class, PrivateFileController.class, PayslipController.class,
-        StudentController.class},
+        StudentController.class, StaffAttendanceController.class},
         properties = "app.jwt.secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 @Import({SecurityConfig.class, JwtConfig.class})
 class DocumentApiSecurityTest {
@@ -55,6 +57,22 @@ class DocumentApiSecurityTest {
     private PayslipService payslips;
     @MockitoBean
     private StudentService students;
+    @MockitoBean
+    private StaffAttendanceService staffAttendance;
+
+    @Test
+    void staffAttendanceIsAdminOnly() throws Exception {
+        var admin = jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+        var office = jwt().authorities(new SimpleGrantedAuthority("ROLE_OFFICE"));
+        var teacher = jwt().authorities(new SimpleGrantedAuthority("ROLE_TEACHER"));
+        String path = "/api/staff/attendance-register";
+        mvc.perform(get(path).param("date", "2026-12-03").with(office)).andExpect(status().isForbidden());
+        mvc.perform(get(path).param("date", "2026-12-03").with(teacher)).andExpect(status().isForbidden());
+        mvc.perform(get(path).param("date", "2026-12-03").with(admin)).andExpect(status().isOk());
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"date\":\"2026-12-03\",\"records\":[{\"staffId\":7,\"status\":\"Absent\"}]}")
+                .with(admin)).andExpect(status().isNoContent());
+    }
 
     @Test
     void onlyAdminCanMarkStudentAsLeft() throws Exception {

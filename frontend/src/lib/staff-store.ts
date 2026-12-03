@@ -1,6 +1,42 @@
 // Staff records are loaded from authenticated backend APIs. Sensitive fields are Admin-only.
 import { apiRequest } from "@/api";
 import { workingDays, type Staff } from "@/data/staff";
+import { staffStatuses } from "@/data/staff";
+
+export type StaffAttendanceStatus = (typeof staffStatuses)[number];
+type StaffAttendanceApiRecord = { staffId: number; status: string };
+
+export async function loadStaffAttendance(
+  date: string,
+): Promise<Record<string, StaffAttendanceStatus>> {
+  const rows = await apiRequest<StaffAttendanceApiRecord[]>(
+    `/staff/attendance-register?date=${encodeURIComponent(date)}`,
+  );
+  return Object.fromEntries(
+    rows.map((row) => {
+      const status = staffStatuses.find(
+        (value) => value.toUpperCase() === row.status.toUpperCase(),
+      );
+      if (!status) throw new Error("Invalid saved staff attendance status.");
+      return [String(row.staffId), status];
+    }),
+  );
+}
+
+export async function saveStaffAttendance(
+  date: string,
+  marks: Record<string, StaffAttendanceStatus>,
+): Promise<void> {
+  const records = Object.entries(marks).map(([id, status]) => {
+    const staffId = Number(id);
+    if (!Number.isSafeInteger(staffId) || staffId <= 0) throw new Error("Invalid staff ID.");
+    return { staffId, status };
+  });
+  await apiRequest<void>("/staff/attendance-register", {
+    method: "POST",
+    body: JSON.stringify({ date, records }),
+  });
+}
 
 export type StaffDoc = { name: string; path: string };
 export type StaffRecord = Staff & {

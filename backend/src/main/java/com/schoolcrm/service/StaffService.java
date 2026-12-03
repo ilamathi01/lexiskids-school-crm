@@ -173,10 +173,11 @@ public class StaffService {
     @Transactional
     public void deleteStaff(Long id) {
 
-        Staff existing = getStaffById(id);
+        Staff existing = staffRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new StaffNotFoundException(id));
 
         if (salaryRepository.existsByStaffId(id) || salaryRepository.existsPayslipsByStaffId(id)
-                || teacherClassRepository.existsByStaffId(id)) {
+                || teacherClassRepository.existsByStaffId(id) || staffRepository.hasAttendance(id)) {
             throw new StaffInUseException();
         }
         staffRepository.delete(existing);

@@ -29,6 +29,12 @@ They remain available through the Left filter and can be restored by editing
 their status. The student documents database migration must be applied before
 using the delete endpoint.
 
+## Attendance
+Staff attendance is stored by staff member and date for administrators; it does
+not automatically update payroll deductions or the staff profile totals. Apply
+`db/manual/20261203_staff_attendance.sql` before deploying this functionality.
+The previous staff attendance screen did not persist its marks.
+
 ## Build status
 I inspected the source and corrected the API shape/configuration issues listed above. A Maven build could not be completed in this environment because the Maven wrapper could not download Maven from Maven Central. Run `mvnw.cmd -DskipTests package` on your Windows machine with internet access to validate compilation, then fix any remaining compiler errors before deployment.
 

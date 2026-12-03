@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BarChart3, Check, ChevronRight } from "lucide-react";
 
 import { classes, type ClassName, type Student } from "@/data/students";
 
-import { Card, PageHeader, PrimaryButton } from "@/components/shell/ui";
+import { Card, ConfirmDialog, PageHeader, PrimaryButton } from "@/components/shell/ui";
 
 import { reportToday } from "@/lib/report-period";
 
@@ -260,8 +260,12 @@ function MarkAttendance({
   const [saved, setSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [retry, setRetry] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [pendingNavigation, setPendingNavigation] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -269,7 +273,7 @@ function MarkAttendance({
     async function fetchAttendance() {
       try {
         setLoading(true);
-        setError("");
+        setLoadError("");
 
         const attendanceRows = await loadAttendance();
 
@@ -299,7 +303,7 @@ function MarkAttendance({
         setRemarks(nextRemarks);
       } catch (cause: unknown) {
         if (isMounted) {
-          setError(cause instanceof Error ? cause.message : "Unable to load saved attendance.");
+          setLoadError(cause instanceof Error ? cause.message : "Unable to load saved attendance.");
         }
       } finally {
         if (isMounted) {
@@ -313,7 +317,7 @@ function MarkAttendance({
     return () => {
       isMounted = false;
     };
-  }, [cls, date, students]);
+  }, [cls, date, students, retry]);
 
   const totals = statuses.map(
     (status) =>
@@ -343,6 +347,8 @@ function MarkAttendance({
   };
 
   const save = async () => {
+    if (savingRef.current || loading || loadError || students.length === 0) return;
+    savingRef.current = true;
     setSaving(true);
     setError("");
 
@@ -363,6 +369,7 @@ function MarkAttendance({
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : "Unable to save attendance.");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -371,15 +378,23 @@ function MarkAttendance({
     <>
       <PageHeader
         title={`${cls} · Attendance sheet`}
-        onBack={onBack}
+        onBack={() => {
+          if (savingRef.current) return;
+          if (dirty) setPendingNavigation("back");
+          else onBack();
+        }}
         action={
           <input
             type="date"
             value={date}
+            disabled={saving || loading}
             onChange={(event) => {
-              setDate(event.target.value);
-              setSaved(false);
-              setDirty(true);
+              if (!event.target.value) return;
+              if (dirty) setPendingNavigation(event.target.value);
+              else {
+                setDate(event.target.value);
+                setSaved(false);
+              }
             }}
             aria-label="Attendance date"
             className="h-9 rounded-full bg-primary-soft px-3 text-[12px]"
@@ -388,6 +403,14 @@ function MarkAttendance({
       />
 
       <div className="page-content space-y-3 pt-3">
+        {loadError && (
+          <p role="alert" className="rounded-lg bg-pending-soft p-3 text-sm text-pending">
+            {loadError}{" "}
+            <button type="button" onClick={() => setRetry((current) => current + 1)}>
+              Retry
+            </button>
+          </p>
+        )}
         {dirty && (
           <p
             role="status"
@@ -416,7 +439,7 @@ function MarkAttendance({
           <button
             type="button"
             onClick={markAllPresent}
-            disabled={loading || saving}
+            disabled={loading || saving || !!loadError}
             className="flex h-10 items-center justify-center gap-2 rounded-[10px] border border-income bg-income-soft px-4 text-[13px] font-bold text-income disabled:opacity-50"
           >
             <Check className="h-4 w-4" />
@@ -426,7 +449,7 @@ function MarkAttendance({
           <button
             type="button"
             onClick={resetAttendance}
-            disabled={loading || saving}
+            disabled={loading || saving || !!loadError}
             className="flex h-10 items-center justify-center rounded-[10px] border border-border bg-card px-4 text-[13px] font-bold text-ink disabled:opacity-50"
           >
             Reset
@@ -434,7 +457,7 @@ function MarkAttendance({
 
           <PrimaryButton
             onClick={() => void save()}
-            disabled={saving || loading || students.length === 0}
+            disabled={saving || loading || !!loadError || students.length === 0}
           >
             {saving ? "Saving…" : saved ? "✓ Attendance saved" : "Save attendance"}
           </PrimaryButton>
@@ -458,6 +481,7 @@ function MarkAttendance({
                   <select
                     aria-label={`${student.name} attendance`}
                     value={records[student.id] ?? "Present"}
+                    disabled={saving || !!loadError}
                     onChange={(event) =>
                       updateMark(student.id, event.target.value as AttendanceStatus)
                     }
@@ -473,6 +497,7 @@ function MarkAttendance({
 
                 <input
                   value={remarks[student.id] ?? ""}
+                  disabled={saving || !!loadError}
                   onChange={(event) => {
                     setRemarks((previous) => ({
                       ...previous,
@@ -497,6 +522,21 @@ function MarkAttendance({
           </div>
         )}
       </div>
+      <ConfirmDialog
+        open={pendingNavigation !== null}
+        title="Discard unsaved attendance?"
+        description="Leaving this attendance sheet will discard unsaved changes."
+        confirmLabel="Discard"
+        destructive
+        onCancel={() => setPendingNavigation(null)}
+        onConfirm={() => {
+          if (pendingNavigation === "back") onBack();
+          else if (pendingNavigation) setDate(pendingNavigation);
+          setPendingNavigation(null);
+          setDirty(false);
+          setSaved(false);
+        }}
+      />
     </>
   );
 }

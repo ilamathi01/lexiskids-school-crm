@@ -23,7 +23,7 @@ class StaffDeletionTest {
     @Test
     void deletesStaffWithoutLinkedRecords() {
         Staff record = new Staff();
-        when(staff.findById(12L)).thenReturn(Optional.of(record));
+        when(staff.findByIdForUpdate(12L)).thenReturn(Optional.of(record));
 
         service.deleteStaff(12L);
 
@@ -32,7 +32,7 @@ class StaffDeletionTest {
 
     @Test
     void blocksDeletionWhenSalaryOrClassRecordsExist() {
-        when(staff.findById(12L)).thenReturn(Optional.of(new Staff()));
+        when(staff.findByIdForUpdate(12L)).thenReturn(Optional.of(new Staff()));
         when(salaries.existsByStaffId(12L)).thenReturn(true, false);
         when(classes.existsByStaffId(12L)).thenReturn(true);
 
@@ -43,7 +43,7 @@ class StaffDeletionTest {
 
     @Test
     void rejectsMissingStaff() {
-        when(staff.findById(12L)).thenReturn(Optional.empty());
+        when(staff.findByIdForUpdate(12L)).thenReturn(Optional.empty());
 
         assertThrows(StaffNotFoundException.class, () -> service.deleteStaff(12L));
         verify(staff, never()).delete(any());
@@ -51,8 +51,16 @@ class StaffDeletionTest {
 
     @Test
     void blocksDeletionWhenPayslipHistoryExists() {
-        when(staff.findById(12L)).thenReturn(Optional.of(new Staff()));
+        when(staff.findByIdForUpdate(12L)).thenReturn(Optional.of(new Staff()));
         when(salaries.existsPayslipsByStaffId(12L)).thenReturn(true);
+        assertThrows(StaffInUseException.class, () -> service.deleteStaff(12L));
+        verify(staff, never()).delete(any());
+    }
+
+    @Test
+    void blocksDeletionWhenAttendanceExists() {
+        when(staff.findByIdForUpdate(12L)).thenReturn(Optional.of(new Staff()));
+        when(staff.hasAttendance(12L)).thenReturn(true);
         assertThrows(StaffInUseException.class, () -> service.deleteStaff(12L));
         verify(staff, never()).delete(any());
     }

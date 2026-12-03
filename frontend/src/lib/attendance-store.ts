@@ -49,7 +49,7 @@ export async function loadAttendance(): Promise<AttendanceRecord[]> {
     const status = attendanceStatuses.find(
       (item) => item.toUpperCase() === row.status.toUpperCase(),
     );
-    if (!status) return [];
+    if (!status) throw new Error("Invalid saved student attendance status.");
 
     const student = studentsById.get(String(row.studentId));
 
@@ -70,7 +70,7 @@ export async function saveClassAttendance(
   date: string,
   className: string,
   records: AttendanceRecord[],
-): Promise<AttendanceRecord[]> {
+): Promise<void> {
   const requestRecords = records.map((record) => {
     const studentId = Number(record.studentId);
     if (!Number.isSafeInteger(studentId) || studentId <= 0) {
@@ -88,6 +88,4 @@ export async function saveClassAttendance(
     token: getToken(),
     body: JSON.stringify({ date, className, records: requestRecords }),
   });
-
-  return loadAttendance();
 }

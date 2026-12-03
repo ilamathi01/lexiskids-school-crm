@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Phone, Pencil, FileText, Download, Printer, Paperclip } from "lucide-react";
 import {
@@ -23,8 +23,10 @@ import {
   defaultSalaryParts,
   listPayslips,
   loadStaff,
+  loadStaffAttendance,
   payslipTotals,
   saveStaff,
+  saveStaffAttendance,
   staffFileUrl,
   uploadStaffFile,
   type Payslip,
@@ -72,10 +74,14 @@ function StaffPhoto({ s, size }: { s: StaffRecord; size: number }) {
 
 export function StaffModule() {
   const [staff, setStaff] = useState<StaffRecord[]>([]);
+  const activeStaff = useMemo(() => staff.filter((s) => s.status === "Active"), [staff]);
   const [canManage, setCanManage] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<(typeof tabs)[number]>("Profiles");
+  const [attendanceDirty, setAttendanceDirty] = useState(false);
+  const [attendanceSaving, setAttendanceSaving] = useState(false);
+  const [pendingTab, setPendingTab] = useState<(typeof tabs)[number] | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<StaffRecord | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<StaffRecord | null>(null);
@@ -127,7 +133,11 @@ export function StaffModule() {
           {visibleTabs.map((t) => (
             <button
               key={t}
-              onClick={() => setTab(t)}
+              disabled={attendanceSaving}
+              onClick={() => {
+                if (tab === "Attendance" && t !== tab && attendanceDirty) setPendingTab(t);
+                else setTab(t);
+              }}
               className={`h-10 rounded-[10px] text-[12px] font-bold ${tab === t ? "bg-card text-primary shadow-card" : "text-muted-foreground"}`}
             >
               {t}
@@ -186,7 +196,11 @@ export function StaffModule() {
           </div>
         )}
         {tab === "Attendance" && (
-          <StaffAttendance staff={staff.filter((s) => s.status === "Active")} />
+          <StaffAttendance
+            staff={activeStaff}
+            onDirtyChange={setAttendanceDirty}
+            onSavingChange={setAttendanceSaving}
+          />
         )}
         {tab === "Leave" && <LeaveTracking staff={staff} />}
         {tab === "Salary" && canManage && (
@@ -427,6 +441,19 @@ export function StaffModule() {
         />
       )}
       {historyFor && <PayslipHistory s={historyFor} onClose={() => setHistoryFor(null)} />}
+      <ConfirmDialog
+        open={pendingTab !== null}
+        title="Discard unsaved attendance?"
+        description="Changing the tab will discard unsaved staff attendance changes."
+        confirmLabel="Discard"
+        destructive
+        onCancel={() => setPendingTab(null)}
+        onConfirm={() => {
+          if (pendingTab) setTab(pendingTab);
+          setAttendanceDirty(false);
+          setPendingTab(null);
+        }}
+      />
       <ConfirmDialog
         open={deleteTarget !== null}
         title="Delete staff?"
@@ -1074,22 +1101,105 @@ function PayslipHistory({ s, onClose }: { s: StaffRecord; onClose: () => void })
   );
 }
 
-function StaffAttendance({ staff }: { staff: StaffRecord[] }) {
+function StaffAttendance({
+  staff,
+  onDirtyChange,
+  onSavingChange,
+}: {
+  staff: StaffRecord[];
+  onDirtyChange: (dirty: boolean) => void;
+  onSavingChange: (saving: boolean) => void;
+}) {
   const [date, setDate] = useState(todayIso());
-  const [marks, setMarks] = useState<Record<string, StaffStatus>>(() =>
-    Object.fromEntries(staff.map((s) => [s.id, "Present"])),
-  );
+  const [marks, setMarks] = useState<Record<string, StaffStatus>>({});
   const [saved, setSaved] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [pendingDate, setPendingDate] = useState<string | null>(null);
+
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
+  useEffect(() => onSavingChange(saving), [saving, onSavingChange]);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setLoadError("");
+    setError("");
+    loadStaffAttendance(date)
+      .then((previous) => {
+        if (!active) return;
+        setMarks(Object.fromEntries(staff.map((s) => [s.id, previous[s.id] ?? "Present"])));
+        setDirty(false);
+      })
+      .catch((cause) => {
+        if (active) setLoadError(errMsg(cause));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [date, staff, retry]);
+
+  const save = async () => {
+    if (savingRef.current || loading || loadError || staff.length === 0) return;
+    savingRef.current = true;
+    setSaving(true);
+    setError("");
+    try {
+      await saveStaffAttendance(date, marks);
+      setSaved(true);
+      setDirty(false);
+    } catch (cause) {
+      setError(errMsg(cause));
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
   return (
     <>
+      {loadError && (
+        <p role="alert" className="text-sm text-pending">
+          {loadError}{" "}
+          <button type="button" onClick={() => setRetry((n) => n + 1)}>
+            Retry
+          </button>
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="text-sm text-pending">
+          {error}
+        </p>
+      )}
+      {dirty && (
+        <p role="status" className="text-sm text-pending">
+          Unsaved staff attendance changes
+        </p>
+      )}
+      <p className="text-[12px] text-muted-foreground">
+        Staff attendance is saved separately; profile totals and salary deductions are not updated
+        automatically.
+      </p>
       <div className="flex gap-2">
         <input
           type="date"
           className={inputCls}
           value={date}
+          disabled={loading || saving}
           onChange={(e) => {
-            setDate(e.target.value);
-            setSaved(false);
+            if (!e.target.value) return;
+            if (dirty) setPendingDate(e.target.value);
+            else {
+              setDate(e.target.value);
+              setSaved(false);
+            }
           }}
           aria-label="Date"
         />
@@ -1097,12 +1207,15 @@ function StaffAttendance({ staff }: { staff: StaffRecord[] }) {
           onClick={() => {
             setMarks(Object.fromEntries(staff.map((s) => [s.id, "Present"])));
             setSaved(false);
+            setDirty(true);
           }}
+          disabled={loading || saving || !!loadError}
           className="h-11 shrink-0 rounded-[12px] bg-income-soft px-3 text-[12px] font-bold text-income"
         >
           All Present
         </button>
       </div>
+      {loading && <p className="text-sm text-muted-foreground">Loading staff attendance…</p>}
       <div className="record-grid gap-2.5">
         {staff.map((s) => (
           <Card key={s.id} className="p-3">
@@ -1116,9 +1229,11 @@ function StaffAttendance({ staff }: { staff: StaffRecord[] }) {
                 <button
                   key={st}
                   aria-pressed={marks[s.id] === st}
+                  disabled={loading || saving || !!loadError}
                   onClick={() => {
-                    setMarks({ ...marks, [s.id]: st });
+                    setMarks((current) => ({ ...current, [s.id]: st }));
                     setSaved(false);
+                    setDirty(true);
                   }}
                   className={`h-11 rounded-[10px] text-[11.5px] font-bold ${marks[s.id] === st ? markCls[st] : "bg-muted text-muted-foreground"}`}
                 >
@@ -1129,9 +1244,26 @@ function StaffAttendance({ staff }: { staff: StaffRecord[] }) {
           </Card>
         ))}
       </div>
-      <PrimaryButton className="w-full" onClick={() => setSaved(true)}>
-        {saved ? "✓ Staff attendance saved" : "Save Staff Attendance"}
+      <PrimaryButton
+        className="w-full"
+        disabled={loading || saving || !!loadError || !staff.length}
+        onClick={() => void save()}
+      >
+        {saving ? "Saving…" : saved ? "✓ Staff attendance saved" : "Save Staff Attendance"}
       </PrimaryButton>
+      <ConfirmDialog
+        open={pendingDate !== null}
+        title="Discard unsaved attendance?"
+        description="Changing the date will discard unsaved staff attendance changes."
+        confirmLabel="Discard"
+        destructive
+        onCancel={() => setPendingDate(null)}
+        onConfirm={() => {
+          if (pendingDate) setDate(pendingDate);
+          setPendingDate(null);
+          setSaved(false);
+        }}
+      />
     </>
   );
 }
