@@ -1,0 +1,16 @@
+FROM public.ecr.aws/awsguru/aws-lambda-adapter:1.1.0 AS adapter
+
+FROM eclipse-temurin:21-jre
+ARG SERVICE
+COPY --from=adapter /lambda-adapter /opt/extensions/lambda-adapter
+WORKDIR /app
+COPY services/${SERVICE}/target/${SERVICE}-0.0.1-SNAPSHOT-exec.jar app.jar
+
+ENV PORT=8080 \
+    AWS_LWA_READINESS_CHECK_PATH=/api/public/health \
+    AWS_LWA_ASYNC_INIT=true \
+    SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=2 \
+    SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=0
+
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "app.jar"]

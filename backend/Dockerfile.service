@@ -1,0 +1,22 @@
+FROM maven:3.9-eclipse-temurin-21 AS build
+ARG SERVICE
+WORKDIR /app
+
+COPY pom.xml .
+COPY common ./common
+COPY services ./services
+
+RUN mvn -B -q -pl services/${SERVICE} -am clean package -DskipTests
+
+FROM eclipse-temurin:21-jre
+ARG SERVICE
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+
+COPY --from=build /app/services/${SERVICE}/target/*-exec.jar app.jar
+
+ENV SERVICE_NAME=${SERVICE}
+EXPOSE 8080
+
+ENTRYPOINT ["java", "-jar", "app.jar"]

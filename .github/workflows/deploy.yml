@@ -143,20 +143,22 @@ jobs:
           set -o pipefail
           ./mvnw --batch-mode --no-transfer-progress clean verify 2>&1 | tee backend-test.log
 
-      - name: Prepare backend JAR
+      - name: Prepare microservice JARs
         if: success()
         working-directory: backend
         run: |
           mkdir -p ../backend-artifact
 
-          JAR_FILE="$(find target -maxdepth 1 -type f -name '*.jar' ! -name '*.original' -print -quit)"
+          for jar in services/*/target/*-exec.jar; do
+            name="$(basename "$(dirname "$(dirname "$jar")")")"
+            cp "$jar" "../backend-artifact/${name}.jar"
+          done
 
-          if [[ -z "$JAR_FILE" ]]; then
-            echo "ERROR: Backend JAR not found"
+          if [[ "$(ls ../backend-artifact | wc -l)" -ne 8 ]]; then
+            echo "ERROR: Expected 8 service JARs"
+            ls ../backend-artifact
             exit 1
           fi
-
-          cp "$JAR_FILE" ../backend-artifact/app.jar
 
       - name: Upload backend diagnostics
         if: always()
@@ -165,7 +167,7 @@ jobs:
           name: school-crm-backend-diagnostics
           path: |
             backend/backend-test.log
-            backend/target/surefire-reports/
+            backend/**/target/surefire-reports/
           if-no-files-found: warn
           retention-days: 14
 
@@ -174,7 +176,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: school-crm-backend
-          path: backend-artifact/app.jar
+          path: backend-artifact/*.jar
           if-no-files-found: error
           retention-days: 7
 
