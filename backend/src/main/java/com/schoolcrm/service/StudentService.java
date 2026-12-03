@@ -153,6 +153,10 @@ public class StudentService {
         student.setDateOfBirth(request.getDateOfBirth());
         student.setJoiningDate(request.getJoiningDate());
         student.setStatus(request.getStatus());
+        if (request.getGender() != null) student.setGender(request.getGender().trim());
+        if (request.getAdmissionNumber() != null) student.setAdmissionNumber(request.getAdmissionNumber().trim());
+        if (request.getGuardianRelationship() != null) student.setGuardianRelationship(request.getGuardianRelationship().trim());
+        if (request.getNotes() != null) student.setNotes(request.getNotes().trim());
 
         student.setParentId(parent.getId());
         student.setParentName(parent.getName());
@@ -188,6 +192,10 @@ public class StudentService {
         response.setClassName(student.getClassName());
         response.setDateOfBirth(student.getDateOfBirth());
         response.setJoiningDate(student.getJoiningDate());
+        response.setGender(student.getGender());
+        response.setAdmissionNumber(student.getAdmissionNumber());
+        response.setGuardianRelationship(student.getGuardianRelationship());
+        response.setNotes(student.getNotes());
         response.setStatus(student.getStatus());
         response.setParentId(student.getParentId());
 

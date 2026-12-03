@@ -54,6 +54,10 @@ class StudentParentTransactionTest {
         request.setStatus("Active");
         request.setParentDetails(new StudentRequest.ParentDetails(
                 " Test parent ", "9876543210", "", "a@example.com", "Main Street"));
+        request.setGender(" Girl ");
+        request.setAdmissionNumber(" ADM-123 ");
+        request.setGuardianRelationship(" Mother ");
+        request.setNotes(" Initial notes ");
         StudentResponse saved = service.createStudent(request);
         try {
             StudentResponse reloaded = service.getStudentById(saved.getId());
@@ -62,6 +66,23 @@ class StudentParentTransactionTest {
             assertEquals("9876543210", reloaded.getPhone());
             assertEquals("a@example.com", reloaded.getParentEmail());
             assertEquals("Main Street", reloaded.getParentAddress());
+            assertEquals("Girl", reloaded.getGender());
+            assertEquals("ADM-123", reloaded.getAdmissionNumber());
+            assertEquals("Mother", reloaded.getGuardianRelationship());
+            assertEquals("Initial notes", reloaded.getNotes());
+
+            StudentRequest update = new StudentRequest();
+            update.setStudentName("Test student");
+            update.setStatus("Active");
+            update.setParentId(saved.getParentId());
+            update.setGender("Updated");
+            update.setNotes("");
+            service.updateStudent(saved.getId(), update);
+            StudentResponse updated = service.getStudentById(saved.getId());
+            assertEquals("Updated", updated.getGender());
+            assertEquals("", updated.getNotes());
+            assertEquals("ADM-123", updated.getAdmissionNumber());
+            assertEquals("Mother", updated.getGuardianRelationship());
         } finally {
             service.deleteStudent(saved.getId());
             parents.deleteById(saved.getParentId());

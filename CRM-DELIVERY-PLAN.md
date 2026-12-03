@@ -9,6 +9,7 @@ Work is being completed in small, reviewable phases on `master`. A module is onl
 - [x] Parent frontend data store uses authenticated API calls.
 - [x] Prevent deleting a parent while student records reference it.
 - [x] Student creation saves parent details and the student in one transaction, or links an existing parent without modifying shared contact details.
+- [x] Student gender, admission number, guardian relationship, and notes are persisted. Apply `backend/src/main/resources/db/manual/20261203_student_profile_fields.sql` before deploying the corresponding backend.
 - [ ] Complete backend/frontend automated integration tests for parent/student/attendance flows.
 
 ## Phase 2 — Fees, payments, and daycare billing
@@ -34,4 +35,5 @@ Work is being completed in small, reviewable phases on `master`. A module is onl
 ## Phase 6 — Production readiness and future architecture
 - [ ] Add database migrations, tenant/branch scoping, audit history, secure document storage, and deployment verification.
 - [ ] Add automated tests, mobile workflow checks, and operational documentation.
+- [ ] Enable the optional Lambda/CloudWatch health monitoring stack in `infrastructure/monitoring` after reviewing its plan, costs and alert subscription.
 - [ ] Keep parent portal, online payments, WhatsApp automation, PWA/mobile packaging, multi-branch, scheduled reports, and analytics as extensible follow-on capabilities.

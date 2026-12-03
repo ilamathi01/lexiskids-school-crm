@@ -84,6 +84,17 @@ class StudentDocumentPostgresTest {
     }
 
     @Test
+    void studentProfileMigrationIsRepeatableAndPreservesExistingRows() throws Exception {
+        String migration = new String(new ClassPathResource("db/manual/20261203_student_profile_fields.sql")
+                .getContentAsByteArray(), StandardCharsets.UTF_8);
+        transactions.executeWithoutResult(status -> jdbc.execute(migration));
+        jdbc.update("UPDATE crm_students SET gender = ?, notes = ? WHERE id = ?", "Test", "Notes", 7);
+        transactions.executeWithoutResult(status -> jdbc.execute(migration));
+        assertEquals("Test", jdbc.queryForObject("SELECT gender FROM crm_students WHERE id = 7", String.class));
+        assertEquals("Notes", jdbc.queryForObject("SELECT notes FROM crm_students WHERE id = 7", String.class));
+    }
+
+    @Test
     void persistsReplacementAndIsolatesOwners() throws Exception {
         MockMultipartFile first = new MockMultipartFile("file", "first.pdf", "application/pdf",
                 "%PDF-first".getBytes(StandardCharsets.UTF_8));

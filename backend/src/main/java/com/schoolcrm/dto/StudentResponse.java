@@ -14,6 +14,11 @@ public class StudentResponse {
     private LocalDate dateOfBirth;
     private LocalDate joiningDate;
 
+    private String gender;
+    private String admissionNumber;
+    private String guardianRelationship;
+    private String notes;
+
     private String status;
 
     private Long parentId;
@@ -73,6 +78,15 @@ public class StudentResponse {
     public void setJoiningDate(LocalDate joiningDate) {
         this.joiningDate = joiningDate;
     }
+
+    public String getGender() { return gender; }
+    public void setGender(String gender) { this.gender = gender; }
+    public String getAdmissionNumber() { return admissionNumber; }
+    public void setAdmissionNumber(String admissionNumber) { this.admissionNumber = admissionNumber; }
+    public String getGuardianRelationship() { return guardianRelationship; }
+    public void setGuardianRelationship(String guardianRelationship) { this.guardianRelationship = guardianRelationship; }
+    public String getNotes() { return notes; }
+    public void setNotes(String notes) { this.notes = notes; }
 
     public String getStatus() {
         return status;

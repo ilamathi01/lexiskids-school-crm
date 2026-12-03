@@ -96,7 +96,17 @@ export function StudentForm({
         className={inputCls}
         type={type}
         id={`student-${key}`}
-        maxLength={key === "name" ? 100 : key === "parent" ? 150 : undefined}
+        maxLength={
+          key === "name"
+            ? 100
+            : key === "parent"
+              ? 150
+              : key === "notes"
+                ? 4000
+                : ["gender", "admissionNumber", "guardianRelationship"].includes(key)
+                  ? 255
+                  : undefined
+        }
         value={form[key] ?? ""}
         onChange={(e) => updateText(key, e.target.value)}
         readOnly={

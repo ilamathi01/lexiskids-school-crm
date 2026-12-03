@@ -59,17 +59,30 @@ class DocumentApiSecurityTest {
         StudentResponse response = new StudentResponse();
         response.setParentId(8L);
         response.setParentName("Kavitha");
+        response.setGender("Girl");
+        response.setAdmissionNumber("ADM-123");
+        response.setGuardianRelationship("Mother");
+        response.setNotes("Notes");
         when(students.createStudent(any())).thenReturn(response);
         mvc.perform(post("/api/students").contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"studentName":"Meera","status":"Active",
+                        {"studentName":"Meera","status":"Active","gender":"Girl",
+                         "admissionNumber":"ADM-123","guardianRelationship":"Mother","notes":"Notes",
                          "parentDetails":{"name":"Kavitha","phone":"9876543210"}}
                         """).with(office))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.parentName").value("Kavitha"));
+                .andExpect(jsonPath("$.parentName").value("Kavitha"))
+                .andExpect(jsonPath("$.gender").value("Girl"))
+                .andExpect(jsonPath("$.admissionNumber").value("ADM-123"))
+                .andExpect(jsonPath("$.guardianRelationship").value("Mother"))
+                .andExpect(jsonPath("$.notes").value("Notes"));
         verify(students).createStudent(org.mockito.ArgumentMatchers.argThat(request ->
                 request.getParentId() == null && request.getParentDetails().name().equals("Kavitha")
-                        && request.getParentDetails().phone().equals("9876543210")));
+                        && request.getParentDetails().phone().equals("9876543210")
+                        && request.getGender().equals("Girl")
+                        && request.getAdmissionNumber().equals("ADM-123")
+                        && request.getGuardianRelationship().equals("Mother")
+                        && request.getNotes().equals("Notes")));
         mvc.perform(post("/api/students").contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"studentName":"Meera","status":"Active","parentDetails":{"name":" "}}

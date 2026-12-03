@@ -7,6 +7,10 @@ type StudentApiResponse = {
   className: Student["className"];
   dateOfBirth: string | null;
   joiningDate: string | null;
+  gender?: string | null;
+  admissionNumber?: string | null;
+  guardianRelationship?: string | null;
+  notes?: string | null;
   status: Student["status"];
   parentId: number;
   parentName?: string;
@@ -26,6 +30,10 @@ export type StudentCreateInput = {
   className: Student["className"];
   dob: string;
   joined: string;
+  gender?: string;
+  admissionNumber?: string;
+  guardianRelationship?: string;
+  notes?: string;
   parentId?: number | undefined;
   parentDetails?:
     | {
@@ -57,6 +65,10 @@ function mapApiStudent(dto: StudentApiResponse): Student {
     className: dto.className,
     dob: dto.dateOfBirth ?? "",
     joined: dto.joiningDate ?? "",
+    gender: dto.gender ?? "",
+    admissionNumber: dto.admissionNumber ?? "",
+    guardianRelationship: dto.guardianRelationship ?? "",
+    notes: dto.notes ?? "",
     parent: dto.parentName ?? "",
     phone: dto.phone ?? "",
     whatsapp: dto.whatsappNumber ?? "",
@@ -94,6 +106,10 @@ function toApiRequest(input: StudentCreateInput) {
     className: input.className,
     dateOfBirth: apiDate(input.dob),
     joiningDate: apiDate(input.joined),
+    gender: input.gender,
+    admissionNumber: input.admissionNumber,
+    guardianRelationship: input.guardianRelationship,
+    notes: input.notes,
     status: input.status,
     parentId: input.parentId,
     parentDetails: input.parentDetails,
@@ -115,6 +131,10 @@ function toCreateInput(student: Student, isNew: boolean): StudentCreateInput {
     className: student.className,
     dob: student.dob,
     joined: student.joined,
+    gender: student.gender ?? "",
+    admissionNumber: student.admissionNumber ?? "",
+    guardianRelationship: student.guardianRelationship ?? "",
+    notes: student.notes ?? "",
     parentId: student.parentId,
     parentDetails:
       student.parentId === undefined && isNew

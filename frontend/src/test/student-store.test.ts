@@ -117,4 +117,29 @@ describe("student saving", () => {
     );
     expect(apiRequest).not.toHaveBeenCalled();
   });
+
+  it("persists profile fields through creation and updates", async () => {
+    const fields = {
+      gender: "Girl",
+      admissionNumber: "ADM-123",
+      guardianRelationship: "Mother",
+      notes: "Notes",
+    };
+    vi.mocked(apiRequest).mockResolvedValue({
+      id: 25,
+      studentName: "Meera",
+      className: "LKG",
+      status: "Active",
+      parentId: 7,
+      ...fields,
+    });
+    const created = await saveStudent({ ...student, ...fields }, true);
+    expect(created).toMatchObject(fields);
+    expect(JSON.parse(String(vi.mocked(apiRequest).mock.calls[0]![1]?.body))).toMatchObject(fields);
+    await saveStudent({ ...created, notes: "" }, false);
+    expect(JSON.parse(String(vi.mocked(apiRequest).mock.calls[1]![1]?.body))).toMatchObject({
+      ...fields,
+      notes: "",
+    });
+  });
 });

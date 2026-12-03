@@ -46,6 +46,9 @@ jobs:
         working-directory: frontend
         run: CI=true npm test -- --run
 
+      - name: Test monitoring health probe
+        run: node --test infrastructure/monitoring/health.test.mjs
+
       - name: Add deployment commit marker
         run: |
           mkdir -p frontend/public

@@ -21,6 +21,18 @@ public class StudentRequest {
 
     private LocalDate joiningDate;
 
+    @Size(max = 255)
+    private String gender;
+
+    @Size(max = 255)
+    private String admissionNumber;
+
+    @Size(max = 255)
+    private String guardianRelationship;
+
+    @Size(max = 4000)
+    private String notes;
+
     @NotBlank(message = "Status is required")
     private String status;
 
@@ -84,6 +96,15 @@ public class StudentRequest {
     public void setJoiningDate(LocalDate joiningDate) {
         this.joiningDate = joiningDate;
     }
+
+    public String getGender() { return gender; }
+    public void setGender(String gender) { this.gender = gender; }
+    public String getAdmissionNumber() { return admissionNumber; }
+    public void setAdmissionNumber(String admissionNumber) { this.admissionNumber = admissionNumber; }
+    public String getGuardianRelationship() { return guardianRelationship; }
+    public void setGuardianRelationship(String guardianRelationship) { this.guardianRelationship = guardianRelationship; }
+    public String getNotes() { return notes; }
+    public void setNotes(String notes) { this.notes = notes; }
 
     public String getStatus() {
         return status;

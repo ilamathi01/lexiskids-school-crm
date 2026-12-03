@@ -33,6 +33,18 @@ public class Student {
     @Column(name = "joining_date")
     private LocalDate joiningDate;
 
+    @Column(name = "gender")
+    private String gender;
+
+    @Column(name = "admission_number")
+    private String admissionNumber;
+
+    @Column(name = "guardian_relationship")
+    private String guardianRelationship;
+
+    @Column(name = "notes", columnDefinition = "text")
+    private String notes;
+
     @Column(name = "status")
     private String status;
 
@@ -110,6 +122,15 @@ public class Student {
     public void setJoiningDate(LocalDate joiningDate) {
         this.joiningDate = joiningDate;
     }
+
+    public String getGender() { return gender; }
+    public void setGender(String gender) { this.gender = gender; }
+    public String getAdmissionNumber() { return admissionNumber; }
+    public void setAdmissionNumber(String admissionNumber) { this.admissionNumber = admissionNumber; }
+    public String getGuardianRelationship() { return guardianRelationship; }
+    public void setGuardianRelationship(String guardianRelationship) { this.guardianRelationship = guardianRelationship; }
+    public String getNotes() { return notes; }
+    public void setNotes(String notes) { this.notes = notes; }
 
     public String getStatus() {
         return status;
