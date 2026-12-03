@@ -22,3 +22,20 @@ React/Vite should run on a local origin such as `http://localhost:5173`; backend
 
 ## Build status
 I inspected the source and corrected the API shape/configuration issues listed above. A Maven build could not be completed in this environment because the Maven wrapper could not download Maven from Maven Central. Run `mvnw.cmd -DskipTests package` on your Windows machine with internet access to validate compilation, then fix any remaining compiler errors before deployment.
+
+# Lambda backend image (prototype)
+
+`Dockerfile.lambda` packages the Spring backend with the AWS Lambda Web Adapter.
+Build the executable JAR first, then build the image from the backend directory:
+
+```sh
+./mvnw -DskipTests package
+docker build --platform linux/amd64 -f Dockerfile.lambda -t school-crm-lambda .
+```
+
+This image is not a complete Lambda deployment. A local Lambda Runtime Interface
+Emulator test covered the health endpoint, authorization, and student create/read
+against isolated PostgreSQL. AWS Lambda and production traffic have not been
+tested. Do not cut over until the 10 MB upload flows, database
+networking and concurrency, secrets, frontend hosting, domain/TLS, monitoring,
+and rollback are implemented and verified.

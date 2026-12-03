@@ -35,5 +35,6 @@ Work is being completed in small, reviewable phases on `master`. A module is onl
 ## Phase 6 — Production readiness and future architecture
 - [ ] Add database migrations, tenant/branch scoping, audit history, secure document storage, and deployment verification.
 - [ ] Add automated tests, mobile workflow checks, and operational documentation.
-- [ ] Enable the optional Lambda/CloudWatch health monitoring stack in `infrastructure/monitoring` after reviewing its plan, costs and alert subscription.
+- [x] Deploy the Lambda/CloudWatch health monitoring stack in `infrastructure/monitoring`; email alerts require a confirmed SNS subscription.
+- [ ] Migrate the EC2-hosted frontend and backend to Lambda only after staging and end-to-end testing. `backend/Dockerfile.lambda` is a backend container prototype, not a deployment. The 10 MB upload workflows, database connectivity and connection limits, secrets, SSR frontend, domain/TLS, monitoring, costs, and rollback remain to be addressed before cutover.
 - [ ] Keep parent portal, online payments, WhatsApp automation, PWA/mobile packaging, multi-branch, scheduled reports, and analytics as extensible follow-on capabilities.

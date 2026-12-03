@@ -7,7 +7,8 @@ The dashboard also shows RDS free storage. Lambda logs are retained for 14 days.
 The Spring application remains on EC2; this Lambda is only a health probe.
 
 The SNS topic has **no subscription by default**. To receive alerts, add an email
-subscription in the AWS SNS console and confirm the email. Until confirmation,
+subscription to `lexiskids-monitoring-alerts` in the AWS SNS console in the
+deployment region and confirm the email. Until confirmation,
 alarms are visible in CloudWatch but no email is delivered. The probe does not test
 authenticated workflows or individual business transactions.
 
