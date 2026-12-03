@@ -1,11 +1,20 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { loadStudents, saveStudent } from "@/lib/student-store";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { deleteStudent, loadStudents, saveStudent } from "@/lib/student-store";
 import { Search, Phone, MessageCircle, FileText, Pencil } from "lucide-react";
 import { classes, type ClassName, type Student } from "@/data/students";
-import { Avatar, Card, Chip, PageHeader, PrimaryButton, StatusPill } from "@/components/shell/ui";
+import {
+  Avatar,
+  Card,
+  Chip,
+  ConfirmDialog,
+  PageHeader,
+  PrimaryButton,
+  StatusPill,
+} from "@/components/shell/ui";
 import { StudentForm } from "./StudentForm";
 import { StudentDocuments } from "./StudentDocuments";
 import { toast } from "sonner";
+import { getCurrentRole } from "@/lib/role-permissions";
 
 export function StudentsModule() {
   const [students, setStudents] = useState<Student[]>([]);
@@ -59,7 +68,19 @@ export function StudentsModule() {
     toast.success("Student saved successfully");
   };
   if (selected)
-    return <StudentProfile s={selected} onBack={() => setSelected(null)} onSave={persist} />;
+    return (
+      <StudentProfile
+        s={selected}
+        onBack={() => setSelected(null)}
+        onSave={persist}
+        onDelete={async () => {
+          await deleteStudent(selected.id);
+          setStudents((current) => current.filter((student) => student.id !== selected.id));
+          setSelected(null);
+          toast.success("Student deleted successfully");
+        }}
+      />
+    );
 
   return (
     <>
@@ -165,18 +186,26 @@ function StudentProfile({
   s,
   onBack,
   onSave,
+  onDelete,
 }: {
   s: Student;
   onBack: () => void;
   onSave: (s: Student) => Promise<void>;
+  onDelete: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const deletingRef = useRef(false);
+  const isAdmin = getCurrentRole() === "ADMIN";
   const tel = s.phone.replace(/\D/g, "");
   return (
     <>
       <PageHeader
         title="Student profile"
-        onBack={onBack}
+        onBack={() => {
+          if (!deletingRef.current) onBack();
+        }}
         action={
           <PrimaryButton onClick={() => setEditing(true)} className="flex items-center gap-2">
             <Pencil className="h-4 w-4" />
@@ -211,6 +240,17 @@ function StudentProfile({
             </a>
           </div>
         </Card>
+        {isAdmin ? (
+          <PrimaryButton
+            variant="ghost"
+            className="w-full border border-pending text-pending"
+            onClick={() => setConfirmDelete(true)}
+          >
+            Delete Student
+          </PrimaryButton>
+        ) : (
+          <p className="text-[12px] text-muted-foreground">Only an admin can delete students.</p>
+        )}
         <div className="record-grid gap-3">
           <Section title="Student details">
             <Row k="Class" v={s.className} />
@@ -275,6 +315,31 @@ function StudentProfile({
           }}
         />
       )}
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete student?"
+        description={`Delete ${s.name}? Parent details will be kept. Students with linked attendance, fees, payments or documents cannot be deleted.`}
+        confirmLabel="Delete"
+        destructive
+        busy={deleting}
+        onCancel={() => {
+          if (!deletingRef.current) setConfirmDelete(false);
+        }}
+        onConfirm={async () => {
+          if (deletingRef.current) return;
+          deletingRef.current = true;
+          setDeleting(true);
+          try {
+            await onDelete();
+          } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Could not delete student.");
+            setConfirmDelete(false);
+          } finally {
+            deletingRef.current = false;
+            setDeleting(false);
+          }
+        }}
+      />
     </>
   );
 }

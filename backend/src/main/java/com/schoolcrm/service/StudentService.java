@@ -9,6 +9,7 @@ import com.schoolcrm.dto.StudentRequest;
 import com.schoolcrm.dto.StudentResponse;
 import com.schoolcrm.entity.Parent;
 import com.schoolcrm.entity.Student;
+import com.schoolcrm.exception.StudentInUseException;
 import com.schoolcrm.repository.ParentRepository;
 import com.schoolcrm.repository.StudentRepository;
 
@@ -75,7 +76,12 @@ public class StudentService {
     }
 
     public void deleteStudent(Long id) {
-        studentRepository.delete(findStudent(id));
+        Student student = studentRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new StudentNotFoundException("Student not found: " + id));
+        if (!fromJson(student.getDocumentsJson()).isEmpty() || studentRepository.hasLinkedRecords(id)) {
+            throw new StudentInUseException();
+        }
+        studentRepository.delete(student);
     }
 
     @Transactional(readOnly = true)

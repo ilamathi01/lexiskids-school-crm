@@ -37,9 +37,7 @@ public class AttendanceService {
     public Attendance save(Attendance attendance) {
         attendance.setId(null);
         validate(attendance);
-        if (!studentRepository.existsById(attendance.getStudentId())) {
-            throw new IllegalArgumentException("Student not found: " + attendance.getStudentId());
-        }
+        requireStudent(attendance.getStudentId());
         return repository.save(attendance);
     }
 
@@ -63,14 +61,14 @@ public class AttendanceService {
             if (!studentIds.add(mark.getStudentId())) {
                 throw new IllegalArgumentException("Duplicate student in attendance register: " + mark.getStudentId());
             }
+        }
+        studentIds.stream().sorted().forEach(this::requireStudent);
+
+        for (ClassAttendanceRequest.Mark mark : request.getRecords()) {
             String status = mark.getStatus() == null ? "" : mark.getStatus().trim().toUpperCase(Locale.ROOT);
             if (!VALID_STATUSES.contains(status)) {
                 throw new IllegalArgumentException("Attendance status must be Present, Absent, Leave or Late");
             }
-            if (!studentRepository.existsById(mark.getStudentId())) {
-                throw new IllegalArgumentException("Student not found: " + mark.getStudentId());
-            }
-
             Attendance attendance = repository
                     .findByAttendanceDateAndClassNameAndStudentId(
                             request.getDate(), className, mark.getStudentId())
@@ -88,6 +86,8 @@ public class AttendanceService {
 
     @Transactional
     public Attendance update(Long id, Attendance data) {
+        validate(data);
+        requireStudent(data.getStudentId());
         Attendance current = getById(id);
         current.setAttendanceDate(data.getAttendanceDate());
         current.setRemarks(data.getRemarks());
@@ -96,10 +96,6 @@ public class AttendanceService {
         current.setClassName(data.getClassName());
         current.setCheckInTime(data.getCheckInTime());
         current.setCheckOutTime(data.getCheckOutTime());
-        validate(current);
-        if (!studentRepository.existsById(current.getStudentId())) {
-            throw new IllegalArgumentException("Student not found: " + current.getStudentId());
-        }
         return repository.save(current);
     }
 
@@ -124,5 +120,10 @@ public class AttendanceService {
         if (!VALID_STATUSES.contains(a.getStatus().trim().toUpperCase(Locale.ROOT))) {
             throw new IllegalArgumentException("Attendance status must be Present, Absent, Leave or Late");
         }
+    }
+
+    private void requireStudent(Long studentId) {
+        studentRepository.findByIdForUpdate(studentId)
+                .orElseThrow(() -> new IllegalArgumentException("Student not found: " + studentId));
     }
 }

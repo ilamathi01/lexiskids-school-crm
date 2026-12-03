@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.jdbc.Sql;
 
 @EnabledIfEnvironmentVariable(named = "PARENT_TEST_DATABASE_URL", matches = ".+")
 @SpringBootTest(properties = {
@@ -23,6 +24,7 @@ import org.springframework.test.context.DynamicPropertySource;
         "spring.mail.username=",
         "spring.mail.password="
 })
+@Sql(scripts = "classpath:db/manual/20261203_student_documents.sql")
 class StudentParentTransactionTest {
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {

@@ -3,6 +3,7 @@ package com.schoolcrm.service;
 
 import com.schoolcrm.entity.Fee;
 import com.schoolcrm.repository.FeeRepository;
+import com.schoolcrm.repository.StudentRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
@@ -12,9 +13,11 @@ import java.util.List;
 public class FeeService {
 
     private final FeeRepository repository;
+    private final StudentRepository students;
 
-    public FeeService(FeeRepository repository) {
+    public FeeService(FeeRepository repository, StudentRepository students) {
         this.repository = repository;
+        this.students = students;
     }
 
     public List<Fee> getAll() {
@@ -34,6 +37,7 @@ public class FeeService {
     public Fee create(Fee fee) {
         fee.setId(null);
         validate(fee);
+        requireStudent(fee.getStudentId());
         if (fee.getPaidAmount() == null) {
             fee.setPaidAmount(BigDecimal.ZERO);
         }
@@ -46,6 +50,8 @@ public class FeeService {
 
     @Transactional
     public Fee update(Long id, Fee input) {
+        validate(input);
+        requireStudent(input.getStudentId());
         Fee fee = getById(id);
         fee.setActivity(input.getActivity());
         fee.setDiscount(input.getDiscount());
@@ -55,7 +61,6 @@ public class FeeService {
         fee.setTermOrMonth(input.getTermOrMonth());
         fee.setTotalAmount(input.getTotalAmount());
         fee.setStudentId(input.getStudentId());
-        validate(fee);
         updateStatus(fee);
         return repository.save(fee);
     }
@@ -79,6 +84,11 @@ public class FeeService {
         if (fee.getDiscount() != null && fee.getDiscount().signum() < 0) {
             throw new IllegalArgumentException("discount cannot be negative");
         }
+    }
+
+    private void requireStudent(Long studentId) {
+        students.findByIdForUpdate(studentId)
+                .orElseThrow(() -> new IllegalArgumentException("Student not found: " + studentId));
     }
 
     private void updateStatus(Fee fee) {

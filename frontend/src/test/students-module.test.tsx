@@ -1,17 +1,21 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Student } from "@/data/students";
 import { StudentsModule } from "@/components/students/Students";
 import { StudentForm } from "@/components/students/StudentForm";
 import { loadParents } from "@/lib/parent-store";
-import { loadStudents, saveStudent } from "@/lib/student-store";
+import { deleteStudent, loadStudents, saveStudent } from "@/lib/student-store";
+import { toast } from "sonner";
 
 vi.mock("@/lib/student-store", () => ({
   loadStudents: vi.fn(),
   saveStudent: vi.fn(),
+  deleteStudent: vi.fn(),
 }));
 
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/components/students/StudentDocuments", () => ({ StudentDocuments: () => null }));
 vi.mock("@/lib/parent-store", () => ({
   loadParents: vi.fn(),
 }));
@@ -38,6 +42,8 @@ describe("Students module", () => {
     window.sessionStorage.clear();
     vi.mocked(loadStudents).mockReset();
     vi.mocked(saveStudent).mockReset().mockResolvedValue(sampleStudent);
+    vi.mocked(deleteStudent).mockReset();
+    vi.mocked(toast.error).mockClear();
     vi.mocked(loadParents)
       .mockReset()
       .mockResolvedValue([
@@ -62,6 +68,72 @@ describe("Students module", () => {
     render(<StudentsModule />);
 
     expect(await screen.findByText("Riya Sharma")).toBeInTheDocument();
+  });
+
+  it("deletes only after confirmation and preserves the list on cancellation", async () => {
+    sessionStorage.setItem("schoolCrmRole", "ADMIN");
+    vi.mocked(loadStudents).mockResolvedValue([sampleStudent]);
+    vi.mocked(deleteStudent).mockResolvedValue();
+    render(<StudentsModule />);
+    fireEvent.click(await screen.findByRole("button", { name: /Riya Sharma/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete Student" }));
+    let dialog = screen.getByRole("dialog", { name: "Delete student?" });
+    expect(deleteStudent).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByText("Cancel"));
+    expect(screen.getByText("Riya Sharma")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Student" }));
+    dialog = screen.getByRole("dialog", { name: "Delete student?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(deleteStudent).toHaveBeenCalledWith("24"));
+    await waitFor(() => expect(screen.queryByText("Riya Sharma")).not.toBeInTheDocument());
+  });
+
+  it("keeps the profile and displays a deletion error", async () => {
+    sessionStorage.setItem("schoolCrmRole", "ADMIN");
+    vi.mocked(loadStudents).mockResolvedValue([sampleStudent]);
+    vi.mocked(deleteStudent).mockRejectedValue(new Error("Linked records"));
+    render(<StudentsModule />);
+    fireEvent.click(await screen.findByRole("button", { name: /Riya Sharma/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete Student" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Delete student?" })).getByRole("button", {
+        name: "Delete",
+      }),
+    );
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Linked records"));
+    expect(screen.getByText("Riya Sharma")).toBeInTheDocument();
+  });
+
+  it("prevents duplicate deletion submissions", async () => {
+    sessionStorage.setItem("schoolCrmRole", "ADMIN");
+    vi.mocked(loadStudents).mockResolvedValue([sampleStudent]);
+    let finish: () => void = () => {};
+    vi.mocked(deleteStudent).mockReturnValue(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    render(<StudentsModule />);
+    fireEvent.click(await screen.findByRole("button", { name: /Riya Sharma/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete Student" }));
+    const button = within(screen.getByRole("dialog", { name: "Delete student?" })).getByRole(
+      "button",
+      { name: "Delete" },
+    );
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(deleteStudent).toHaveBeenCalledTimes(1);
+    finish();
+    await waitFor(() => expect(screen.queryByText("Riya Sharma")).not.toBeInTheDocument());
+  });
+
+  it("does not offer deletion to non-admin users", async () => {
+    sessionStorage.setItem("schoolCrmRole", "OFFICE");
+    vi.mocked(loadStudents).mockResolvedValue([sampleStudent]);
+    render(<StudentsModule />);
+    fireEvent.click(await screen.findByRole("button", { name: /Riya Sharma/ }));
+    expect(screen.queryByRole("button", { name: "Delete Student" })).not.toBeInTheDocument();
+    expect(screen.getByText("Only an admin can delete students.")).toBeInTheDocument();
   });
 
   it("shows a load error instead of falling back to local student data", async () => {

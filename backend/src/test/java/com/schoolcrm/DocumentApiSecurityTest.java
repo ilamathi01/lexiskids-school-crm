@@ -4,8 +4,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -21,6 +23,7 @@ import com.schoolcrm.controller.PrivateFileController;
 import com.schoolcrm.controller.StudentDocumentController;
 import com.schoolcrm.controller.StudentController;
 import com.schoolcrm.dto.StudentResponse;
+import com.schoolcrm.exception.StudentInUseException;
 import com.schoolcrm.service.PayslipService;
 import com.schoolcrm.service.PrivateFileService;
 import com.schoolcrm.service.StudentDocumentService;
@@ -51,6 +54,20 @@ class DocumentApiSecurityTest {
     private PayslipService payslips;
     @MockitoBean
     private StudentService students;
+
+    @Test
+    void onlyAdminCanDeleteAndLinkedRecordsReturnConflict() throws Exception {
+        var admin = jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+        var office = jwt().authorities(new SimpleGrantedAuthority("ROLE_OFFICE"));
+        var teacher = jwt().authorities(new SimpleGrantedAuthority("ROLE_TEACHER"));
+        mvc.perform(delete("/api/students/7").with(office)).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/students/7").with(teacher)).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/students/7").with(admin)).andExpect(status().isNoContent());
+        doThrow(new StudentInUseException()).when(students).deleteStudent(8L);
+        mvc.perform(delete("/api/students/8").with(admin))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("linked")));
+    }
 
     @Test
     void studentCreationAcceptsParentDetailsAndValidatesParentName() throws Exception {
