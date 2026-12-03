@@ -10,3 +10,14 @@ target/
 **/.metadata/
 **/bin/
 
+# Terraform working data and local state
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+tfplan
+*.tfplan
+crash.log
+crash.*.log
+

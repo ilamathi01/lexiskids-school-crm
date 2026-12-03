@@ -1,6 +1,5 @@
 // Staff records are loaded from authenticated backend APIs. Sensitive fields are Admin-only.
 import { apiRequest } from "@/api";
-import type { Json } from "@/integrations/supabase/types";
 import { workingDays, type Staff } from "@/data/staff";
 
 export type StaffDoc = { name: string; path: string };
@@ -122,8 +121,40 @@ type StaffApiRecord = {
   joinDate?: string | null;
   employmentType?: string | null;
   monthlySalary?: number | null;
+  photoPath?: string | null;
+  documentsJson?: string | null;
+  gender?: string | null;
+  qualification?: string | null;
+  allowances?: number | null;
+  bonus?: number | null;
+  advance?: number | null;
+  leaveDeduction?: number | null;
+  otherDeduction?: number | null;
+  bankName?: string | null;
+  bankAccount?: string | null;
+  ifsc?: string | null;
+  notes?: string | null;
   active: number;
 };
+
+function parseDocuments(value: string | null | undefined): StaffDoc[] {
+  if (!value) return [];
+  const parsed: unknown = JSON.parse(value);
+  if (!Array.isArray(parsed)) throw new Error("Invalid staff document data.");
+  return parsed.map((item: unknown) => {
+    if (
+      typeof item !== "object" ||
+      item === null ||
+      !("name" in item) ||
+      !("path" in item) ||
+      typeof item.name !== "string" ||
+      typeof item.path !== "string"
+    ) {
+      throw new Error("Invalid staff document data.");
+    }
+    return { name: item.name, path: item.path };
+  });
+}
 
 function mapApiStaff(row: StaffApiRecord): StaffRecord {
   return normalizeStaff(String(row.id), {
@@ -140,6 +171,19 @@ function mapApiStaff(row: StaffApiRecord): StaffRecord {
     emergencyContact: row.emergencyContact ?? "",
     employeeId: row.staffCode,
     employmentType: row.employmentType ?? "",
+    photoPath: row.photoPath ?? "",
+    documents: parseDocuments(row.documentsJson),
+    gender: row.gender ?? "",
+    qualification: row.qualification ?? "",
+    allowances: row.allowances ?? 0,
+    bonus: row.bonus ?? 0,
+    advance: row.advance ?? 0,
+    leaveDeduction: row.leaveDeduction ?? 0,
+    otherDeduction: row.otherDeduction ?? 0,
+    bankName: row.bankName ?? "",
+    bankAccount: row.bankAccount ?? "",
+    ifsc: row.ifsc ?? "",
+    notes: row.notes ?? "",
   });
 }
 
@@ -158,6 +202,19 @@ function staffPayload(staff: StaffRecord) {
     joinDate: staff.joined || null,
     employmentType: staff.employmentType || null,
     monthlySalary: staff.basic,
+    photoPath: staff.photoPath || null,
+    documentsJson: JSON.stringify(staff.documents),
+    gender: staff.gender,
+    qualification: staff.qualification,
+    allowances: staff.allowances,
+    bonus: staff.bonus,
+    advance: staff.advance,
+    leaveDeduction: staff.leaveDeduction,
+    otherDeduction: staff.otherDeduction,
+    bankName: staff.bankName,
+    bankAccount: staff.bankAccount,
+    ifsc: staff.ifsc,
+    notes: staff.notes,
     active: staff.status === "Active" ? 1 : 0,
   };
 }
@@ -220,36 +277,25 @@ export function newStaff(existing: StaffRecord[]): StaffRecord {
   });
 }
 
-export async function uploadStaffFile(staffId: string, file: File): Promise<string> {
-  if (file.size > 10 * 1024 * 1024) throw new Error("File must be 10 MB or smaller.");
-  const { supabase } = await import("@/integrations/supabase/client");
-  const { data: u } = await supabase.auth.getUser();
-  if (!u.user) throw new Error("Please sign in again.");
-  const path = `${u.user.id}/${staffId}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-  const { error } = await supabase.storage
-    .from("staff-files")
-    .upload(path, file, { upsert: false, ...(file.type ? { contentType: file.type } : {}) });
-  if (error) throw new Error(error.message);
-  return path;
+export async function uploadStaffFile(file: File, photo: boolean): Promise<string> {
+  if (file.size <= 0 || file.size > 10 * 1024 * 1024)
+    throw new Error("File must be non-empty and 10 MB or smaller.");
+  const form = new FormData();
+  form.append("file", file);
+  const result = await apiRequest<{ id: string }>(`/staff/files?photo=${photo}`, {
+    method: "POST",
+    body: form,
+  });
+  return result.id;
 }
 
 export async function staffFileUrl(path: string): Promise<string> {
-  const { supabase } = await import("@/integrations/supabase/client");
-  const { data, error } = await supabase.storage.from("staff-files").createSignedUrl(path, 600);
-  if (error || !data) throw new Error(error?.message ?? "Could not open file.");
-  return data.signedUrl;
+  const result = await apiRequest<{ url: string }>(`/staff/files/${encodeURIComponent(path)}/url`);
+  return result.url;
 }
 
 export async function listPayslips(staffId: string): Promise<Payslip[]> {
-  const { supabase } = await import("@/integrations/supabase/client");
-  const { data, error } = await supabase
-    .from("staff_payslips")
-    .select("*")
-    .eq("staff_id", staffId)
-    .order("month", { ascending: false })
-    .order("revision", { ascending: false });
-  if (error) throw new Error(error.message);
-  return (data ?? []) as unknown as Payslip[];
+  return apiRequest<Payslip[]>(`/staff/${encodeURIComponent(staffId)}/payslips`);
 }
 
 /** Creates the first payslip for a month, or a numbered correction when one already exists. */
@@ -258,23 +304,8 @@ export async function createPayslip(
   existingRevision: number,
   reason: string,
 ): Promise<Payslip> {
-  const { supabase } = await import("@/integrations/supabase/client");
-  const { data, error } = await supabase
-    .from("staff_payslips")
-    .insert({
-      staff_id: snapshot.staff.id,
-      month: snapshot.month,
-      revision: existingRevision + 1,
-      snapshot: snapshot as unknown as Json,
-      correction_reason: reason.trim(),
-    })
-    .select()
-    .single();
-  if (error)
-    throw new Error(
-      error.message.includes("duplicate")
-        ? "A payslip already exists for this month. Use correction."
-        : error.message,
-    );
-  return data as unknown as Payslip;
+  return apiRequest<Payslip>(`/staff/${encodeURIComponent(snapshot.staff.id)}/payslips`, {
+    method: "POST",
+    body: JSON.stringify({ snapshot, existingRevision, reason: reason.trim() }),
+  });
 }

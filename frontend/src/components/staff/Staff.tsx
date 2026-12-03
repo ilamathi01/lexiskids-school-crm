@@ -669,7 +669,7 @@ function EditStaff({
     setBusy(true);
     setError("");
     try {
-      const path = await uploadStaffFile(f.id, file);
+      const path = await uploadStaffFile(file, kind === "photo");
       if (kind === "photo") set("photoPath", path);
       else set("documents", [...f.documents, { name: file.name, path }]);
     } catch (e) {
@@ -705,7 +705,7 @@ function EditStaff({
           {f.photoPath ? "Replace photo" : "Upload photo"}
           <input
             type="file"
-            accept="image/*"
+            accept=".jpg,.jpeg,.png,.gif,.webp"
             className="sr-only"
             onChange={(e) => upload(e.target.files?.[0], "photo")}
           />

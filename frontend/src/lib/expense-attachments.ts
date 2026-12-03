@@ -1,38 +1,22 @@
-// Expense bill attachments stored in the private "expense-bills" storage bucket.
-// Files live under <userId>/<expenseId>/<fileName> so storage policies scope them to the owner.
-import { supabase } from "@/integrations/supabase/client";
+import { apiRequest } from "@/api";
 
-export const EXPENSE_BILLS_BUCKET = "expense-bills";
-
-const SAFE_NAME = /[^a-zA-Z0-9._-]/g;
-
-function safeFileName(name: string): string {
-  const cleaned = name.replace(SAFE_NAME, "_");
-  return cleaned.length ? cleaned : "bill";
-}
-
-/** Upload a bill file for an expense. Returns the storage path to save on the expense record. */
-export async function uploadExpenseBill(expenseId: string, file: File): Promise<string> {
-  const { data: userData, error: userError } = await supabase.auth.getUser();
-  if (userError || !userData.user) throw new Error("You must be signed in to attach a bill.");
-  const path = `${userData.user.id}/${expenseId}/${Date.now()}-${safeFileName(file.name)}`;
-  const { error } = await supabase.storage.from(EXPENSE_BILLS_BUCKET).upload(path, file, {
-    cacheControl: "3600",
-    ...(file.type ? { contentType: file.type } : {}),
-    upsert: false,
+export async function uploadExpenseBill(file: File): Promise<string> {
+  if (file.size <= 0 || file.size > 10 * 1024 * 1024)
+    throw new Error("File must be non-empty and 10 MB or smaller.");
+  const form = new FormData();
+  form.append("file", file);
+  const result = await apiRequest<{ id: string }>("/expenses/attachments", {
+    method: "POST",
+    body: form,
   });
-  if (error) throw new Error(error.message || "Upload failed.");
-  return path;
+  return result.id;
 }
 
-/** Create a short-lived signed URL so the owner can preview or download a bill. */
 export async function getExpenseBillUrl(path: string): Promise<string> {
-  const { data, error } = await supabase.storage
-    .from(EXPENSE_BILLS_BUCKET)
-    .createSignedUrl(path, 300);
-  if (error || !data?.signedUrl)
-    throw new Error(error?.message || "Could not open the attached file.");
-  return data.signedUrl;
+  const result = await apiRequest<{ url: string }>(
+    `/expenses/attachments/${encodeURIComponent(path)}/url`,
+  );
+  return result.url;
 }
 
 export function billKind(fileName: string): "image" | "pdf" | "other" {

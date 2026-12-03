@@ -3,6 +3,7 @@ package com.schoolcrm.entity;
 
 import jakarta.persistence.*;
 import java.time.LocalDate;
+import java.time.LocalTime;
 
 @Entity
 @Table(name = "CRM_CALENDAR_EVENT")
@@ -26,6 +27,15 @@ public class CalendarEvent {
 
     @Column(name = "EVENT_DATE", nullable = false)
     private LocalDate eventDate;
+
+    @Column(name = "END_DATE")
+    private LocalDate endDate;
+
+    @Column(name = "EVENT_TIME")
+    private LocalTime eventTime;
+
+    @Column(name = "LOCATION")
+    private String location;
 
     @Column(name = "EVENT_TYPE")
     private String eventType;
@@ -58,6 +68,30 @@ public class CalendarEvent {
 
     public void setEventDate(LocalDate eventDate) {
         this.eventDate = eventDate;
+    }
+
+    public LocalDate getEndDate() {
+        return endDate;
+    }
+
+    public void setEndDate(LocalDate endDate) {
+        this.endDate = endDate;
+    }
+
+    public LocalTime getEventTime() {
+        return eventTime;
+    }
+
+    public void setEventTime(LocalTime eventTime) {
+        this.eventTime = eventTime;
+    }
+
+    public String getLocation() {
+        return location;
+    }
+
+    public void setLocation(String location) {
+        this.location = location;
     }
 
     public String getEventType() {

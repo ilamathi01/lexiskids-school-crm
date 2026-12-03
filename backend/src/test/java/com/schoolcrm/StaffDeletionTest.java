@@ -48,4 +48,12 @@ class StaffDeletionTest {
         assertThrows(StaffNotFoundException.class, () -> service.deleteStaff(12L));
         verify(staff, never()).delete(any());
     }
+
+    @Test
+    void blocksDeletionWhenPayslipHistoryExists() {
+        when(staff.findById(12L)).thenReturn(Optional.of(new Staff()));
+        when(salaries.existsPayslipsByStaffId(12L)).thenReturn(true);
+        assertThrows(StaffInUseException.class, () -> service.deleteStaff(12L));
+        verify(staff, never()).delete(any());
+    }
 }

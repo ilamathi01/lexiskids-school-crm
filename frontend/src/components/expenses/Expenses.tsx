@@ -290,7 +290,7 @@ function ExpenseForm({
       let billPath = "";
       let billName = "";
       if (bill) {
-        billPath = await uploadExpenseBill(id, bill);
+        billPath = await uploadExpenseBill(bill);
         billName = bill.name;
       }
       await onSave({ ...f, amount: amt, id, billPath, billName });
@@ -376,7 +376,7 @@ function ExpenseForm({
           <span className="truncate">{bill ? bill.name : "Upload bill photo / PDF"}</span>
           <input
             type="file"
-            accept="image/*,application/pdf"
+            accept=".jpg,.jpeg,.png,.gif,.webp,.pdf"
             className="hidden"
             onChange={(e) => setBill(e.target.files?.[0] ?? null)}
           />

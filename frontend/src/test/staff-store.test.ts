@@ -1,6 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiRequest } from "@/api";
-import { addStaff, deleteStaff, loadStaff, newStaff, saveStaff } from "@/lib/staff-store";
+import {
+  addStaff,
+  createPayslip,
+  deleteStaff,
+  listPayslips,
+  loadStaff,
+  newStaff,
+  saveStaff,
+  staffFileUrl,
+  uploadStaffFile,
+} from "@/lib/staff-store";
 
 vi.mock("@/api", () => ({
   apiRequest: vi.fn(),
@@ -30,6 +40,10 @@ describe("backend staff store", () => {
         joinDate: "2020-06-01",
         employmentType: "FULL_TIME",
         monthlySalary: 28000,
+        allowances: 500,
+        bonus: 200,
+        photoPath: "file-id",
+        documentsJson: '[{"name":"ID.pdf","path":"doc-id"}]',
         active: 1,
       },
     ] as never);
@@ -46,6 +60,10 @@ describe("backend staff store", () => {
       role: "Lead Teacher",
       basic: 28000,
       status: "Active",
+      allowances: 500,
+      bonus: 200,
+      photoPath: "file-id",
+      documents: [{ name: "ID.pdf", path: "doc-id" }],
     });
   });
 
@@ -109,5 +127,45 @@ describe("backend staff store", () => {
     request.mockRejectedValueOnce(new Error("Staff has linked records"));
     await expect(deleteStaff("12")).rejects.toThrow("Staff has linked records");
     await expect(deleteStaff("T12")).rejects.toThrow("invalid ID");
+  });
+
+  it("uses backend private files and append-only payslip APIs", async () => {
+    const file = new File(["photo"], "photo.png", { type: "image/png" });
+    request.mockResolvedValueOnce({ id: "file-id" });
+    await expect(uploadStaffFile(file, true)).resolves.toBe("file-id");
+    expect(request).toHaveBeenLastCalledWith("/staff/files?photo=true", {
+      method: "POST",
+      body: expect.any(FormData),
+    });
+    request.mockResolvedValueOnce({ url: "signed-url" });
+    await expect(staffFileUrl("file-id")).resolves.toBe("signed-url");
+    expect(request).toHaveBeenLastCalledWith("/staff/files/file-id/url");
+
+    const snapshot = {
+      month: "2026-12",
+      paymentDate: "2026-12-03",
+      paymentMode: "Cash",
+      staff: { id: "12", name: "Rani", role: "Teacher", department: "", joined: "" },
+      salary: {
+        basic: 100,
+        allowances: 0,
+        bonus: 0,
+        attendanceDeduction: 0,
+        leaveDeduction: 0,
+        otherDeduction: 0,
+        advance: 0,
+      },
+      gross: 100,
+      totalDeductions: 0,
+      net: 100,
+    };
+    request.mockResolvedValueOnce([]);
+    await expect(listPayslips("12")).resolves.toEqual([]);
+    request.mockResolvedValueOnce({ revision: 1 });
+    await createPayslip(snapshot, 0, "");
+    expect(request).toHaveBeenLastCalledWith("/staff/12/payslips", {
+      method: "POST",
+      body: JSON.stringify({ snapshot, existingRevision: 0, reason: "" }),
+    });
   });
 });

@@ -28,6 +28,9 @@ public class Expense {
     @Column(name = "BILL_PATH")
     private String billPath;
 
+    @Column(name = "BILL_NAME")
+    private String billName;
+
     @Column(name = "CATEGORY", nullable = false)
     private String category;
 
@@ -57,6 +60,8 @@ public class Expense {
 
     public String getBillPath() { return billPath; }
     public void setBillPath(String billPath) { this.billPath = billPath; }
+    public String getBillName() { return billName; }
+    public void setBillName(String billName) { this.billName = billName; }
 
     public String getCategory() { return category; }
     public void setCategory(String category) { this.category = category; }

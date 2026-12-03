@@ -8,8 +8,8 @@ Work is being completed in small, reviewable phases on `master`. A module is onl
 - [x] Class attendance uses the authenticated API and backend persistence.
 - [x] Parent frontend data store uses authenticated API calls.
 - [x] Prevent deleting a parent while student records reference it.
-- [ ] Connect student form to parent CRUD/select flow and make its submit path async/API-backed.
-- [ ] Add and run backend/frontend automated tests for parent/student/attendance flows.
+- [x] Connect student form to parent selection and creation, and make its submit path async/API-backed.
+- [ ] Complete backend/frontend automated integration tests for parent/student/attendance flows.
 
 ## Phase 2 — Fees, payments, and daycare billing
 - [ ] Persist school fee structures, fee assignments, partial payments, discounts, balances, and receipts.
@@ -22,6 +22,10 @@ Work is being completed in small, reviewable phases on `master`. A module is onl
 
 ## Phase 4 — Staff, payroll, calendar, and expenses
 - [ ] Connect staff, attendance, leave, salary adjustments/payments, expenses, receipts, and calendar events to the backend.
+- [ ] Deploy the extended calendar API. Its additive schema migration has been applied to production. The user chose to switch without migrating existing Supabase events; those events will not appear in the backend calendar.
+- [ ] Deploy and verify the locally implemented Spring/S3 integrations for student documents, expense attachments, staff files, and payslips. The frontend Supabase dependency has been removed locally; no old Supabase data or files have been migrated.
+- [ ] Deploy and test authenticated upload and preview workflows. An encrypted production snapshot was restored to a private temporary database and the three additive migrations in `backend/src/main/resources/db/manual/` were verified there, then applied to production. The EC2 role's S3 upload and signed download were verified and `AWS_S3_BUCKET` and `AWS_REGION` were added to the backend service environment; they take effect after restart. Replaced and unreferenced objects remain in S3 and need an approved retention/cleanup process.
+- [ ] Complete and verify salary-payment persistence separately; payslip history is not a payment ledger.
 
 ## Phase 5 — Dashboard, reports, and access controls
 - [ ] Replace dashboard/sample metrics and reports with date-filtered backend aggregates.

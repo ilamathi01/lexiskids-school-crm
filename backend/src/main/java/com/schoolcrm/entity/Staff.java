@@ -77,6 +77,24 @@ public class Staff {
     @Column(name = "EMPLOYMENT_TYPE")
     private String employmentType;
 
+    @Column(name = "PHOTO_PATH")
+    private String photoPath;
+
+    @Column(name = "DOCUMENTS_JSON", columnDefinition = "TEXT")
+    private String documentsJson;
+
+    @Column(name = "UI_GENDER") private String gender;
+    @Column(name = "UI_QUALIFICATION") private String qualification;
+    @DecimalMin("0.0") @Column(name = "UI_ALLOWANCES", precision = 12, scale = 2) private BigDecimal allowances;
+    @DecimalMin("0.0") @Column(name = "UI_BONUS", precision = 12, scale = 2) private BigDecimal bonus;
+    @DecimalMin("0.0") @Column(name = "UI_ADVANCE", precision = 12, scale = 2) private BigDecimal advance;
+    @DecimalMin("0.0") @Column(name = "UI_LEAVE_DEDUCTION", precision = 12, scale = 2) private BigDecimal leaveDeduction;
+    @DecimalMin("0.0") @Column(name = "UI_OTHER_DEDUCTION", precision = 12, scale = 2) private BigDecimal otherDeduction;
+    @Column(name = "UI_BANK_NAME") private String bankName;
+    @Column(name = "UI_BANK_ACCOUNT") private String bankAccount;
+    @Column(name = "UI_IFSC") private String ifsc;
+    @Column(name = "UI_NOTES", length = 1000) private String notes;
+
     @DecimalMin(
         value = "0.0",
         message = "Salary cannot be negative"
@@ -160,6 +178,33 @@ public class Staff {
     public void setEmploymentType(String employmentType) {
         this.employmentType = employmentType;
     }
+
+    public String getPhotoPath() { return photoPath; }
+    public void setPhotoPath(String photoPath) { this.photoPath = photoPath; }
+    public String getDocumentsJson() { return documentsJson; }
+    public void setDocumentsJson(String documentsJson) { this.documentsJson = documentsJson; }
+    public String getGender() { return gender; }
+    public void setGender(String value) { gender = value; }
+    public String getQualification() { return qualification; }
+    public void setQualification(String value) { qualification = value; }
+    public BigDecimal getAllowances() { return allowances; }
+    public void setAllowances(BigDecimal value) { allowances = value; }
+    public BigDecimal getBonus() { return bonus; }
+    public void setBonus(BigDecimal value) { bonus = value; }
+    public BigDecimal getAdvance() { return advance; }
+    public void setAdvance(BigDecimal value) { advance = value; }
+    public BigDecimal getLeaveDeduction() { return leaveDeduction; }
+    public void setLeaveDeduction(BigDecimal value) { leaveDeduction = value; }
+    public BigDecimal getOtherDeduction() { return otherDeduction; }
+    public void setOtherDeduction(BigDecimal value) { otherDeduction = value; }
+    public String getBankName() { return bankName; }
+    public void setBankName(String value) { bankName = value; }
+    public String getBankAccount() { return bankAccount; }
+    public void setBankAccount(String value) { bankAccount = value; }
+    public String getIfsc() { return ifsc; }
+    public void setIfsc(String value) { ifsc = value; }
+    public String getNotes() { return notes; }
+    public void setNotes(String value) { notes = value; }
 
     public BigDecimal getMonthlySalary() {
         return monthlySalary;

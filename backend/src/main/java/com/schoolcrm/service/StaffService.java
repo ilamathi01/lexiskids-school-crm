@@ -139,6 +139,19 @@ public class StaffService {
         existing.setDateOfBirth(updated.getDateOfBirth());
         existing.setJoinDate(updated.getJoinDate());
         existing.setEmploymentType(updated.getEmploymentType());
+        if (updated.getPhotoPath() != null) existing.setPhotoPath(updated.getPhotoPath());
+        if (updated.getDocumentsJson() != null) existing.setDocumentsJson(updated.getDocumentsJson());
+        if (updated.getGender() != null) existing.setGender(updated.getGender());
+        if (updated.getQualification() != null) existing.setQualification(updated.getQualification());
+        if (updated.getAllowances() != null) existing.setAllowances(updated.getAllowances());
+        if (updated.getBonus() != null) existing.setBonus(updated.getBonus());
+        if (updated.getAdvance() != null) existing.setAdvance(updated.getAdvance());
+        if (updated.getLeaveDeduction() != null) existing.setLeaveDeduction(updated.getLeaveDeduction());
+        if (updated.getOtherDeduction() != null) existing.setOtherDeduction(updated.getOtherDeduction());
+        if (updated.getBankName() != null) existing.setBankName(updated.getBankName());
+        if (updated.getBankAccount() != null) existing.setBankAccount(updated.getBankAccount());
+        if (updated.getIfsc() != null) existing.setIfsc(updated.getIfsc());
+        if (updated.getNotes() != null) existing.setNotes(updated.getNotes());
         existing.setMonthlySalary(updated.getMonthlySalary());
         existing.setActive(updated.getActive());
 
@@ -162,7 +175,8 @@ public class StaffService {
 
         Staff existing = getStaffById(id);
 
-        if (salaryRepository.existsByStaffId(id) || teacherClassRepository.existsByStaffId(id)) {
+        if (salaryRepository.existsByStaffId(id) || salaryRepository.existsPayslipsByStaffId(id)
+                || teacherClassRepository.existsByStaffId(id)) {
             throw new StaffInUseException();
         }
         staffRepository.delete(existing);

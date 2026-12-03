@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Student } from "@/data/students";
 import { StudentsModule } from "@/components/students/Students";
 import { StudentForm } from "@/components/students/StudentForm";
-import { loadParents } from "@/lib/parent-store";
+import { createParent, loadParents } from "@/lib/parent-store";
 import { loadStudents, saveStudent } from "@/lib/student-store";
 
 vi.mock("@/lib/student-store", () => ({
@@ -13,6 +13,7 @@ vi.mock("@/lib/student-store", () => ({
 }));
 
 vi.mock("@/lib/parent-store", () => ({
+  createParent: vi.fn(),
   loadParents: vi.fn(),
 }));
 
@@ -38,6 +39,7 @@ describe("Students module", () => {
     window.sessionStorage.clear();
     vi.mocked(loadStudents).mockReset();
     vi.mocked(saveStudent).mockReset().mockResolvedValue(sampleStudent);
+    vi.mocked(createParent).mockReset();
     vi.mocked(loadParents)
       .mockReset()
       .mockResolvedValue([
@@ -118,5 +120,52 @@ describe("Students module", () => {
     );
     expect(await screen.findByText("Student profile")).toBeInTheDocument();
     expect(screen.getByText(/ID 25/)).toBeInTheDocument();
+  });
+
+  it("adds and selects a parent when no parents exist", async () => {
+    vi.mocked(loadParents).mockResolvedValue([]);
+    vi.mocked(createParent).mockResolvedValue({
+      id: 8,
+      name: "Kavitha",
+      phone: "9876543210",
+      whatsappNumber: "9876543210",
+      email: "",
+      address: "",
+    });
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(<StudentForm onClose={vi.fn()} onSave={onSave} />);
+
+    await screen.findByText(/No parents found/);
+    fireEvent.change(screen.getByLabelText("Student name"), { target: { value: "Meera" } });
+    fireEvent.click(screen.getByRole("button", { name: "+ Add Parent / Guardian" }));
+    fireEvent.change(screen.getByLabelText("New parent / guardian name"), {
+      target: { value: "Kavitha" },
+    });
+    fireEvent.change(screen.getByLabelText("New parent phone"), {
+      target: { value: "9876543210" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add Parent" }));
+    await waitFor(() => expect(screen.getByLabelText("Parent / guardian")).toHaveValue("8"));
+    fireEvent.click(screen.getByRole("button", { name: "Save Student" }));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "Meera", parentId: 8, parent: "Kavitha" }),
+      ),
+    );
+  });
+
+  it("shows a parent creation error and keeps the entered details", async () => {
+    vi.mocked(loadParents).mockResolvedValue([]);
+    vi.mocked(createParent).mockRejectedValue(new Error("Server unavailable"));
+    render(<StudentForm onClose={vi.fn()} onSave={vi.fn()} />);
+
+    await screen.findByText(/No parents found/);
+    fireEvent.click(screen.getByRole("button", { name: "+ Add Parent / Guardian" }));
+    fireEvent.change(screen.getByLabelText("New parent / guardian name"), {
+      target: { value: "Kavitha" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add Parent" }));
+    expect(await screen.findByText("Server unavailable")).toBeInTheDocument();
+    expect(screen.getByLabelText("New parent / guardian name")).toHaveValue("Kavitha");
   });
 });

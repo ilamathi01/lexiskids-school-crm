@@ -1,7 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { apiRequest } from "@/api";
 import type { Student } from "@/data/students";
 import { initialStudents } from "@/data/students";
-import { mergeStudentProfiles, validateStudentFile } from "@/lib/student-profile";
+import {
+  loadStudentDocuments,
+  mergeStudentProfiles,
+  studentDocumentUrl,
+  uploadStudentDocument,
+  validateStudentFile,
+} from "@/lib/student-profile";
+
+vi.mock("@/api", () => ({ apiRequest: vi.fn() }));
 
 const testStudent: Student = {
   id: "test-student-001",
@@ -20,6 +29,36 @@ const testStudent: Student = {
 };
 
 describe("student documents", () => {
+  beforeEach(() => vi.mocked(apiRequest).mockReset());
+
+  it("uses the backend for upload, listing and owner-authorized URLs", async () => {
+    const document = {
+      student_id: "7",
+      kind: "birth" as const,
+      file_name: "birth.pdf",
+      file_path: "student-documents/key",
+      content_type: "application/pdf",
+      file_size: 10,
+      uploaded_at: "2026-12-03T00:00:00Z",
+    };
+    vi.mocked(apiRequest)
+      .mockResolvedValueOnce(document)
+      .mockResolvedValueOnce([document])
+      .mockResolvedValueOnce({ url: "https://example.test/signed" });
+    const file = new File(["%PDF-test"], "birth.pdf", { type: "application/pdf" });
+
+    await expect(
+      uploadStudentDocument({ ...testStudent, id: "7" }, "birth", file),
+    ).resolves.toEqual(document);
+    expect(apiRequest).toHaveBeenNthCalledWith(1, "/students/7/documents/birth", {
+      method: "POST",
+      body: expect.any(FormData),
+    });
+    await expect(loadStudentDocuments("7")).resolves.toEqual([document]);
+    await expect(studentDocumentUrl(document)).resolves.toBe("https://example.test/signed");
+    expect(apiRequest).toHaveBeenLastCalledWith("/students/7/documents/birth/url");
+  });
+
   it("allows PDF, JPG, JPEG and PNG individually", () => {
     for (const [name, type] of [
       ["a.pdf", "application/pdf"],
@@ -81,7 +120,7 @@ describe("student documents", () => {
 
     expect(result).toHaveLength(1);
     expect(result[0]).toEqual(updated);
-    expect(result[0].id).toBe(original.id);
+    expect(result[0]?.id).toBe(original.id);
   });
 
   it("handles an empty initial student collection", () => {

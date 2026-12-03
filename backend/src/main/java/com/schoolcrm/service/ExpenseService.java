@@ -66,6 +66,10 @@ public class ExpenseService {
         validateExpense(updatedExpense);
 
         existing.setAmount(updatedExpense.getAmount());
+        if (updatedExpense.getBillName() != null
+                || !java.util.Objects.equals(existing.getBillPath(), updatedExpense.getBillPath())) {
+            existing.setBillName(updatedExpense.getBillName());
+        }
         existing.setBillPath(updatedExpense.getBillPath());
         existing.setCategory(updatedExpense.getCategory());
         existing.setDescription(updatedExpense.getDescription());

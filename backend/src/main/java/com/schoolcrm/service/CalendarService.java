@@ -33,7 +33,7 @@ public class CalendarService {
     }
 
     public List<CalendarEvent> getEventsByDate(LocalDate date) {
-        return calendarEventRepository.findByEventDate(date);
+        return getEventsBetween(date, date);
     }
 
     public List<CalendarEvent> getEventsBetween(
@@ -52,7 +52,7 @@ public class CalendarService {
             );
         }
 
-        return calendarEventRepository.findByEventDateBetween(
+        return calendarEventRepository.findOverlapping(
             startDate, endDate
         );
     }
@@ -70,6 +70,7 @@ public class CalendarService {
     @Transactional
     public CalendarEvent createEvent(CalendarEvent event) {
         validateEvent(event);
+        event.setId(null);
         return calendarEventRepository.save(event);
     }
 
@@ -86,6 +87,9 @@ public class CalendarService {
         existing.setDescription(updatedEvent.getDescription());
         existing.setEventDate(updatedEvent.getEventDate());
         existing.setEventType(updatedEvent.getEventType());
+        existing.setEndDate(updatedEvent.getEndDate());
+        existing.setEventTime(updatedEvent.getEventTime());
+        existing.setLocation(updatedEvent.getLocation());
 
         return calendarEventRepository.save(existing);
     }
@@ -114,6 +118,10 @@ public class CalendarService {
             throw new IllegalArgumentException(
                 "Event date is required"
             );
+        }
+
+        if (event.getEndDate() != null && event.getEndDate().isBefore(event.getEventDate())) {
+            throw new IllegalArgumentException("End date cannot be before event date");
         }
 
         event.setTitle(event.getTitle().trim());

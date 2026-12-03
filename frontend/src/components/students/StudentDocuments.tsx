@@ -39,7 +39,7 @@ export function StudentDocuments({ student }: { student: Student }) {
     setBusy(key);
     setError("");
     try {
-      const saved = await uploadStudentDocument(student, key, file, previous);
+      const saved = await uploadStudentDocument(student, key, file);
       setDocuments((current) => [...current.filter((d) => d.kind !== key), saved]);
       toast.success(previous ? "Document replaced successfully" : "Document uploaded successfully");
       setReplace(null);

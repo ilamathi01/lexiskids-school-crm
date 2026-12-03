@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { classes, type Student, type ClassName } from "@/data/students";
 import { Field, inputCls, PrimaryButton, Sheet } from "@/components/shell/ui";
-import { loadParents, type Parent } from "@/lib/parent-store";
+import { createParent, loadParents, type Parent } from "@/lib/parent-store";
 
 function inputDate(value: string) {
   return /^\d{2}\/\d{2}\/\d{4}$/.test(value)
@@ -45,6 +45,11 @@ export function StudentForm({
   const [parents, setParents] = useState<Parent[]>([]);
   const [parentsLoading, setParentsLoading] = useState(true);
   const [parentsError, setParentsError] = useState("");
+  const [addingParent, setAddingParent] = useState(false);
+  const [parentName, setParentName] = useState("");
+  const [parentPhone, setParentPhone] = useState("");
+  const [parentError, setParentError] = useState("");
+  const [parentBusy, setParentBusy] = useState(false);
   useEffect(() => {
     let active = true;
     loadParents()
@@ -61,6 +66,16 @@ export function StudentForm({
       active = false;
     };
   }, []);
+  const selectParent = (parent: Parent | undefined) => {
+    setForm((current) => ({
+      ...current,
+      parentId: parent?.id,
+      parent: parent?.name ?? "",
+      phone: parent?.phone ?? "",
+      whatsapp: parent?.whatsappNumber ?? "",
+    }));
+    setFieldErrors((current) => ({ ...current, parentId: "" }));
+  };
   const updateText = (key: string, value: string) => {
     setForm((current) => ({ ...current, [key]: value }));
     setFieldErrors((current) => ({ ...current, [key]: "" }));
@@ -83,13 +98,14 @@ export function StudentForm({
     <Sheet
       title={student ? "Edit Student" : "Add Student"}
       onClose={() => {
-        if (!busy) onClose();
+        if (!busy && !parentBusy) onClose();
       }}
     >
       <form
         className="space-y-3"
         onSubmit={async (e) => {
           e.preventDefault();
+          if (busy || parentBusy || addingParent) return;
           const errors: Record<string, string> = {};
           if (!form.name.trim()) errors.name = "Enter the student's name.";
           if (!form.parentId) errors.parentId = "Select a parent or guardian.";
@@ -172,14 +188,7 @@ export function StudentForm({
             }
             onChange={(e) => {
               const parent = parents.find((candidate) => String(candidate.id) === e.target.value);
-              setForm((current) => ({
-                ...current,
-                parentId: parent?.id,
-                parent: parent?.name ?? "",
-                phone: parent?.phone ?? "",
-                whatsapp: parent?.whatsappNumber ?? "",
-              }));
-              setFieldErrors((current) => ({ ...current, parentId: "" }));
+              selectParent(parent);
             }}
           >
             <option value="">
@@ -198,8 +207,94 @@ export function StudentForm({
         </Field>
         {!parentsLoading && !parentsError && parents.length === 0 && (
           <p role="alert" className="text-[13px] text-expense">
-            Add a parent or guardian before adding a student.
+            No parents found. Add a parent or guardian before saving the student.
           </p>
+        )}
+        {!addingParent ? (
+          <PrimaryButton
+            type="button"
+            variant="ghost"
+            className="w-full border border-border font-bold text-primary"
+            disabled={parentsLoading || Boolean(parentsError) || busy}
+            onClick={() => setAddingParent(true)}
+          >
+            + Add Parent / Guardian
+          </PrimaryButton>
+        ) : (
+          <div className="space-y-2 rounded-[12px] border border-border p-3">
+            <Field t="New parent / guardian name">
+              <input
+                className={inputCls}
+                value={parentName}
+                disabled={parentBusy}
+                onChange={(e) => setParentName(e.target.value)}
+              />
+            </Field>
+            <Field t="New parent phone">
+              <input
+                className={inputCls}
+                type="tel"
+                value={parentPhone}
+                disabled={parentBusy}
+                onChange={(e) => setParentPhone(e.target.value)}
+              />
+            </Field>
+            {parentError && (
+              <p role="alert" className="text-[13px] text-expense">
+                {parentError}
+              </p>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <PrimaryButton
+                type="button"
+                variant="ghost"
+                disabled={parentBusy}
+                onClick={() => {
+                  setAddingParent(false);
+                  setParentError("");
+                }}
+              >
+                Cancel
+              </PrimaryButton>
+              <PrimaryButton
+                type="button"
+                disabled={parentBusy}
+                onClick={async () => {
+                  if (!parentName.trim()) {
+                    setParentError("Enter the parent or guardian name.");
+                    return;
+                  }
+                  const digits = parentPhone.replace(/\D/g, "");
+                  if (digits && (digits.length < 10 || digits.length > 15)) {
+                    setParentError("Enter a valid phone number with 10 to 15 digits.");
+                    return;
+                  }
+                  setParentBusy(true);
+                  setParentError("");
+                  try {
+                    const parent = await createParent({
+                      name: parentName,
+                      phone: parentPhone,
+                      whatsappNumber: parentPhone,
+                      email: "",
+                      address: "",
+                    });
+                    setParents((current) => [...current, parent]);
+                    selectParent(parent);
+                    setAddingParent(false);
+                    setParentName("");
+                    setParentPhone("");
+                  } catch (err) {
+                    setParentError(err instanceof Error ? err.message : "Could not add parent.");
+                  } finally {
+                    setParentBusy(false);
+                  }
+                }}
+              >
+                {parentBusy ? "Adding…" : "Add Parent"}
+              </PrimaryButton>
+            </div>
+          </div>
         )}
         {text("guardianRelationship", "Guardian relationship")}
         {text("phone", "Phone", "tel")}
@@ -246,7 +341,11 @@ export function StudentForm({
             {error}
           </p>
         )}
-        <PrimaryButton type="submit" disabled={busy} className="w-full disabled:opacity-50">
+        <PrimaryButton
+          type="submit"
+          disabled={busy || parentBusy || addingParent}
+          className="w-full disabled:opacity-50"
+        >
           {busy ? "Saving…" : "Save Student"}
         </PrimaryButton>
       </form>
