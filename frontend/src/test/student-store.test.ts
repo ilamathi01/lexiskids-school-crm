@@ -1,0 +1,79 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { apiRequest } from "@/api";
+import { saveStudent } from "@/lib/student-store";
+import type { Student } from "@/data/students";
+
+vi.mock("@/api", () => ({ apiRequest: vi.fn() }));
+
+const student: Student = {
+  id: "draft",
+  name: "Meera",
+  className: "LKG",
+  dob: "01/02/2020",
+  joined: "03/06/2024",
+  parent: "Asha",
+  phone: "",
+  whatsapp: "",
+  emergency: "",
+  status: "Active",
+  documents: [],
+  activities: [],
+  daycare: false,
+  parentId: 7,
+};
+
+describe("student saving", () => {
+  beforeEach(() => vi.mocked(apiRequest).mockReset());
+
+  it("creates one student with ISO dates and returns the persisted ID", async () => {
+    vi.mocked(apiRequest).mockResolvedValue({
+      id: 25,
+      studentName: "Meera",
+      className: "LKG",
+      dateOfBirth: "2020-02-01",
+      joiningDate: "2024-06-03",
+      status: "Active",
+      parentId: 7,
+    });
+
+    const saved = await saveStudent(student, true);
+
+    expect(saved.id).toBe("25");
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+    expect(apiRequest).toHaveBeenCalledWith(
+      "/students",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.stringContaining('"dateOfBirth":"2020-02-01"'),
+      }),
+    );
+    const options = vi.mocked(apiRequest).mock.calls[0][1];
+    expect(JSON.parse(String(options?.body))).toMatchObject({
+      joiningDate: "2024-06-03",
+      parentId: 7,
+    });
+  });
+
+  it("updates only the selected student and sends empty dates as null", async () => {
+    vi.mocked(apiRequest).mockResolvedValue({
+      id: 25,
+      studentName: "Meera",
+      className: "LKG",
+      dateOfBirth: null,
+      joiningDate: null,
+      status: "Active",
+      parentId: 7,
+    });
+    const saved = await saveStudent({ ...student, id: "25", dob: "", joined: "—" }, false);
+
+    expect(saved.dob).toBe("");
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+    const [path, options] = vi.mocked(apiRequest).mock.calls[0];
+    expect(path).toBe("/students/25");
+    expect(options?.method).toBe("PUT");
+    expect(JSON.parse(String(options?.body))).toMatchObject({
+      dateOfBirth: null,
+      joiningDate: null,
+    });
+  });
+});

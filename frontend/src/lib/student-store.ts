@@ -1,16 +1,12 @@
 import type { Student } from "@/data/students";
 import { apiRequest } from "@/api";
 
-type StudentWithParent = Student & {
-  parentId?: number;
-};
-
 type StudentApiResponse = {
   id: number;
   studentName: string;
   className: Student["className"];
-  dateOfBirth: string;
-  joiningDate: string;
+  dateOfBirth: string | null;
+  joiningDate: string | null;
   status: Student["status"];
   parentId: number;
   parentName?: string;
@@ -48,8 +44,8 @@ function mapApiStudent(dto: StudentApiResponse): Student {
     id: String(dto.id),
     name: dto.studentName,
     className: dto.className,
-    dob: dto.dateOfBirth,
-    joined: dto.joiningDate,
+    dob: dto.dateOfBirth ?? "",
+    joined: dto.joiningDate ?? "",
     parent: dto.parentName ?? "",
     phone: dto.phone ?? "",
     whatsapp: dto.whatsappNumber ?? "",
@@ -59,7 +55,14 @@ function mapApiStudent(dto: StudentApiResponse): Student {
     activities: dto.activities ?? [],
     daycare: dto.daycare ?? false,
     parentId: dto.parentId,
-  } as Student;
+  };
+}
+
+function apiDate(value: string): string | null {
+  if (!value || value === "—") return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(value)) return value.split("/").reverse().join("-");
+  throw new Error("Please enter a valid date.");
 }
 
 function toApiRequest(input: StudentCreateInput) {
@@ -70,8 +73,8 @@ function toApiRequest(input: StudentCreateInput) {
   return {
     studentName: input.name.trim(),
     className: input.className,
-    dateOfBirth: input.dob,
-    joiningDate: input.joined,
+    dateOfBirth: apiDate(input.dob),
+    joiningDate: apiDate(input.joined),
     status: input.status,
     parentId: input.parentId,
     emergencyContact: input.emergency,
@@ -82,7 +85,7 @@ function toApiRequest(input: StudentCreateInput) {
   };
 }
 
-function toCreateInput(student: StudentWithParent): StudentCreateInput {
+function toCreateInput(student: Student): StudentCreateInput {
   if (!student.parentId) {
     throw new Error(`Parent selection is required for ${student.name}.`);
   }
@@ -137,28 +140,7 @@ export async function deleteStudent(id: string): Promise<void> {
   });
 }
 
-/**
- * Compatibility function for existing callers.
- * In production, this reconciles the list through API CRUD operations.
- */
-export async function saveStudents(nextStudents: Student[]): Promise<void> {
-  const currentStudents = await loadStudents();
-  const nextIds = new Set(nextStudents.map((s) => s.id));
-  const currentIds = new Set(currentStudents.map((s) => s.id));
-
-  for (const current of currentStudents) {
-    if (!nextIds.has(current.id)) {
-      await deleteStudent(current.id);
-    }
-  }
-
-  for (const student of nextStudents) {
-    const input = toCreateInput(student as StudentWithParent);
-
-    if (currentIds.has(student.id)) {
-      await updateStudent(student.id, input);
-    } else {
-      await createStudent(input);
-    }
-  }
+export async function saveStudent(student: Student, isNew: boolean): Promise<Student> {
+  const input = toCreateInput(student);
+  return isNew ? createStudent(input) : updateStudent(student.id, input);
 }

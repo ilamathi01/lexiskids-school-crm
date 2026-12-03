@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { loadStudents, saveStudents } from "@/lib/student-store";
+import { loadStudents, saveStudent } from "@/lib/student-store";
 import { Search, Phone, MessageCircle, FileText, Pencil } from "lucide-react";
 import { classes, type ClassName, type Student } from "@/data/students";
 import { Avatar, Card, Chip, PageHeader, PrimaryButton, StatusPill } from "@/components/shell/ui";
@@ -49,12 +49,12 @@ export function StudentsModule() {
   );
 
   const persist = async (student: Student) => {
-    const next = students.some((s) => s.id === student.id)
-      ? students.map((s) => (s.id === student.id ? student : s))
-      : [student, ...students];
-    await saveStudents(next);
-    setStudents(next);
-    setSelected(student);
+    const isNew = !students.some((s) => s.id === student.id);
+    const saved = await saveStudent(student, isNew);
+    setStudents((current) =>
+      isNew ? [saved, ...current] : current.map((s) => (s.id === saved.id ? saved : s)),
+    );
+    setSelected(saved);
     setAdding(false);
     toast.success("Student saved successfully");
   };

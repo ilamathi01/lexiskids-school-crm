@@ -5,11 +5,11 @@ import type { Student } from "@/data/students";
 import { StudentsModule } from "@/components/students/Students";
 import { StudentForm } from "@/components/students/StudentForm";
 import { loadParents } from "@/lib/parent-store";
-import { loadStudents, saveStudents } from "@/lib/student-store";
+import { loadStudents, saveStudent } from "@/lib/student-store";
 
 vi.mock("@/lib/student-store", () => ({
   loadStudents: vi.fn(),
-  saveStudents: vi.fn(),
+  saveStudent: vi.fn(),
 }));
 
 vi.mock("@/lib/parent-store", () => ({
@@ -37,7 +37,7 @@ describe("Students module", () => {
   beforeEach(() => {
     window.sessionStorage.clear();
     vi.mocked(loadStudents).mockReset();
-    vi.mocked(saveStudents).mockReset().mockResolvedValue();
+    vi.mocked(saveStudent).mockReset().mockResolvedValue(sampleStudent);
     vi.mocked(loadParents)
       .mockReset()
       .mockResolvedValue([
@@ -96,5 +96,27 @@ describe("Students module", () => {
         }),
       );
     });
+  });
+
+  it("creates only the new student and uses the ID returned by the server", async () => {
+    vi.mocked(loadStudents).mockResolvedValue([{ ...sampleStudent, parentId: undefined }]);
+    vi.mocked(saveStudent).mockResolvedValue({ ...sampleStudent, id: "25", name: "Meera" });
+    render(<StudentsModule />);
+
+    await screen.findByText("Riya Sharma");
+    fireEvent.click(screen.getByRole("button", { name: "+ Add Student" }));
+    fireEvent.change(screen.getByLabelText("Student name"), { target: { value: "Meera" } });
+    await screen.findByRole("option", { name: /Asha Sharma/ });
+    fireEvent.change(screen.getByLabelText("Parent / guardian"), { target: { value: "7" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save Student" }));
+
+    await waitFor(() =>
+      expect(saveStudent).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "Meera", parentId: 7 }),
+        true,
+      ),
+    );
+    expect(await screen.findByText("Student profile")).toBeInTheDocument();
+    expect(screen.getByText(/ID 25/)).toBeInTheDocument();
   });
 });
