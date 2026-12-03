@@ -23,8 +23,8 @@ import org.springframework.util.StringUtils;
 
 import com.schoolcrm.dto.LoginRequest;
 import com.schoolcrm.dto.LoginResponse;
-import com.schoolcrm.entity.AuthUser;
-import com.schoolcrm.repository.AuthUserRepository;
+import com.schoolcrm.identity.entity.AuthUser;
+import com.schoolcrm.identity.repository.AuthUserRepository;
 
 @Service
 public class AuthService {

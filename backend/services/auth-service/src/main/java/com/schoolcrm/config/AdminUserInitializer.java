@@ -1,7 +1,7 @@
 package com.schoolcrm.config;
 
-import com.schoolcrm.entity.AuthUser;
-import com.schoolcrm.repository.AuthUserRepository;
+import com.schoolcrm.identity.entity.AuthUser;
+import com.schoolcrm.identity.repository.AuthUserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;

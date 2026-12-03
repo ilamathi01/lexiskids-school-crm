@@ -4,10 +4,10 @@ package com.schoolcrm.service;
 import com.schoolcrm.dto.ForgotPasswordRequest;
 import com.schoolcrm.dto.ResetPasswordRequest;
 import com.schoolcrm.dto.VerifyResetOtpRequest;
-import com.schoolcrm.entity.AuthUser;
-import com.schoolcrm.entity.PasswordResetOtp;
-import com.schoolcrm.repository.AuthUserRepository;
-import com.schoolcrm.repository.PasswordResetOtpRepository;
+import com.schoolcrm.identity.entity.AuthUser;
+import com.schoolcrm.identity.entity.PasswordResetOtp;
+import com.schoolcrm.identity.repository.AuthUserRepository;
+import com.schoolcrm.identity.repository.PasswordResetOtpRepository;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
@@ -192,7 +192,8 @@ public class PasswordResetService {
                                 "Password reset could not be completed."
                         ));
 
-        // Confirm these methods exist in your AuthUser entity.
+        PasswordPolicy.validate(request.newPassword(), email);
+
         user.setPasswordHash(
                 passwordEncoder.encode(request.newPassword())
         );

@@ -5,7 +5,7 @@ The backend is a multi-module Maven build. Java packages are unchanged (`com.sch
 | Module | Owns (API prefixes) |
 |---|---|
 | `common` | Entities, repositories, DTOs, exceptions, `SecurityConfig`/`JwtConfig`, S3 storage, health endpoint |
-| `services/auth-service` | `/api/auth`, `/api/admin` (also bootstraps the admin user and owns schema updates) |
+| `services/auth-service` | `/api/auth`, `/api/admin` (bootstraps the admin user). Owns its own `identity` database, entities (`com.schoolcrm.identity`) and Flyway migrations (`db/identity`); Hibernate only validates. Password rules live in `PasswordPolicy`. |
 | `services/student-service` | `/api/students`, `/api/parents`, `/api/daycare`, `/api/tuition` |
 | `services/staff-service` | `/api/staff`, `/api/salaries` (incl. payslips, staff attendance) |
 | `services/attendance-service` | `/api/attendance` |

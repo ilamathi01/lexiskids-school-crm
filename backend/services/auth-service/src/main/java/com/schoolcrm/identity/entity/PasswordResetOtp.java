@@ -1,5 +1,5 @@
 
-package com.schoolcrm.entity;
+package com.schoolcrm.identity.entity;
 
 import jakarta.persistence.*;
 import java.time.LocalDateTime;

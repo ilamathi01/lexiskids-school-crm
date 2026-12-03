@@ -15,7 +15,7 @@ x-service: &service
     AWS_S3_BUCKET: ${AWS_S3_BUCKET:-}
     AWS_REGION: ${AWS_REGION:-}
   depends_on:
-    auth-service:
+    student-service:
       condition: service_healthy
   healthcheck:
     test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/public/health"]
@@ -34,28 +34,37 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./postgres/10-create-identity-db.sh:/docker-entrypoint-initdb.d/10-create-identity-db.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-school_crm} -d ${POSTGRES_DB:-school_crm}"]
       interval: 10s
       timeout: 5s
       retries: 5
 
-  # Owns schema creation/updates (DDL_AUTO=update); all other services wait for it and only validate.
+  # Identity owns its own database ("identity") and migrates it with Flyway (validate-only for Hibernate).
   auth-service:
     <<: *service
     build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE: auth-service } }
     environment:
       <<: *service-env
-      DDL_AUTO: ${DDL_AUTO:-update}
+      DB_URL: jdbc:postgresql://postgres:5432/identity
       SERVICE_NAME: auth-service
     depends_on:
       postgres:
         condition: service_healthy
 
+  # Interim owner of the legacy shared schema (DDL_AUTO=update) until each service has its own Flyway
+  # migrations; the remaining services wait for it and only validate.
   student-service:
     <<: *service
     build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE: student-service } }
-    environment: { <<: *service-env, SERVICE_NAME: student-service }
+    environment:
+      <<: *service-env
+      DDL_AUTO: ${DDL_AUTO:-update}
+      SERVICE_NAME: student-service
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   staff-service:
     <<: *service

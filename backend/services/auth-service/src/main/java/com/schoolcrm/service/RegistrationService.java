@@ -3,10 +3,10 @@ package com.schoolcrm.service;
 
 import com.schoolcrm.dto.OtpRequest;
 import com.schoolcrm.dto.RegisterRequest;
-import com.schoolcrm.entity.AuthUser;
-import com.schoolcrm.entity.OtpVerification;
-import com.schoolcrm.repository.AuthUserRepository;
-import com.schoolcrm.repository.OtpVerificationRepository;
+import com.schoolcrm.identity.entity.AuthUser;
+import com.schoolcrm.identity.entity.OtpVerification;
+import com.schoolcrm.identity.repository.AuthUserRepository;
+import com.schoolcrm.identity.repository.OtpVerificationRepository;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,7 +34,6 @@ public class RegistrationService {
 
     private static final int OTP_EXPIRY_MINUTES = 5;
     private static final int MAX_ATTEMPTS = 5;
-    private static final int MAX_BCRYPT_BYTES = 72;
 
     private final AuthUserRepository userRepository;
     private final OtpVerificationRepository otpRepository;
@@ -86,21 +85,16 @@ public class RegistrationService {
 
         String password = request.getPassword();
 
-        if (!StringUtils.hasText(password)
-                || password.length() < 8) {
-            throw new IllegalArgumentException(
-                    "Password must contain at least 8 characters");
-        }
+        PasswordPolicy.validate(password, email);
 
-        if (password.getBytes(StandardCharsets.UTF_8).length
-                > MAX_BCRYPT_BYTES) {
+        if (!StringUtils.hasText(request.getConfirmPassword())) {
             throw new IllegalArgumentException(
-                    "Password is too long");
+                    "Confirm password is required");
         }
 
         if (!password.equals(request.getConfirmPassword())) {
             throw new IllegalArgumentException(
-                    "Password and confirm password do not match");
+                    "Passwords do not match");
         }
 
         // Public registration is always assigned the least-privileged staff role.

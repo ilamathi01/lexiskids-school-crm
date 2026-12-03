@@ -1,7 +1,7 @@
 
-package com.schoolcrm.repository;
+package com.schoolcrm.identity.repository;
 
-import com.schoolcrm.entity.OtpVerification;
+import com.schoolcrm.identity.entity.OtpVerification;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;
