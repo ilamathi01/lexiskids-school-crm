@@ -1,7 +1,7 @@
 
 package com.schoolcrm.controller;
 
-import com.schoolcrm.entity.Staff;
+import com.schoolcrm.staff.entity.Staff;
 import com.schoolcrm.service.StaffService;
 
 import jakarta.validation.Valid;
@@ -27,6 +27,12 @@ public class StaffController {
     public ResponseEntity<List<Staff>> getAllStaff() {
         return ResponseEntity.ok(
                 staffService.getAllStaff());
+    }
+
+    // COUNT (used by reporting-service)
+    @GetMapping("/count")
+    public ResponseEntity<java.util.Map<String, Long>> count() {
+        return ResponseEntity.ok(java.util.Map.of("count", staffService.count()));
     }
 
     // GET BY ID

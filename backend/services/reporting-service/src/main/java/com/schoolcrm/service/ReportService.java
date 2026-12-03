@@ -2,14 +2,11 @@
 package com.schoolcrm.service;
 
 import com.schoolcrm.client.AttendanceClient;
-import com.schoolcrm.entity.Salary;
-
 import com.schoolcrm.client.FinanceClient;
-import com.schoolcrm.repository.SalaryRepository;
+import com.schoolcrm.client.StaffClient;
 
 import org.springframework.stereotype.Service;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,16 +17,16 @@ public class ReportService {
 
     private final AttendanceClient attendanceClient;
     private final FinanceClient financeClient;
-    private final SalaryRepository salaryRepository;
+    private final StaffClient staffClient;
 
     public ReportService(
             AttendanceClient attendanceClient,
             FinanceClient financeClient,
-            SalaryRepository salaryRepository) {
+            StaffClient staffClient) {
 
         this.attendanceClient = attendanceClient;
         this.financeClient = financeClient;
-        this.salaryRepository = salaryRepository;
+        this.staffClient = staffClient;
     }
 
     public Map<String, Object> getAttendanceReport(LocalDate date) {
@@ -71,24 +68,7 @@ public class ReportService {
                     "Valid year and month are required");
         }
 
-        // Salary entity stores month as String.
-        List<Salary> salaries =
-                salaryRepository.findByYearAndMonth(
-                        year, String.valueOf(month));
-
-        BigDecimal totalNetSalary = salaries.stream()
-                .map(Salary::getNetSalary)
-                .filter(amount -> amount != null)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        Map<String, Object> report = new LinkedHashMap<>();
-        report.put("year", year);
-        report.put("month", month);
-        report.put("staffSalaryRecords", salaries.size());
-        report.put("totalNetSalary", totalNetSalary);
-        report.put("salaries", salaries);
-
-        return report;
+        return staffClient.salaryReport(year, month);
     }
 
     public Map<String, Object> getPendingFeesReport() {

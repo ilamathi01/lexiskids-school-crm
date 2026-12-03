@@ -1,12 +1,12 @@
 
-package com.schoolcrm.repository;
+package com.schoolcrm.engagement.repository;
 
-import com.schoolcrm.entity.MessageTemplate;
+import com.schoolcrm.engagement.entity.MessageTemplate;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
 
-public interface MessageRepository
+public interface MessageTemplateRepository
         extends JpaRepository<MessageTemplate, Long> {
 
     List<MessageTemplate> findByChannelIgnoreCase(String channel);

@@ -1,5 +1,5 @@
 
-package com.schoolcrm.entity;
+package com.schoolcrm.staff.entity;
 
 import jakarta.persistence.*;
 import jakarta.validation.constraints.*;

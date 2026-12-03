@@ -1,8 +1,8 @@
 
 package com.schoolcrm.service;
 
-import com.schoolcrm.entity.TeacherClass;
-import com.schoolcrm.repository.TeacherClassRepository;
+import com.schoolcrm.staff.entity.TeacherClass;
+import com.schoolcrm.staff.repository.TeacherClassRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

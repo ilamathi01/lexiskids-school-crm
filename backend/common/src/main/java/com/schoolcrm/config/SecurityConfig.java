@@ -40,7 +40,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers("/api/teacher/**").hasAnyRole("ADMIN", "TEACHER")
                 .requestMatchers("/api/office/**").hasAnyRole("ADMIN", "OFFICE")
-                .requestMatchers(HttpMethod.GET, "/api/dashboard/summary", "/api/finance/summary/**").hasAnyRole("ADMIN", "TEACHER", "OFFICE")
+                .requestMatchers(HttpMethod.GET, "/api/dashboard/summary", "/api/finance/summary/**",
+                        "/api/staff/count", "/api/enquiries/count", "/api/salaries/report").hasAnyRole("ADMIN", "TEACHER", "OFFICE")
                 .requestMatchers(HttpMethod.GET, "/api/students/**", "/api/attendance/**").hasAnyRole("ADMIN", "TEACHER", "OFFICE")
                 .requestMatchers(HttpMethod.POST, "/api/attendance/class-register").hasAnyRole("ADMIN", "TEACHER", "OFFICE")
                 .requestMatchers(HttpMethod.POST, "/api/students/**").hasAnyRole("ADMIN", "OFFICE")

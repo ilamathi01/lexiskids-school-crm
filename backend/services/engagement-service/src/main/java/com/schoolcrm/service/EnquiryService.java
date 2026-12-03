@@ -1,7 +1,7 @@
 package com.schoolcrm.service;
 
-import com.schoolcrm.entity.Enquiry;
-import com.schoolcrm.repository.EnquiryRepository;
+import com.schoolcrm.engagement.entity.Enquiry;
+import com.schoolcrm.engagement.repository.EnquiryRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
@@ -16,6 +16,9 @@ public class EnquiryService {
     private final EnquiryRepository repository;
 
     public EnquiryService(EnquiryRepository repository) { this.repository = repository; }
+
+    @Transactional(readOnly = true)
+    public long count() { return repository.count(); }
 
     @Transactional(readOnly = true)
     public List<Enquiry> getAll() { return repository.findAll(); }

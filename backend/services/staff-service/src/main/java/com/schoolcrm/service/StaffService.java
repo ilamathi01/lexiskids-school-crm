@@ -1,13 +1,13 @@
 
 package com.schoolcrm.service;
 
-import com.schoolcrm.entity.Staff;
+import com.schoolcrm.staff.entity.Staff;
 import com.schoolcrm.exception.StaffNotFoundException;
 import com.schoolcrm.exception.DuplicateEmailException;
 import com.schoolcrm.exception.StaffInUseException;
-import com.schoolcrm.repository.SalaryRepository;
-import com.schoolcrm.repository.StaffRepository;
-import com.schoolcrm.repository.TeacherClassRepository;
+import com.schoolcrm.staff.repository.SalaryRepository;
+import com.schoolcrm.staff.repository.StaffRepository;
+import com.schoolcrm.staff.repository.TeacherClassRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +27,11 @@ public class StaffService {
         this.staffRepository = staffRepository;
         this.salaryRepository = salaryRepository;
         this.teacherClassRepository = teacherClassRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public long count() {
+        return staffRepository.count();
     }
 
     @Transactional(readOnly = true)

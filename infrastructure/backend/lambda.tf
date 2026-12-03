@@ -11,8 +11,7 @@ locals {
       prefixes = ["/api/students", "/api/parents", "/api/daycare", "/api/tuition"]
     }
     staff = {
-      db       = "legacy"
-      ddl_auto = "update"
+      db       = "staff"
       prefixes = ["/api/staff", "/api/salaries"]
     }
     attendance = {
@@ -25,15 +24,16 @@ locals {
       prefixes = ["/api/fees", "/api/fee-payments", "/api/expenses", "/api/finance/summary"]
     }
     engagement = {
-      db       = "legacy"
+      db       = "engagement"
       prefixes = ["/api/enquiries", "/api/messages", "/api/calendar"]
     }
+    # Reporting owns no data (no db): it aggregates the other services over REST.
     reporting = {
-      db       = "legacy"
+      db       = null
       prefixes = ["/api/dashboard", "/api/reports"]
     }
     file = {
-      db       = "legacy"
+      db       = "files"
       s3       = true
       prefixes = ["/api/staff/files", "/api/expenses/attachments"]
     }
@@ -95,10 +95,10 @@ data "aws_iam_policy_document" "service" {
   statement {
     sid     = "ReadOwnSecrets"
     actions = ["secretsmanager:GetSecretValue"]
-    resources = [
-      aws_db_instance.this[each.value.db].master_user_secret[0].secret_arn,
-      aws_secretsmanager_secret.jwt.arn,
-    ]
+    resources = concat(
+      each.value.db == null ? [] : [aws_db_instance.this[each.value.db].master_user_secret[0].secret_arn],
+      [aws_secretsmanager_secret.jwt.arn],
+    )
   }
 
   dynamic "statement" {
@@ -156,16 +156,20 @@ resource "aws_lambda_function" "this" {
     variables = merge(
       {
         SERVICE_NAME                               = "${each.key}-service"
-        DB_URL                                     = "jdbc:postgresql://${aws_db_instance.this[each.value.db].endpoint}/${local.databases[each.value.db]}?sslmode=require"
-        DB_SECRET_ARN                              = aws_db_instance.this[each.value.db].master_user_secret[0].secret_arn
         JWT_SECRET_ARN                             = aws_secretsmanager_secret.jwt.arn
-        DDL_AUTO                                   = lookup(each.value, "ddl_auto", "validate")
+        DDL_AUTO                                   = "validate"
         SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE = "2"
         SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE      = "0"
         STUDENT_SERVICE_URL                        = local.api_url
         ATTENDANCE_SERVICE_URL                     = local.api_url
         FINANCE_SERVICE_URL                        = local.api_url
+        STAFF_SERVICE_URL                          = local.api_url
+        ENGAGEMENT_SERVICE_URL                     = local.api_url
         JAVA_TOOL_OPTIONS                          = "-XX:+TieredCompilation -XX:TieredStopAtLevel=1 -Duser.timezone=UTC"
+      },
+      each.value.db == null ? {} : {
+        DB_URL        = "jdbc:postgresql://${aws_db_instance.this[each.value.db].endpoint}/${local.databases[each.value.db]}?sslmode=require"
+        DB_SECRET_ARN = aws_db_instance.this[each.value.db].master_user_secret[0].secret_arn
       },
       lookup(each.value, "s3", false) ? { AWS_S3_BUCKET = var.documents_bucket_name } : {}
     )

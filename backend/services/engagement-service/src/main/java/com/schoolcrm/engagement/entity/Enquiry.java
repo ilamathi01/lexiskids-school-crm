@@ -1,5 +1,5 @@
 
-package com.schoolcrm.entity;
+package com.schoolcrm.engagement.entity;
 
 import jakarta.persistence.*;
 import com.fasterxml.jackson.annotation.JsonAlias;

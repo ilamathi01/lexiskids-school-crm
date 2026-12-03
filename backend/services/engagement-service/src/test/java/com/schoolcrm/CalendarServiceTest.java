@@ -12,8 +12,8 @@ import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 
-import com.schoolcrm.entity.CalendarEvent;
-import com.schoolcrm.repository.CalendarEventRepository;
+import com.schoolcrm.engagement.entity.CalendarEvent;
+import com.schoolcrm.engagement.repository.CalendarEventRepository;
 import com.schoolcrm.service.CalendarService;
 import org.junit.jupiter.api.Test;
 

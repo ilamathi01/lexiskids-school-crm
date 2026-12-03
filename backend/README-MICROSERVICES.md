@@ -16,7 +16,7 @@ The backend is a multi-module Maven build. Java packages are unchanged (`com.sch
 | `services/integration-tests` | Tests spanning several services |
 | `gateway/nginx.conf` | Routes `/api/...` to the services above; the frontend is unchanged |
 
-Auth and student own separate databases (identity, student). The remaining services still share the legacy database; staff-service is its interim schema owner (DDL_AUTO=update). All services share JWT_SECRET and validate the JWT themselves; service-to-service calls forward the caller's bearer token.
+Every service except reporting owns its own database (identity, student, attendance, finance, staff, engagement, files), migrated with Flyway; reporting has no database and aggregates the others over REST (staff and engagement expose `/api/staff/count`, `/api/enquiries/count` and `/api/salaries/report`). All services share JWT_SECRET and validate the JWT themselves; service-to-service calls forward the caller's bearer token.
 
 Known limitation: student deletion can no longer lock attendance/fee writes across services, so a record created concurrently with a delete is not blocked until events/outbox replace these REST checks. Student reads fail with 503 when student-service is unreachable.
 

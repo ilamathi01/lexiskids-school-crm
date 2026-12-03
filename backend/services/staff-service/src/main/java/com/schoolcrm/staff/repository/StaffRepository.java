@@ -1,7 +1,7 @@
 
-package com.schoolcrm.repository;
+package com.schoolcrm.staff.repository;
 
-import com.schoolcrm.entity.Staff;
+import com.schoolcrm.staff.entity.Staff;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;

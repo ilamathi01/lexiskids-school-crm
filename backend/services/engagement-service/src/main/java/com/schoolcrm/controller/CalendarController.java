@@ -1,7 +1,7 @@
 
 package com.schoolcrm.controller;
 
-import com.schoolcrm.entity.CalendarEvent;
+import com.schoolcrm.engagement.entity.CalendarEvent;
 import com.schoolcrm.service.CalendarService;
 
 import org.springframework.format.annotation.DateTimeFormat;

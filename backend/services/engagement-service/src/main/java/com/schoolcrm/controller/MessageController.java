@@ -1,7 +1,7 @@
 
 package com.schoolcrm.controller;
 
-import com.schoolcrm.entity.MessageTemplate;
+import com.schoolcrm.engagement.entity.MessageTemplate;
 import com.schoolcrm.service.MessageService;
 
 import org.springframework.web.bind.annotation.*;

@@ -1,9 +1,9 @@
 
 package com.schoolcrm.service;
 
-import com.schoolcrm.entity.Salary;
-import com.schoolcrm.repository.SalaryRepository;
-import com.schoolcrm.repository.StaffRepository;
+import com.schoolcrm.staff.entity.Salary;
+import com.schoolcrm.staff.repository.SalaryRepository;
+import com.schoolcrm.staff.repository.StaffRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +39,28 @@ public class SalaryService {
 
     public List<Salary> getSalariesByStaff(Long staffId) {
         return salaryRepository.findByStaffId(staffId);
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.Map<String, Object> report(Integer year, Integer month) {
+        if (year == null || year < 2000 || year > 2200
+                || month == null || month < 1 || month > 12) {
+            throw new IllegalArgumentException("Valid year and month are required");
+        }
+        // Salary entity stores month as String.
+        List<Salary> salaries = salaryRepository.findByYearAndMonth(year, String.valueOf(month));
+        BigDecimal totalNetSalary = salaries.stream()
+                .map(Salary::getNetSalary)
+                .filter(amount -> amount != null)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        java.util.Map<String, Object> report = new java.util.LinkedHashMap<>();
+        report.put("year", year);
+        report.put("month", month);
+        report.put("staffSalaryRecords", salaries.size());
+        report.put("totalNetSalary", totalNetSalary);
+        report.put("salaries", salaries);
+        return report;
     }
 
     public List<Salary> getSalariesByYear(Integer year) {

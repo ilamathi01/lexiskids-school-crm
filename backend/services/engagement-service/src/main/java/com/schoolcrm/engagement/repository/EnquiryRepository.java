@@ -1,6 +1,6 @@
-package com.schoolcrm.repository;
+package com.schoolcrm.engagement.repository;
 
-import com.schoolcrm.entity.Enquiry;
+import com.schoolcrm.engagement.entity.Enquiry;
 import org.springframework.data.jpa.repository.JpaRepository;
 import java.time.LocalDate;
 import java.util.List;

@@ -1,8 +1,8 @@
 
 package com.schoolcrm.service;
 
-import com.schoolcrm.entity.CalendarEvent;
-import com.schoolcrm.repository.CalendarEventRepository;
+import com.schoolcrm.engagement.entity.CalendarEvent;
+import com.schoolcrm.engagement.repository.CalendarEventRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

@@ -1,7 +1,7 @@
 
 package com.schoolcrm.controller;
 
-import com.schoolcrm.entity.Salary;
+import com.schoolcrm.staff.entity.Salary;
 import com.schoolcrm.service.SalaryService;
 
 import org.springframework.format.annotation.DateTimeFormat;
@@ -23,6 +23,14 @@ public class SalaryController {
     @GetMapping
     public List<Salary> getAllSalaries() {
         return salaryService.getAllSalaries();
+    }
+
+    @GetMapping("/report")
+    public java.util.Map<String, Object> report(
+        @RequestParam Integer year,
+        @RequestParam Integer month
+    ) {
+        return salaryService.report(year, month);
     }
 
     @GetMapping("/{id}")

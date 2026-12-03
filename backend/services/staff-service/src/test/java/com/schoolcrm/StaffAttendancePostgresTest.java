@@ -6,9 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.time.LocalDate;
 import java.util.List;
 
-import com.schoolcrm.entity.Staff;
+import com.schoolcrm.staff.entity.Staff;
 import com.schoolcrm.exception.StaffInUseException;
-import com.schoolcrm.repository.StaffRepository;
+import com.schoolcrm.staff.repository.StaffRepository;
 import com.schoolcrm.service.StaffAttendanceService;
 import com.schoolcrm.service.StaffService;
 import org.junit.jupiter.api.Test;
@@ -17,20 +17,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.annotation.Transactional;
 
 @EnabledIfEnvironmentVariable(named = "PARENT_TEST_DATABASE_URL", matches = ".+")
 @SpringBootTest(properties = {
-        "spring.jpa.hibernate.ddl-auto=update",
+        "spring.jpa.hibernate.ddl-auto=validate",
         "app.jwt.secret=VGhpc0lzRGV2ZWxvcG1lbnRPbmx5U2VjcmV0S2V5MzJC",
         "app.admin.username=test-admin@localhost",
         "app.admin.password=TestAdmin!Password2026",
         "spring.mail.username=",
         "spring.mail.password="
 })
-@Sql(scripts = {"classpath:db/manual/20261203_staff_attendance.sql",
-        "classpath:db/manual/20261203_staff_expense_files_payslips.sql"})
 @Transactional
 class StaffAttendancePostgresTest {
     @DynamicPropertySource

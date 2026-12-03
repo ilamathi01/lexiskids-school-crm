@@ -1,7 +1,7 @@
 
-package com.schoolcrm.repository;
+package com.schoolcrm.staff.repository;
 
-import com.schoolcrm.entity.SchoolClass;
+import com.schoolcrm.staff.entity.SchoolClass;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;

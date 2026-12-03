@@ -5,12 +5,12 @@ import static org.mockito.Mockito.*;
 
 import java.util.Optional;
 
-import com.schoolcrm.entity.Staff;
+import com.schoolcrm.staff.entity.Staff;
 import com.schoolcrm.exception.StaffInUseException;
 import com.schoolcrm.exception.StaffNotFoundException;
-import com.schoolcrm.repository.SalaryRepository;
-import com.schoolcrm.repository.StaffRepository;
-import com.schoolcrm.repository.TeacherClassRepository;
+import com.schoolcrm.staff.repository.SalaryRepository;
+import com.schoolcrm.staff.repository.StaffRepository;
+import com.schoolcrm.staff.repository.TeacherClassRepository;
 import com.schoolcrm.service.StaffService;
 import org.junit.jupiter.api.Test;
 

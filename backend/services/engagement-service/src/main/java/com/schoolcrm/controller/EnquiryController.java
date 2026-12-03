@@ -1,7 +1,7 @@
 
 package com.schoolcrm.controller;
 
-import com.schoolcrm.entity.Enquiry;
+import com.schoolcrm.engagement.entity.Enquiry;
 import com.schoolcrm.service.EnquiryService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +21,11 @@ public class EnquiryController {
     @GetMapping
     public List<Enquiry> getAll() {
         return service.getAll();
+    }
+
+    @GetMapping("/count")
+    public java.util.Map<String, Long> count() {
+        return java.util.Map.of("count", service.count());
     }
 
     @GetMapping("/{id}")

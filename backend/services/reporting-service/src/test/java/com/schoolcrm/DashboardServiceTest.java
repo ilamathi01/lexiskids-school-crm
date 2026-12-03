@@ -4,10 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.schoolcrm.client.EnquiryClient;
 import com.schoolcrm.client.FinanceClient;
+import com.schoolcrm.client.StaffClient;
 import com.schoolcrm.client.StudentClient;
-import com.schoolcrm.repository.EnquiryRepository;
-import com.schoolcrm.repository.StaffRepository;
 import com.schoolcrm.service.DashboardService;
 import java.math.BigDecimal;
 import java.util.Map;
@@ -18,8 +18,8 @@ class DashboardServiceTest {
     @Test
     void combinesFinanceAggregatesWithOtherServices() {
         StudentClient students = mock(StudentClient.class);
-        StaffRepository staff = mock(StaffRepository.class);
-        EnquiryRepository enquiries = mock(EnquiryRepository.class);
+        StaffClient staff = mock(StaffClient.class);
+        EnquiryClient enquiries = mock(EnquiryClient.class);
         FinanceClient finance = mock(FinanceClient.class);
         when(students.count()).thenReturn(12L);
         when(staff.count()).thenReturn(3L);

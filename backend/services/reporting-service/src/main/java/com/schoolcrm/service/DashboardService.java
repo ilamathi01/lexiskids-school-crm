@@ -1,9 +1,9 @@
 package com.schoolcrm.service;
 
+import com.schoolcrm.client.EnquiryClient;
 import com.schoolcrm.client.FinanceClient;
+import com.schoolcrm.client.StaffClient;
 import com.schoolcrm.client.StudentClient;
-import com.schoolcrm.repository.EnquiryRepository;
-import com.schoolcrm.repository.StaffRepository;
 
 import org.springframework.stereotype.Service;
 
@@ -17,19 +17,19 @@ import java.util.Map;
 public class DashboardService {
 
     private final StudentClient studentClient;
-    private final StaffRepository staffRepository;
-    private final EnquiryRepository enquiryRepository;
+    private final StaffClient staffClient;
+    private final EnquiryClient enquiryClient;
     private final FinanceClient financeClient;
 
     public DashboardService(
         StudentClient studentClient,
-        StaffRepository staffRepository,
-        EnquiryRepository enquiryRepository,
+        StaffClient staffClient,
+        EnquiryClient enquiryClient,
         FinanceClient financeClient
     ) {
         this.studentClient = studentClient;
-        this.staffRepository = staffRepository;
-        this.enquiryRepository = enquiryRepository;
+        this.staffClient = staffClient;
+        this.enquiryClient = enquiryClient;
         this.financeClient = financeClient;
     }
 
@@ -45,8 +45,8 @@ public class DashboardService {
 
         dashboard.put("date", LocalDate.now());
         dashboard.put("totalStudents", studentClient.count());
-        dashboard.put("totalStaff", staffRepository.count());
-        dashboard.put("totalEnquiries", enquiryRepository.count());
+        dashboard.put("totalStaff", staffClient.count());
+        dashboard.put("totalEnquiries", enquiryClient.count());
         dashboard.put("totalFeeRecords", finance.getOrDefault("totalFeeRecords", 0));
         dashboard.put("totalPendingFees", amount(finance.get("totalPendingFees")));
         dashboard.put("monthlyFeeCollections", monthlyCollections);

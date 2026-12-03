@@ -1,12 +1,13 @@
 locals {
-  # Database per service. "legacy" is the shared schema still used by staff, engagement, file and reporting
-  # until those services are split; staff-service owns its DDL (DDL_AUTO=update), so invoke it first.
+  # Database per service; reporting owns none.
   databases = {
     identity   = "identity"
     student    = "student"
     attendance = "attendance"
     finance    = "finance"
-    legacy     = "school_crm"
+    staff      = "staff"
+    engagement = "engagement"
+    files      = "files"
   }
 }
 

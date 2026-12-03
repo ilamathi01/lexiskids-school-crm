@@ -1,7 +1,7 @@
 
-package com.schoolcrm.repository;
+package com.schoolcrm.engagement.repository;
 
-import com.schoolcrm.entity.CalendarEvent;
+import com.schoolcrm.engagement.entity.CalendarEvent;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;

@@ -1,8 +1,8 @@
 
 package com.schoolcrm.service;
 
-import com.schoolcrm.entity.MessageTemplate;
-import com.schoolcrm.repository.MessageTemplateRepository;
+import com.schoolcrm.engagement.entity.MessageTemplate;
+import com.schoolcrm.engagement.repository.MessageTemplateRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
