@@ -1,4 +1,4 @@
-package com.schoolcrm.entity;
+package com.schoolcrm.attendance.entity;
 
 import jakarta.persistence.*;
 import java.time.LocalDate;

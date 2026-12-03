@@ -1,6 +1,6 @@
-package com.schoolcrm.repository;
+package com.schoolcrm.attendance.repository;
 
-import com.schoolcrm.entity.Attendance;
+import com.schoolcrm.attendance.entity.Attendance;
 import org.springframework.data.jpa.repository.JpaRepository;
 import java.time.LocalDate;
 import java.util.List;

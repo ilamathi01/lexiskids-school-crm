@@ -1,13 +1,12 @@
 
 package com.schoolcrm.service;
 
-import com.schoolcrm.entity.Attendance;
+import com.schoolcrm.client.AttendanceClient;
 import com.schoolcrm.entity.Expense;
 import com.schoolcrm.entity.Fee;
 import com.schoolcrm.entity.FeePayment;
 import com.schoolcrm.entity.Salary;
 
-import com.schoolcrm.repository.AttendanceRepository;
 import com.schoolcrm.repository.ExpenseRepository;
 import com.schoolcrm.repository.FeePaymentRepository;
 import com.schoolcrm.repository.FeeRepository;
@@ -24,20 +23,20 @@ import java.util.Map;
 @Service
 public class ReportService {
 
-    private final AttendanceRepository attendanceRepository;
+    private final AttendanceClient attendanceClient;
     private final FeeRepository feeRepository;
     private final FeePaymentRepository feePaymentRepository;
     private final ExpenseRepository expenseRepository;
     private final SalaryRepository salaryRepository;
 
     public ReportService(
-            AttendanceRepository attendanceRepository,
+            AttendanceClient attendanceClient,
             FeeRepository feeRepository,
             FeePaymentRepository feePaymentRepository,
             ExpenseRepository expenseRepository,
             SalaryRepository salaryRepository) {
 
-        this.attendanceRepository = attendanceRepository;
+        this.attendanceClient = attendanceClient;
         this.feeRepository = feeRepository;
         this.feePaymentRepository = feePaymentRepository;
         this.expenseRepository = expenseRepository;
@@ -49,8 +48,7 @@ public class ReportService {
             throw new IllegalArgumentException("Date is required");
         }
 
-        List<Attendance> records =
-                attendanceRepository.findByAttendanceDate(date);
+        List<Map<String, Object>> records = attendanceClient.byDate(date);
 
         Map<String, Object> report = new LinkedHashMap<>();
         report.put("date", date);

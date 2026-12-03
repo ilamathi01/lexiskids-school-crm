@@ -1,8 +1,8 @@
 package com.schoolcrm.service;
 
 import com.schoolcrm.dto.ClassAttendanceRequest;
-import com.schoolcrm.entity.Attendance;
-import com.schoolcrm.repository.AttendanceRepository;
+import com.schoolcrm.attendance.entity.Attendance;
+import com.schoolcrm.attendance.repository.AttendanceRepository;
 import com.schoolcrm.client.StudentClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

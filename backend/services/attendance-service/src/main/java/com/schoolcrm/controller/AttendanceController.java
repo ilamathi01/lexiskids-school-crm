@@ -2,7 +2,7 @@ package com.schoolcrm.controller;
 
 import com.schoolcrm.dto.AttendanceRequest;
 import com.schoolcrm.dto.ClassAttendanceRequest;
-import com.schoolcrm.entity.Attendance;
+import com.schoolcrm.attendance.entity.Attendance;
 import com.schoolcrm.service.AttendanceService;
 
 import jakarta.validation.Valid;

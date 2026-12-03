@@ -8,7 +8,7 @@ The backend is a multi-module Maven build. Java packages are unchanged (`com.sch
 | `services/auth-service` | `/api/auth`, `/api/admin` (bootstraps the admin user). Owns its own `identity` database, entities (`com.schoolcrm.identity`) and Flyway migrations (`db/identity`); Hibernate only validates. Password rules live in `PasswordPolicy`. |
 | `services/student-service` | `/api/students`, `/api/parents`, `/api/daycare`, `/api/tuition`. Owns its own `student` database, entities (`com.schoolcrm.student`) and Flyway migrations (`db/student`). Attendance, finance and reporting call it over REST (`StudentClient`); it asks attendance/finance whether a student has linked records before deleting (`LinkedRecordsClient`). |
 | `services/staff-service` | `/api/staff`, `/api/salaries` (incl. payslips, staff attendance) |
-| `services/attendance-service` | `/api/attendance` |
+| `services/attendance-service` | `/api/attendance` Owns its own `attendance` database, entity (`com.schoolcrm.attendance`) and Flyway migrations (`db/attendance`); reporting reads it over REST (`AttendanceClient`). |
 | `services/finance-service` | `/api/fees`, `/api/fee-payments`, `/api/expenses` |
 | `services/engagement-service` | `/api/enquiries`, `/api/messages`, `/api/calendar` |
 | `services/reporting-service` | `/api/dashboard`, `/api/reports` |
