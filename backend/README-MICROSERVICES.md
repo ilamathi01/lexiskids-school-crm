@@ -29,3 +29,7 @@ POSTGRES_PASSWORD=... JWT_SECRET=... docker compose up --build   # gateway on :8
 ```
 
 Build a single image with `docker build -f Dockerfile.service --build-arg SERVICE=student-service .`.
+
+## AWS Lambda
+
+Every service module has a `StreamLambdaHandler` (aws-serverless-java-container, API Gateway HTTP API payload 2.0) and `./mvnw package` also produces `target/<service>-<version>-lambda.zip` (classes plus `lib/`, embedded Tomcat excluded; see `lambda-assembly.xml`). `lambda-support` loads the DB and JWT secrets from Secrets Manager when `DB_SECRET_ARN`/`JWT_SECRET_ARN` are set. Deployment is in `infrastructure/backend` (see its README). In Lambda the `/api/finance/summary/**` endpoints are reachable through API Gateway (services call each other via the API URL), but still require a valid JWT and the same role rules.

@@ -22,6 +22,7 @@
 
     <modules>
         <module>common</module>
+        <module>lambda-support</module>
         <module>services/auth-service</module>
         <module>services/student-service</module>
         <module>services/staff-service</module>
@@ -181,5 +182,47 @@
 
         </plugins>
     </build>
+
+    <profiles>
+        <!-- Any module that contains a StreamLambdaHandler is also packaged as a Lambda zip (target/*-lambda.zip). -->
+        <profile>
+            <id>lambda-function</id>
+            <activation>
+                <file>
+                    <exists>${basedir}/src/main/java/com/schoolcrm/StreamLambdaHandler.java</exists>
+                </file>
+            </activation>
+            <dependencies>
+                <dependency>
+                    <groupId>com.schoolcrm</groupId>
+                    <artifactId>school-crm-lambda-support</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+            </dependencies>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-assembly-plugin</artifactId>
+                        <configuration>
+                            <descriptors>
+                                <descriptor>${maven.multiModuleProjectDirectory}/lambda-assembly.xml</descriptor>
+                            </descriptors>
+                            <appendAssemblyId>true</appendAssemblyId>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>lambda-zip</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>single</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 
 </project>
