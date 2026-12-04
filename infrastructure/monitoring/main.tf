@@ -3,7 +3,7 @@ terraform {
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "~> 5.100"
+      version = "~> 6.21"
     }
     archive = {
       source  = "hashicorp/archive"
@@ -73,7 +73,7 @@ data "archive_file" "health" {
 resource "aws_lambda_function" "health" {
   function_name    = "lexiskids-health-check"
   role             = aws_iam_role.health.arn
-  runtime          = "nodejs22.x"
+  runtime          = "nodejs24.x"
   handler          = "health.handler"
   filename         = data.archive_file.health.output_path
   source_code_hash = data.archive_file.health.output_base64sha256
