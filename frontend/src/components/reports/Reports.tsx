@@ -1,4 +1,6 @@
-﻿import { useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { loadExpenses } from "@/lib/expense-store";
+import type { Expense } from "@/data/staff";
 import { Card, PageHeader } from "@/components/shell/ui";
 import { inr } from "@/data/fees";
 import { aggregateReports, reportSeries, reportSources } from "@/data/reports";
@@ -93,12 +95,34 @@ export function ReportsModule() {
     year: Number(today.slice(0, 4)),
   }));
   const { data } = useCareData();
+  const [liveExpenses, setLiveExpenses] = useState<Expense[]>([]);
+  const [expenseStatus, setExpenseStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [expenseError, setExpenseError] = useState("");
+
+  const refreshExpenses = useCallback(async () => {
+    setExpenseStatus("loading");
+    setExpenseError("");
+    try {
+      const rows = await loadExpenses();
+      setLiveExpenses(rows);
+      setExpenseStatus("ready");
+    } catch (error) {
+      setLiveExpenses([]);
+      setExpenseError(error instanceof Error ? error.message : "Could not load expenses.");
+      setExpenseStatus("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshExpenses();
+  }, [refreshExpenses]);
   const sources = useMemo(
     () => ({
       ...reportSources,
+      expenses: liveExpenses,
       careVisits: data.visits,
     }),
-    [data.visits],
+    [data.visits, liveExpenses],
   );
   const report = useMemo(() => aggregateReports(period, sources, today), [period, today, sources]);
   const series = useMemo(() => reportSeries(period, sources), [period, sources]);
@@ -106,7 +130,7 @@ export function ReportsModule() {
   const careRows = data.visits.filter((v) => hasCareCharge(v) && inRange(v.date, report.range));
   const careByStudent = Object.entries(
     careRows.reduce<Record<string, number>>((n, v) => {
-      const label = `${v.studentName} Â· ${v.studentId}`;
+      const label = `${v.studentName} · ${v.studentId}`;
       n[label] = (n[label] ?? 0) + (v.amount ?? 0);
       return n;
     }, {}),
@@ -119,8 +143,9 @@ export function ReportsModule() {
       <div className="page-content space-y-3 pt-3">
         <ReportPeriodControls period={period} today={today} onChange={setPeriod} />
         <p className="text-[11px] text-muted-foreground">
-          Saved daycare visits and payments are included. Other financial history remains limited to
-          existing sample records.
+          Saved daycare visits and payments are included. Expense figures use backend records.
+          {expenseStatus === "loading" && " Loading expenses..."}
+          {expenseStatus === "error" && ` Expense data unavailable: ${expenseError}`}
         </p>
         {future && (
           <p role="status" className="text-[11px] text-muted-foreground">
@@ -129,12 +154,12 @@ export function ReportsModule() {
           </p>
         )}
         <div className="record-grid gap-3" data-testid="report-cards">
-          <ReportCard title={`Income vs Expenses Â· ${label}`}>
+          <ReportCard title={`Income vs Expenses · ${label}`}>
             <Stats
               items={[
-                ["Income", "â€”", "income"],
-                ["Expenses", inr(report.expenseTotal), "expense"],
-                ["Net income", "â€”", "primary"],
+                ["Income", "—", "income"],
+                ["Expenses", expenseStatus === "ready" ? inr(report.expenseTotal) : "—", "expense"],
+                ["Net income", "—", "primary"],
               ]}
             />
             <Stats
@@ -146,7 +171,12 @@ export function ReportsModule() {
             <Unavailable>
               Total income and net income unavailable: school payment history is missing.
             </Unavailable>
-            <div className="overflow-x-auto">
+            {expenseStatus === "loading" ? (
+              <Unavailable>Loading expense chart...</Unavailable>
+            ) : expenseStatus === "error" ? (
+              <Unavailable>Expense chart unavailable because backend data could not be loaded.</Unavailable>
+            ) : (
+              <div className="overflow-x-auto">
               <div
                 className="flex h-28 min-w-full items-end gap-2"
                 style={{ minWidth: series.length > 12 ? 620 : undefined }}
@@ -173,16 +203,17 @@ export function ReportsModule() {
                   </div>
                 ))}
               </div>
-            </div>
-            {report.expenses.length === 0 && <Empty />}
+              </div>
+            )}
+            {expenseStatus === "ready" && report.expenses.length === 0 && <Empty />}
           </ReportCard>
-          <ReportCard title={`Attendance Â· ${label}`}>
+          <ReportCard title={`Attendance · ${label}`}>
             <Stats
               items={[
-                ["Present", "â€”", "income"],
-                ["Absent", "â€”", "pending"],
-                ["Leave", "â€”", "expense"],
-                ["Late", "â€”", "activity"],
+                ["Present", "—", "income"],
+                ["Absent", "—", "pending"],
+                ["Leave", "—", "expense"],
+                ["Late", "—", "activity"],
               ]}
             />
             <Unavailable>
@@ -199,8 +230,8 @@ export function ReportsModule() {
             />
             <Stats
               items={[
-                ["Collected", "â€”", "income"],
-                ["Pending", "â€”", "pending"],
+                ["Collected", "—", "income"],
+                ["Pending", "—", "pending"],
               ]}
             />
             <Unavailable>
@@ -208,31 +239,44 @@ export function ReportsModule() {
               period collections.
             </Unavailable>
           </ReportCard>
-          <ReportCard title="Pending fees Â· by term">
+          <ReportCard title="Pending fees · by term">
             <Unavailable>
               Historical term balances unavailable: fee records contain current balances only.
             </Unavailable>
           </ReportCard>
           <ReportCard title="Expenses">
-            <Stats
-              items={[
-                ["Total expenses", inr(report.expenseTotal), "pending"],
-                ["Categories", String(report.expenseCategories.length), "expense"],
-              ]}
-            />
-            <Bars tone="expense" money rows={report.expenseCategories} />
+            {expenseStatus === "loading" ? (
+              <Unavailable>Loading expenses...</Unavailable>
+            ) : expenseStatus === "error" ? (
+              <div role="alert" className="space-y-2">
+                <Unavailable>{expenseError || "Could not load expenses."}</Unavailable>
+                <button type="button" onClick={() => void refreshExpenses()} className="text-xs font-semibold text-primary underline">
+                  Retry
+                </button>
+              </div>
+            ) : (
+              <>
+                <Stats
+                  items={[
+                    ["Total expenses", inr(report.expenseTotal), "pending"],
+                    ["Categories", String(report.expenseCategories.length), "expense"],
+                  ]}
+                />
+                <Bars tone="expense" money rows={report.expenseCategories} />
+              </>
+            )}
           </ReportCard>
           <ReportCard title="Salary">
             <Stats
               items={[
-                ["Net payable", "â€”", "primary"],
-                ["Paid", "â€”", "income"],
-                ["Pending", "â€”", "pending"],
+                ["Net payable", "—", "primary"],
+                ["Paid", "—", "income"],
+                ["Pending", "—", "pending"],
               ]}
             />
             <Unavailable>No dated salary runs or salary payment records.</Unavailable>
           </ReportCard>
-          <ReportCard title="Student report Â· joined in period">
+          <ReportCard title="Student report · joined in period">
             <Stats
               items={[
                 ["Joined", String(report.students.length), "primary"],
@@ -244,7 +288,7 @@ export function ReportsModule() {
               Uses joining dates. Historical active/left status is unavailable.
             </Unavailable>
           </ReportCard>
-          <ReportCard title="Enquiry report Â· by source">
+          <ReportCard title="Enquiry report · by source">
             <Stats
               items={[
                 ["Enquiries", String(report.enquiries.length), "primary"],
@@ -261,7 +305,7 @@ export function ReportsModule() {
             />
             <Bars rows={report.enquiriesBySource.filter((row) => row[1] > 0)} />
           </ReportCard>
-          <ReportCard title="Admission report Â· pipeline">
+          <ReportCard title="Admission report · pipeline">
             <Stats
               items={[
                 ["Admissions", String(report.admissions.length), "income"],
@@ -287,7 +331,7 @@ export function ReportsModule() {
               Scheduled follow-up dates; completion status reflects the current record.
             </p>
           </ReportCard>
-          <ReportCard title={`Daycare billing Â· ${label}`}>
+          <ReportCard title={`Daycare billing · ${label}`}>
             <Stats
               items={[
                 ["Saved charges", inr(report.care.charges), "daycare"],
@@ -307,16 +351,16 @@ export function ReportsModule() {
               dates.
             </p>
           </ReportCard>
-          <ReportCard title={`Extra-curricular revenue share Â· ${label}`}>
+          <ReportCard title={`Extra-curricular revenue share · ${label}`}>
             <Stats
               items={[
                 [
                   "Collected",
-                  report.activityTotal === null ? "â€”" : inr(report.activityTotal),
+                  report.activityTotal === null ? "—" : inr(report.activityTotal),
                   "primary",
                 ],
-                ["Teacher share", "â€”", "activity"],
-                ["School share", "â€”", "income"],
+                ["Teacher share", "—", "activity"],
+                ["School share", "—", "income"],
               ]}
             />
             {report.activityTotal === null ? (
@@ -346,9 +390,9 @@ export function ReportsModule() {
         </div>
         {period.mode === "year" && (
           <section className="space-y-3" aria-label="Monthly breakdown">
-            <h2 className="text-[13px] font-bold text-ink">Month-by-month Â· {period.year}</h2>
+            <h2 className="text-[13px] font-bold text-ink">Month-by-month · {period.year}</h2>
             <p className="text-[11px] text-muted-foreground">
-              â€” means the required dated history is unavailable, not zero.
+              — means the required dated history is unavailable, not zero.
             </p>
             <div className="overflow-x-auto rounded-[14px] border border-border bg-card">
               <table className="w-full min-w-[1100px] text-left text-[11px]">
@@ -383,19 +427,19 @@ export function ReportsModule() {
                         {row.label}
                       </th>
                       {[
-                        "â€”",
-                        inr(row.expenseTotal),
-                        "â€”",
-                        "â€”",
-                        "â€”",
+                        "—",
+                        expenseStatus === "ready" ? inr(row.expenseTotal) : "—",
+                        "—",
+                        "—",
+                        "—",
                         row.admissions.length,
-                        "â€”",
+                        "—",
                         row.students.length,
                         row.enquiries.length,
                         row.followUps.length,
                         inr(row.care.charges),
                         inr(row.activityTotal ?? 0),
-                        "â€”",
+                        "—",
                       ].map((value, index) => (
                         <td key={index} className="whitespace-nowrap px-3 py-3">
                           {value}
@@ -409,8 +453,17 @@ export function ReportsModule() {
           </section>
         )}
         <section className="space-y-2" aria-label="Expense transactions">
-          <h2 className="text-[13px] font-bold text-ink">Expense transactions Â· {label}</h2>
-          {report.expenses.length === 0 ? (
+          <h2 className="text-[13px] font-bold text-ink">Expense transactions · {label}</h2>
+          {expenseStatus === "loading" ? (
+            <Unavailable>Loading expense transactions...</Unavailable>
+          ) : expenseStatus === "error" ? (
+            <div role="alert" className="space-y-2">
+              <Unavailable>{expenseError || "Expense transactions are unavailable."}</Unavailable>
+              <button type="button" onClick={() => void refreshExpenses()} className="text-xs font-semibold text-primary underline">
+                Retry
+              </button>
+            </div>
+          ) : report.expenses.length === 0 ? (
             <Empty />
           ) : (
             <div className="record-grid gap-2">
@@ -419,7 +472,7 @@ export function ReportsModule() {
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-ink">{row.description}</p>
                     <p className="text-[11px] text-muted-foreground">
-                      {row.date} Â· {row.category} Â· {row.method}
+                      {row.date} · {row.category} · {row.method}
                     </p>
                   </div>
                   <span className="shrink-0 text-xs font-bold text-expense">{inr(row.amount)}</span>
