@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { loadExpenses } from "@/lib/expense-store";
 import { loadAttendance, type AttendanceRecord } from "@/lib/attendance-store";
+import { loadFeePayments, type FeePayment } from "@/lib/fee-payment-store";
 import type { Expense } from "@/data/staff";
 import { Card, PageHeader } from "@/components/shell/ui";
 import { inr } from "@/data/fees";
@@ -121,6 +122,29 @@ export function ReportsModule() {
   useEffect(() => {
     void refreshAttendance();
   }, [refreshAttendance]);
+  const [feePayments, setFeePayments] = useState<FeePayment[]>([]);
+  const [feePaymentStatus, setFeePaymentStatus] = useState<"loading" | "ready" | "error">(
+    "loading",
+  );
+  const [feePaymentError, setFeePaymentError] = useState("");
+
+  const refreshFeePayments = useCallback(async () => {
+    setFeePaymentStatus("loading");
+    setFeePaymentError("");
+    try {
+      const rows = await loadFeePayments();
+      setFeePayments(rows);
+      setFeePaymentStatus("ready");
+    } catch (error) {
+      setFeePayments([]);
+      setFeePaymentError(error instanceof Error ? error.message : "Could not load fee payments.");
+      setFeePaymentStatus("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshFeePayments();
+  }, [refreshFeePayments]);
   const [liveExpenses, setLiveExpenses] = useState<Expense[]>([]);
   const [expenseStatus, setExpenseStatus] = useState<"loading" | "ready" | "error">("loading");
   const [expenseError, setExpenseError] = useState("");
@@ -156,6 +180,25 @@ export function ReportsModule() {
     () => attendanceRows.filter((row) => inRange(row.date, report.range)),
     [attendanceRows, report.range],
   );
+  const periodFeePayments = useMemo(
+    () => feePayments.filter((payment) => inRange(payment.paymentDate.slice(0, 10), report.range)),
+    [feePayments, report.range],
+  );
+  const feeCollection = useMemo(() => {
+    const byMethod = new Map<string, number>();
+    for (const payment of periodFeePayments) {
+      byMethod.set(
+        payment.paymentMethod,
+        (byMethod.get(payment.paymentMethod) ?? 0) + payment.amount,
+      );
+    }
+
+    return {
+      total: periodFeePayments.reduce((sum, payment) => sum + payment.amount, 0),
+      count: periodFeePayments.length,
+      byMethod: [...byMethod.entries()].sort((a, b) => b[1] - a[1]),
+    };
+  }, [periodFeePayments]);
   const attendanceCounts = useMemo(
     () => ({
       Present: periodAttendance.filter((row) => row.status === "Present").length,
@@ -289,15 +332,36 @@ export function ReportsModule() {
                 ["Daycare pending", inr(report.care.pending), "pending"],
               ]}
             />
-            <Stats
-              items={[
-                ["Collected", "—", "income"],
-                ["Pending", "—", "pending"],
-              ]}
-            />
+            {feePaymentStatus === "loading" ? (
+              <Unavailable>Loading fee payments...</Unavailable>
+            ) : feePaymentStatus === "error" ? (
+              <div role="alert" className="space-y-2">
+                <Unavailable>{feePaymentError || "Could not load fee payments."}</Unavailable>
+                <button
+                  type="button"
+                  onClick={() => void refreshFeePayments()}
+                  className="text-xs font-semibold text-primary underline"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : (
+              <>
+                <Stats
+                  items={[
+                    ["Collected in period", inr(feeCollection.total), "income"],
+                    ["Transactions", String(feeCollection.count), "activity"],
+                  ]}
+                />
+                {feeCollection.count === 0 ? (
+                  <Empty />
+                ) : (
+                  <Bars tone="income" money rows={feeCollection.byMethod} />
+                )}
+              </>
+            )}
             <Unavailable>
-              No dated fee payments or historical balance ledger. Current paid balances are not
-              period collections.
+              Historical pending fee balances are not available from current balance records.
             </Unavailable>
           </ReportCard>
           <ReportCard title="Pending fees · by term">
