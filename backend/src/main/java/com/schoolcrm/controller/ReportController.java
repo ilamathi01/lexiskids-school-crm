@@ -1,16 +1,21 @@
-
 package com.schoolcrm.controller;
 
 import com.schoolcrm.service.ReportService;
-
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 import java.util.Map;
 
 @RestController
 @RequestMapping("/api/reports")
+@Validated
 public class ReportController {
 
     private final ReportService reportService;
@@ -19,60 +24,56 @@ public class ReportController {
         this.reportService = reportService;
     }
 
-    // Attendance report for a specific date
     @GetMapping("/attendance")
     public Map<String, Object> getAttendanceReport(
-        @RequestParam
-        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-        LocalDate date
-    ) {
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         return reportService.getAttendanceReport(date);
     }
 
-    // Fee collection report between dates
     @GetMapping("/fee-collection")
     public Map<String, Object> getFeeCollectionReport(
-        @RequestParam
-        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-        LocalDate startDate,
-
-        @RequestParam
-        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-        LocalDate endDate
-    ) {
-        return reportService.getFeeCollectionReport(
-            startDate, endDate
-        );
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+        return reportService.getFeeCollectionReport(startDate, endDate);
     }
 
-    // Expense report between dates
     @GetMapping("/expenses")
     public Map<String, Object> getExpenseReport(
-        @RequestParam
-        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-        LocalDate startDate,
-
-        @RequestParam
-        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-        LocalDate endDate
-    ) {
-        return reportService.getExpenseReport(
-            startDate, endDate
-        );
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+        return reportService.getExpenseReport(startDate, endDate);
     }
 
-    // Salary report for a month and year
     @GetMapping("/salary")
     public Map<String, Object> getSalaryReport(
-        @RequestParam Integer year,
-        @RequestParam Integer month
-    ) {
+            @RequestParam @Min(2000) @Max(2200) Integer year,
+            @RequestParam @Min(1) @Max(12) Integer month) {
         return reportService.getSalaryReport(year, month);
     }
 
-    // Pending fee report
     @GetMapping("/pending-fees")
     public Map<String, Object> getPendingFeesReport() {
         return reportService.getPendingFeesReport();
+    }
+
+    @GetMapping("/summary")
+    public Map<String, Object> getSummary(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+        return reportService.getSummary(startDate, endDate);
+    }
+
+    @GetMapping("/expenses/breakdown")
+    public Map<String, Object> getExpenseBreakdown(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+        return reportService.getExpenseBreakdown(startDate, endDate);
+    }
+
+    @GetMapping("/attendance/summary")
+    public Map<String, Object> getAttendanceSummary(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+        return reportService.getAttendanceSummary(startDate, endDate);
     }
 }
