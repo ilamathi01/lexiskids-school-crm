@@ -269,7 +269,7 @@ function MarkAttendance({
         studentId: s.id,
         studentName: s.name,
         className: cls,
-        status: marks[s.id],
+        status: marks[s.id] as Status,
         remarks: remarks[s.id] ?? "",
       }));
 

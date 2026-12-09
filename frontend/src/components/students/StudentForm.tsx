@@ -25,7 +25,7 @@ export function StudentForm({
     student ?? {
       id: `S-${crypto.randomUUID()}`,
       name: "",
-      className: "Nursery",
+      className: classes[0],
       dob: "",
       joined: new Date().toLocaleDateString("en-GB"),
       parent: "",

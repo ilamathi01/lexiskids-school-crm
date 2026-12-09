@@ -346,7 +346,7 @@ export const daycareLogs = daycareKids.map((student, index) => ({
   name: student.name,
 
   days: Array.from({ length: 22 }, (_, day): DaycareDay => {
-    const [checkIn, checkOut] = times[(day + index) % times.length];
+    const [checkIn, checkOut] = times[(day + index) % times.length]!;
 
     return {
       date: `${String(day + 1).padStart(2, "0")} Oct`,
@@ -439,13 +439,13 @@ export const initialActivityPayments: ActivityPayment[] = activeStudents
     months.map((month, monthIndex) => ({
       id: `${student.id}-a${monthIndex}`,
       studentName: student.name,
-      activity: activities[index % activities.length],
+      activity: activities[index % activities.length]!,
       month,
       amount: [2300, 2000, 1600, 1000, 1600, 2000, 2000, 2000, 2000, 2000, 2000, 1000, 1600, 1600][
         index
-      ],
+      ]!,
       registrationAmount: [
         500, 500, 1500, 0, 500, 1000, 1500, 1500, 200, 1500, 500, 500, 1000, 1000,
-      ][index],
+      ][index]!,
     })),
   );

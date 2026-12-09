@@ -312,15 +312,15 @@ export function correctCare(
   }
 
   if (checkOut) {
-    if (!Number.isFinite(end)) {
+    if (!Number.isFinite(end!)) {
       throw new Error("Enter a valid attendance time.");
     }
 
-    if (end > Date.now()) {
+    if (end! > Date.now()) {
       throw new Error("Enter a valid check-out time, not in the future.");
     }
 
-    if (end <= start) {
+    if (end! <= start) {
       throw new Error("Check-out must be after check-in.");
     }
   }

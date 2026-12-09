@@ -31,7 +31,7 @@ import {
   type StaffRecord,
 } from "@/lib/staff-store";
 import { downloadPayslip, printPayslip, viewPayslip } from "@/lib/payslip-pdf";
-import { loadStaffAttendance, saveStaffAttendance } from "@/lib/staff-store";
+import { loadStaffAttendance, saveStaffAttendance, type AttendanceStatus } from "@/lib/staff-store";
 import { deleteStaff } from "@/lib/staff-store";
 import { hasLocalDemoSession } from "@/lib/local-demo";
 type StaffStatus = (typeof staffStatuses)[number];
@@ -1057,7 +1057,9 @@ function StaffAttendance({ staff, canManage }: { staff: StaffRecord[]; canManage
       return;
     }
 
-    const currentMarks = Object.fromEntries(staff.map((s) => [s.id, marks[s.id]]));
+    const currentMarks = Object.fromEntries(
+      staff.map((s) => [s.id, marks[s.id] as AttendanceStatus]),
+    );
 
     setSaving(true);
 

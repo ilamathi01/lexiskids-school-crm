@@ -5,16 +5,22 @@ export type Student = {
   id: string;
   name: string;
   className: ClassName;
+  gender?: string;
+  admissionNumber?: string;
   dob: string;
   joined: string;
   parent: string;
   phone: string;
   whatsapp: string;
   emergency: string;
+  guardianRelationship?: string;
+  email?: string;
+  address?: string;
   status: "Active" | "Left";
   documents: string[];
   activities: string[];
   daycare: boolean;
+  notes?: string;
 };
 
 const first = [
