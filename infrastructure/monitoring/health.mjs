@@ -20,7 +20,15 @@ export async function checkHealth(baseUrl, fetchImpl = fetch) {
   }
 }
 
-export async function handler() {
+export async function main() {
   await checkHealth(process.env.SITE_URL);
   console.log("Frontend, backend and database health checks passed");
+}
+
+// Run directly on the EC2 instance (node health.mjs); harmless under systemd.
+if (process.argv[1] && process.argv[1].endsWith("health.mjs")) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
 }

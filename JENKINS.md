@@ -1,21 +1,28 @@
-# Jenkins CI/CD — migration from GitHub Actions
+# Jenkins CI/CD — GitHub Actions fully removed
 
-CI/CD for this repository now runs on **Jenkins** (see `Jenkinsfile` at the
-repo root). Nothing here depends on GitHub Actions runners, hosted or
-self-hosted, so there is no Actions billing of any kind.
+CI/CD for this repository runs exclusively on **Jenkins** (`Jenkinsfile` at
+the repo root). All `.github/workflows` have been deleted, so GitHub Actions
+can never start a job again — no billing, no queued runs, no
+"Actions budget is preventing further use" errors.
 
 ## What the Jenkins pipeline does
 
-Identical to the previous Actions pipeline (`deploy.yml`):
+Build and deploy only — **automated tests are intentionally not run** in the
+pipeline (per product decision):
 
-1. **Frontend** — `npm ci`, lint, Vitest, production build, health-probe
-   unit test, deployment commit marker, artifact archive.
-2. **Backend** — Maven `clean verify` against PostgreSQL (service container)
-   inside the `eclipse-temurin:21-jdk` Docker image, JAR archived.
+1. **Frontend build** — `npm ci`, production build, deployment commit
+   marker, artifact archive.
+2. **Backend build** — Maven `clean package -DskipTests` inside the
+   `eclipse-temurin:21-jdk` Docker image, JAR archived (build-time DB/JWT
+   credentials come from your existing repo secrets).
 3. **Deploy to EC2** — master-branch builds only: SSH to the production
    host, stop-safe deploy with automatic rollback, backend/frontend
    health checks, and verification that the live site serves the deployed
    commit.
+
+Deployment therefore relies on post-deploy health checks (backend
+`/api/public/health`, frontend HTTP 200, live commit verification) plus the
+automatic rollback rather than pre-deploy automated tests.
 
 ## One-time Jenkins setup
 
@@ -51,17 +58,15 @@ Identical to the previous Actions pipeline (`deploy.yml`):
    pointing at this repository and the `Jenkinsfile` at the root. Branch
    deploys to production happen only for `master`.
 
-4. **PostgreSQL service**: the backend stage connects with the `DB_URL`,
-   `DB_USERNAME` and `DB_PASSWORD` credentials you provide (your existing
-   GitHub secret values). Point `DB_URL` at a `postgres:16` container
-   published on the agent host, or at any test PostgreSQL instance the
-   agent can reach. The pipeline passes them through the standard
-   `SPRING_DATASOURCE_*` / `PARENT_TEST_DATABASE_*` environment variables,
-   unchanged from Actions.
+4. **Backend build credentials**: the backend build only needs `JWT_SECRET`,
+   `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` supplied at build time (Maven
+   packaging does not connect to the database). No test database or
+   PostgreSQL service container is required any more.
 
 ## GitHub Actions
 
-The workflow files remain in the repository for reference but no runner
-minutes are consumed by default: production deploy and all CI now flow
-through Jenkins. If you want to silence Actions entirely, disable Actions
-for the repository (Settings → Actions → General → Disable actions).
+**Removed entirely.** The `.github/workflows` directory has been deleted
+from the repository, so GitHub will never start a workflow run for this
+repo again — regardless of billing or budget state. No repository setting
+needs to be changed, though you can also disable Actions under
+Settings → Actions → General as a belt-and-braces measure.

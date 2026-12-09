@@ -1,16 +1,19 @@
-// School CRM CI/CD — migrated from GitHub Actions (.github/workflows/deploy.yml).
+// School CRM CI/CD — build and deploy via Jenkins (no GitHub Actions, no automated test stages).
+// Pipeline: frontend build → backend build (Docker) → deploy to EC2.
+//
 // Required Jenkins credentials (Manage Jenkins → Credentials) — same values as
 // the repository secrets previously stored on GitHub:
-//   EC2_HOST / ec2-host      : Secret text — production EC2 hostname / IP
-//   EC2_PORT / ec2-port      : Secret text — SSH port (default 22)
-//   EC2_USER / ec2-user      : Secret text — SSH user (e.g. ubuntu)
-//   EC2_SSH_KEY / ec2-ssh-key: SSH username with private key — deploy key
-//   CI_JWT_SECRET            : Secret text — backend JWT signing secret
-//   DB_URL                   : Secret text — e.g. jdbc:postgresql://localhost:5432/school_crm
-//   DB_USERNAME              : Secret text
-//   DB_PASSWORD              : Secret text
-//   OPENAI_API_KEY           : Secret text — only needed for the AI-repair workflow
-// Required node: any agent with Docker (for the backend container + postgres).
+//   EC2_HOST      : Secret text — production EC2 hostname / IP
+//   EC2_PORT      : Secret text — SSH port (default 22)
+//   EC2_USER      : Secret text — SSH user (e.g. ubuntu)
+//   EC2_SSH_KEY   : SSH username with private key — deploy key
+//   CI_JWT_SECRET : Secret text — backend JWT signing secret (build-time only)
+//   DB_URL        : Secret text — e.g. jdbc:postgresql://localhost:5432/school_crm
+//   DB_USERNAME   : Secret text
+//   DB_PASSWORD   : Secret text
+//
+// Note: per product decision this pipeline does NOT run automated tests; it
+// builds both applications and deploys to the EC2 production host.
 pipeline {
     agent any
 
@@ -18,36 +21,24 @@ pipeline {
         timestamps()
         buildDiscarder(logRotator(numToKeepStr: '30', artifactNumToKeepStr: '10'))
         disableConcurrentBuilds()
-        timeout(time: 90, unit: 'MINUTES')
+        timeout(time: 60, unit: 'MINUTES')
     }
 
     environment {
         CI = 'true'
-        JWT_EXPIRATION_MS = '3600000'
-        DDL_AUTO = 'update'
-        MAIL_HOST = 'smtp.gmail.com'
-        MAIL_PORT = '587'
-        MAIL_USERNAME = ''
-        MAIL_PASSWORD = ''
-        MAIL_FROM = ''
-        PORT = '8080'
     }
 
     stages {
 
         // =====================================================
-        // FRONTEND CI
+        // FRONTEND BUILD
         // =====================================================
-        stage('Frontend — install, lint, test, build') {
+        stage('Frontend build') {
             steps {
                 dir('frontend') {
                     sh 'npm ci'
-                    sh 'npm run lint'
-                    sh 'CI=true npm test -- --run'
                     sh 'npm run build'
                 }
-                sh 'node --test infrastructure/monitoring/health.test.mjs'
-                // Deployment commit marker
                 sh '''mkdir -p frontend/public
                       printf '{"commit":"%s"}\\n' "$(git rev-parse HEAD)" > frontend/public/deployment.json'''
                 archiveArtifacts artifacts: 'frontend/.output/**', fingerprint: true, allowEmptyArchive: false
@@ -55,65 +46,40 @@ pipeline {
         }
 
         // =====================================================
-        // BACKEND CI (PostgreSQL service). DB and JWT values come
-        // from the Jenkins credentials mirrored from GitHub secrets.
+        // BACKEND BUILD (Docker, build-only)
         // =====================================================
-        stage('Backend — Maven tests and build') {
+        stage('Backend build') {
             agent {
                 docker {
                     image 'eclipse-temurin:21-jdk'
-                    args '''--network host
-                            -e DB_URL
-                            -e DB_USERNAME
-                            -e DB_PASSWORD
-                            -e SPRING_DATASOURCE_URL
-                            -e SPRING_DATASOURCE_USERNAME
-                            -e SPRING_DATASOURCE_PASSWORD
-                            -e PARENT_TEST_DATABASE_URL
-                            -e PARENT_TEST_DATABASE_USERNAME
-                            -e PARENT_TEST_DATABASE_PASSWORD
-                            -e DDL_AUTO
-                            -e JWT_SECRET
-                            -e JWT_EXPIRATION_MS
-                            -e MAIL_HOST
-                            -e MAIL_PORT
-                            -e MAIL_USERNAME
-                            -e MAIL_PASSWORD
-                            -e MAIL_FROM
-                            -e PORT'''
+                    args '-e CI=true'
                 }
             }
             steps {
                 withCredentials([
                     string(credentialsId: 'CI_JWT_SECRET', variable: 'JWT_SECRET'),
-                    string(credentialsId: 'DB_URL',        variable: 'SPRING_DATASOURCE_URL'),
-                    string(credentialsId: 'DB_USERNAME',   variable: 'SPRING_DATASOURCE_USERNAME'),
-                    string(credentialsId: 'DB_PASSWORD',   variable: 'SPRING_DATASOURCE_PASSWORD')
+                    string(credentialsId: 'DB_URL',        variable: 'DB_URL'),
+                    string(credentialsId: 'DB_USERNAME',   variable: 'DB_USERNAME'),
+                    string(credentialsId: 'DB_PASSWORD',   variable: 'DB_PASSWORD')
                 ]) {
-                dir('backend') {
-                    sh 'chmod +x ./mvnw'
-                    sh './mvnw --batch-mode --no-transfer-progress clean verify | tee backend-test.log'
-                    sh '''mkdir -p ../backend-artifact
-                          JAR_FILE="$(find target -maxdepth 1 -type f -name '*.jar' ! -name '*.original' -print -quit)"
-                          if [ -z "$JAR_FILE" ]; then echo "ERROR: Backend JAR not found"; exit 1; fi
-                          cp "$JAR_FILE" ../backend-artifact/app.jar'''
+                    dir('backend') {
+                        sh 'chmod +x ./mvnw'
+                        sh 'DDL_AUTO=none ./mvnw --batch-mode --no-transfer-progress clean package -DskipTests'
+                        sh '''mkdir -p ../backend-artifact
+                              JAR_FILE="$(find target -maxdepth 1 -type f -name '*.jar' ! -name '*.original' -print -quit)"
+                              if [ -z "$JAR_FILE" ]; then echo "ERROR: Backend JAR not found"; exit 1; fi
+                              cp "$JAR_FILE" ../backend-artifact/app.jar'''
+                    }
                 }
-                archiveArtifacts artifacts: 'backend-artifact/app.jar,backend/backend-test.log,backend/target/surefire-reports/**', fingerprint: true
-                }
+                archiveArtifacts artifacts: 'backend-artifact/app.jar', fingerprint: true
             }
         }
 
         // =====================================================
-        // PRODUCTION CD — deploy to EC2 (master branch only)
+        // PRODUCTION DEPLOY — EC2 (master branch only)
         // =====================================================
         stage('Deploy to EC2') {
-            when {
-                allOf {
-                    expression { env.BRANCH_NAME == 'master' }
-                    // frontend/backend stages always run; keep this true for push builds
-                    expression { return true }
-                }
-            }
+            when { expression { env.BRANCH_NAME == 'master' } }
             steps {
                 withCredentials([
                     string(credentialsId: 'EC2_HOST',    variable: 'EC2_HOST'),
@@ -130,7 +96,7 @@ pipeline {
                               chmod 600 ~/.ssh/known_hosts'''
                     }
 
-                    stage('Inspect existing backend service') {
+                    stage('Inspect production services') {
                         sh '''ssh -i ~/.ssh/deploy_key -p "$EC2_PORT" "$EC2_USER@$EC2_HOST" 'bash -se' <<'REMOTE'
 set -euo pipefail
 unit_active="$(systemctl is-active lexiskids-backend.service 2>/dev/null || true)"
@@ -262,13 +228,10 @@ REMOTE
 '''
                     }
 
-                    stage('Verify backend health') {
+                    stage('Verify deployment') {
                         sh '''ssh -i ~/.ssh/deploy_key -p "$EC2_PORT" "$EC2_USER@$EC2_HOST" \\
                               'curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-connrefused http://localhost:8080/api/public/health'
 '''
-                    }
-
-                    stage('Verify live website commit') {
                         sh '''set -euo pipefail
                               SHA="$(git rev-parse HEAD)"
                               deployment="$(curl --fail --silent --show-error --retry 10 --retry-delay 5 --retry-connrefused "https://lexiskidscrm.duckdns.org/deployment.json?sha=$SHA")"
