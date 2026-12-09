@@ -69,7 +69,19 @@ export function StudentsModule() {
   );
 
   const persist = async (student: Student) => {
-    if (demo) throw new Error("Sign in with a school account to save profiles.");
+    // Demo mode keeps changes in the browser store only; Cloud saves are
+    // unavailable to demo sessions by design.
+    if (demo) {
+      const next = students.some((s) => s.id === student.id)
+        ? students.map((s) => (s.id === student.id ? student : s))
+        : [student, ...students];
+      saveStudents(next);
+      setStudents(next);
+      setSelected(student);
+      setAdding(false);
+      toast.info("Saved in the local demo (not the school database).");
+      return;
+    }
     await saveStudentProfile(student);
     const next = students.some((s) => s.id === student.id)
       ? students.map((s) => (s.id === student.id ? student : s))
@@ -129,7 +141,7 @@ export function StudentsModule() {
       <PageHeader
         title="Students"
         action={
-          <PrimaryButton disabled={loading || !!error || demo} onClick={() => setAdding(true)}>
+          <PrimaryButton disabled={loading || !!error} onClick={() => setAdding(true)}>
             + Add Student
           </PrimaryButton>
         }

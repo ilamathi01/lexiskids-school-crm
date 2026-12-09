@@ -94,7 +94,8 @@ export function CalendarModule() {
       <>
         <PageHeader title="Calendar" />
         <div className="page-content pt-3 text-sm text-muted-foreground">
-          Sign in to view and save Calendar events.
+          Calendar events sync with the school Cloud database and are unavailable in the local demo.
+          Sign in with a staff account to view and save events.
         </div>
       </>
     );

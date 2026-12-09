@@ -33,6 +33,7 @@ import {
 import { downloadPayslip, printPayslip, viewPayslip } from "@/lib/payslip-pdf";
 import { loadStaffAttendance, saveStaffAttendance } from "@/lib/staff-store";
 import { deleteStaff } from "@/lib/staff-store";
+import { hasLocalDemoSession } from "@/lib/local-demo";
 type StaffStatus = (typeof staffStatuses)[number];
 const markCls: Record<StaffStatus, string> = {
   Present: "bg-income text-primary-foreground",
@@ -82,6 +83,13 @@ export function StaffModule() {
   const [slipFor, setSlipFor] = useState<string | null>(null);
   const [historyFor, setHistoryFor] = useState<StaffRecord | null>(null);
   useEffect(() => {
+    if (hasLocalDemoSession()) {
+      // Demo sessions never gain Cloud access; show the local demo roster instead.
+      setStaff([]);
+      setCanManage(true);
+      setLoading(false);
+      return;
+    }
     loadStaff()
       .then((r) => {
         setStaff(r.staff);
@@ -141,7 +149,7 @@ export function StaffModule() {
           ))}
         </div>
         {loading && <p className="text-[12px] text-muted-foreground">Loading staff…</p>}
-        {loadError && (
+        {loadError && !hasLocalDemoSession() && (
           <p className="rounded-[12px] bg-pending-soft p-3 text-[12px] text-pending">
             Could not load staff: {loadError}
           </p>
