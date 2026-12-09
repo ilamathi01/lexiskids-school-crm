@@ -19,16 +19,29 @@ Identical to the previous Actions pipeline (`deploy.yml`):
 
 ## One-time Jenkins setup
 
-1. **Credentials** (Manage Jenkins → Credentials → add each):
-   | ID | Kind | Value |
-   |----|------|-------|
-   | `ec2-host` | Secret text | production EC2 hostname / IP |
-   | `ec2-port` | Secret text | SSH port (e.g. `22`) |
-   | `ec2-user` | Secret text | SSH user (e.g. `ubuntu`) |
-   | `ec2-ssh-key` | SSH Username with private key | the EC2 deploy private key |
+1. **Credentials** (Manage Jenkins → Credentials → add each). Use the
+   **same names and values as your existing GitHub repository secrets**, so
+   nothing has to be re-created — just re-entered once on the Jenkins side:
 
-   These replace the GitHub secrets `EC2_HOST`, `EC2_PORT`, `EC2_USER`,
-   `EC2_SSH_KEY`.
+   | Jenkins credential ID | Kind | GitHub secret it replaces |
+   |-----------------------|------|---------------------------|
+   | `EC2_HOST`            | Secret text | `EC2_HOST` |
+   | `EC2_PORT`            | Secret text | `EC2_PORT` |
+   | `EC2_USER`            | Secret text | `EC2_USER` |
+   | `EC2_SSH_KEY`         | SSH Username with private key (username = `EC2_USER`) | `EC2_SSH_KEY` |
+   | `CI_JWT_SECRET`       | Secret text | `CI_JWT_SECRET` |
+   | `DB_URL`              | Secret text | `DB_URL` |
+   | `DB_USERNAME`         | Secret text | `DB_USERNAME` |
+   | `DB_PASSWORD`         | Secret text | `DB_PASSWORD` |
+
+   The pipeline binds these directly, so the backend stage uses your real
+   `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` and the deploy stage uses your
+   real EC2 values — identical to what Actions did.
+
+   `OPENAI_API_KEY` is only used by the optional AI-repair workflow
+   (`ai-repair.yml`), which stays on GitHub Actions if you ever run it
+   manually; add it as a Jenkins credential too only if you move that
+   job over.
 
 2. **Agent requirements**: any node with Docker (backend stage runs in a
    container) plus Node.js available on the agent for the frontend stage.
@@ -38,13 +51,13 @@ Identical to the previous Actions pipeline (`deploy.yml`):
    pointing at this repository and the `Jenkinsfile` at the root. Branch
    deploys to production happen only for `master`.
 
-4. **PostgreSQL service**: the backend stage assumes PostgreSQL is
-   reachable at `localhost:5432` with database `school_crm`, user
-   `school_crm`, password `school_crm_test_password`. Either run a
-   `postgres:16` container published to the host network on the agent, or
-   use the Jenkins "Docker agent" + service-sidecar pattern. The pipeline
-   passes the connection details through the standard `DB_*` /
-   `SPRING_DATASOURCE_*` environment variables, unchanged from Actions.
+4. **PostgreSQL service**: the backend stage connects with the `DB_URL`,
+   `DB_USERNAME` and `DB_PASSWORD` credentials you provide (your existing
+   GitHub secret values). Point `DB_URL` at a `postgres:16` container
+   published on the agent host, or at any test PostgreSQL instance the
+   agent can reach. The pipeline passes them through the standard
+   `SPRING_DATASOURCE_*` / `PARENT_TEST_DATABASE_*` environment variables,
+   unchanged from Actions.
 
 ## GitHub Actions
 

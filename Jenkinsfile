@@ -1,10 +1,16 @@
 // School CRM CI/CD — migrated from GitHub Actions (.github/workflows/deploy.yml).
-// Required Jenkins credentials (Manage Jenkins → Credentials):
-//   ec2-host       : Secret text — production EC2 hostname / IP
-//   ec2-port       : Secret text — SSH port (default 22)
-//   ec2-user       : Secret text — SSH user (e.g. ubuntu)
-//   ec2-ssh-key    : SSH username with private key — deploy key for EC2
-// Required node label: any agent with Docker (for the postgres service).
+// Required Jenkins credentials (Manage Jenkins → Credentials) — same values as
+// the repository secrets previously stored on GitHub:
+//   EC2_HOST / ec2-host      : Secret text — production EC2 hostname / IP
+//   EC2_PORT / ec2-port      : Secret text — SSH port (default 22)
+//   EC2_USER / ec2-user      : Secret text — SSH user (e.g. ubuntu)
+//   EC2_SSH_KEY / ec2-ssh-key: SSH username with private key — deploy key
+//   CI_JWT_SECRET            : Secret text — backend JWT signing secret
+//   DB_URL                   : Secret text — e.g. jdbc:postgresql://localhost:5432/school_crm
+//   DB_USERNAME              : Secret text
+//   DB_PASSWORD              : Secret text
+//   OPENAI_API_KEY           : Secret text — only needed for the AI-repair workflow
+// Required node: any agent with Docker (for the backend container + postgres).
 pipeline {
     agent any
 
@@ -17,18 +23,8 @@ pipeline {
 
     environment {
         CI = 'true'
-        JWT_SECRET = 'ci-only-test-secret-that-is-not-a-production-secret'
         JWT_EXPIRATION_MS = '3600000'
         DDL_AUTO = 'update'
-        DB_URL = 'jdbc:postgresql://localhost:5432/school_crm'
-        DB_USERNAME = 'school_crm'
-        DB_PASSWORD = 'school_crm_test_password'
-        SPRING_DATASOURCE_URL = 'jdbc:postgresql://localhost:5432/school_crm'
-        SPRING_DATASOURCE_USERNAME = 'school_crm'
-        SPRING_DATASOURCE_PASSWORD = 'school_crm_test_password'
-        PARENT_TEST_DATABASE_URL = 'jdbc:postgresql://localhost:5432/school_crm'
-        PARENT_TEST_DATABASE_USERNAME = 'school_crm'
-        PARENT_TEST_DATABASE_PASSWORD = 'school_crm_test_password'
         MAIL_HOST = 'smtp.gmail.com'
         MAIL_PORT = '587'
         MAIL_USERNAME = ''
@@ -59,7 +55,8 @@ pipeline {
         }
 
         // =====================================================
-        // BACKEND CI (PostgreSQL service)
+        // BACKEND CI (PostgreSQL service). DB and JWT values come
+        // from the Jenkins credentials mirrored from GitHub secrets.
         // =====================================================
         stage('Backend — Maven tests and build') {
             agent {
@@ -87,6 +84,12 @@ pipeline {
                 }
             }
             steps {
+                withCredentials([
+                    string(credentialsId: 'CI_JWT_SECRET', variable: 'JWT_SECRET'),
+                    string(credentialsId: 'DB_URL',        variable: 'SPRING_DATASOURCE_URL'),
+                    string(credentialsId: 'DB_USERNAME',   variable: 'SPRING_DATASOURCE_USERNAME'),
+                    string(credentialsId: 'DB_PASSWORD',   variable: 'SPRING_DATASOURCE_PASSWORD')
+                ]) {
                 dir('backend') {
                     sh 'chmod +x ./mvnw'
                     sh './mvnw --batch-mode --no-transfer-progress clean verify | tee backend-test.log'
@@ -96,6 +99,7 @@ pipeline {
                           cp "$JAR_FILE" ../backend-artifact/app.jar'''
                 }
                 archiveArtifacts artifacts: 'backend-artifact/app.jar,backend/backend-test.log,backend/target/surefire-reports/**', fingerprint: true
+                }
             }
         }
 
@@ -112,10 +116,10 @@ pipeline {
             }
             steps {
                 withCredentials([
-                    string(credentialsId: 'ec2-host',   variable: 'EC2_HOST'),
-                    string(credentialsId: 'ec2-port',   variable: 'EC2_PORT'),
-                    string(credentialsId: 'ec2-user',   variable: 'EC2_USER'),
-                    sshUserPrivateKey(credentialsId: 'ec2-ssh-key', keyFileVariable: 'DEPLOY_KEY')
+                    string(credentialsId: 'EC2_HOST',    variable: 'EC2_HOST'),
+                    string(credentialsId: 'EC2_PORT',    variable: 'EC2_PORT'),
+                    string(credentialsId: 'EC2_USER',    variable: 'EC2_USER'),
+                    sshUserPrivateKey(credentialsId: 'EC2_SSH_KEY', keyFileVariable: 'DEPLOY_KEY')
                 ]) {
                     stage('Configure SSH') {
                         sh '''set -euo pipefail
