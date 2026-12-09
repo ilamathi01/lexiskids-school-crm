@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Check, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { MessageCircle, Check, Copy } from "lucide-react";
 import {
   Avatar,
   Card,
@@ -9,12 +9,13 @@ import {
   PrimaryButton,
   Sheet,
   inputCls,
-  ConfirmDialog,
 } from "@/components/shell/ui";
 import { classes } from "@/data/students";
 import {
   buildMessage,
+  fmtDate,
   followUpStatus,
+  initialEnquiries,
   sources,
   stages,
   templates,
@@ -22,7 +23,8 @@ import {
   type Enquiry,
   type Stage,
 } from "@/data/enquiries";
-import { createEnquiry, deleteEnquiry, loadEnquiries, updateEnquiry } from "@/lib/enquiry-store";
+import { toast } from "sonner";
+import { loadEnquiries, saveEnquiry, deleteEnquiry } from "@/lib/enquiry-store";
 
 const stageCls: Record<Stage, string> = {
   "New Enquiry": "bg-primary-soft text-primary",
@@ -33,329 +35,204 @@ const stageCls: Record<Stage, string> = {
   Admission: "bg-income-soft text-income",
   Lost: "bg-muted text-muted-foreground",
 };
-const followUpCls = {
+const fuCls = {
   Due: "bg-expense-soft text-expense",
   Completed: "bg-income-soft text-income",
   Overdue: "bg-pending-soft text-pending",
-};
-const dateLabel = (value: string) =>
-  value
-    ? new Date(`${value}T00:00:00`).toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      })
-    : "—";
-const blankEnquiry = (): Omit<Enquiry, "id"> => ({
-  parent: "",
-  child: "",
-  dob: "",
-  phone: "",
-  whatsapp: "",
-  area: "",
-  interestedClass: "Nursery",
-  enquiryDate: todayIso(),
-  expectedJoining: "",
-  source: "Instagram",
-  notes: "",
-  nextFollowUp: todayIso(),
-  followUpDone: false,
-  stage: "New Enquiry",
-});
-const contactNumberIsValid = (value: string) => {
-  const digits = value.replace(/\D/g, "");
-  return digits.length >= 10 && digits.length <= 15;
 };
 
 export function AdmissionsModule({ initialTab }: { initialTab?: string | undefined } = {}) {
   const [list, setList] = useState<Enquiry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [tab, setTab] = useState<"Pipeline" | "Follow-ups" | "Messages">(
     initialTab === "Follow-ups" ? "Follow-ups" : "Pipeline",
   );
-  const [editing, setEditing] = useState<Enquiry | null>(null);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<Enquiry | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<Enquiry | null>(null);
-  const [busy, setBusy] = useState(false);
-  const open = list.find((enquiry) => enquiry.id === openId);
+  const open = list.find((e) => e.id === openId);
 
-  async function refresh() {
-    setError("");
-    setLoading(true);
-    try {
-      setList(await loadEnquiries());
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to load enquiries.");
-    } finally {
-      setLoading(false);
-    }
-  }
   useEffect(() => {
-    void refresh();
+    let mounted = true;
+
+    async function fetchData() {
+      try {
+        const data = await loadEnquiries();
+
+        if (mounted) {
+          setList(data);
+        }
+      } catch (error) {
+        console.error(error);
+        toast.error("Unable to load enquiries");
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    }
+
+    fetchData();
+
+    return () => {
+      mounted = false;
+    };
   }, []);
 
-  async function save(enquiry: Enquiry | Omit<Enquiry, "id">) {
-    setBusy(true);
-    setError("");
+  const update = async (e: Enquiry) => {
+    const previous = list;
+
+    setList((current) => current.map((x) => (x.id === e.id ? e : x)));
+
     try {
-      const isExisting = "id" in enquiry && typeof enquiry.id === "string";
-      const saved = isExisting ? await updateEnquiry(enquiry) : await createEnquiry(enquiry);
-      setList((current) =>
-        isExisting
-          ? current.map((item) => (item.id === saved.id ? saved : item))
-          : [saved, ...current],
-      );
+      await saveEnquiry(e);
+    } catch (error) {
+      setList(previous);
+      toast.error("Unable to update enquiry");
+      console.error(error);
+    }
+  };
+
+  const handleAddEnquiry = async (e: Enquiry) => {
+    try {
+      await saveEnquiry(e);
+
+      setList((current) => [e, ...current]);
       setAdding(false);
-      setEditing(null);
-      setOpenId(null);
       setTab("Pipeline");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to save enquiry.");
-    } finally {
-      setBusy(false);
-    }
-  }
 
-  async function remove(enquiry: Enquiry) {
-    setBusy(true);
-    setError("");
+      toast.success("Enquiry saved successfully!");
+    } catch (error) {
+      console.error(error);
+      toast.error("Unable to save enquiry");
+    }
+  };
+  const handleEditEnquiry = async (e: Enquiry) => {
     try {
-      await deleteEnquiry(enquiry.id);
-      setList((current) => current.filter((item) => item.id !== enquiry.id));
-      setOpenId(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to delete enquiry.");
-    } finally {
-      setBusy(false);
-      setDeleteTarget(null);
+      await saveEnquiry(e);
+      setList((current) => current.map((item) => (item.id === e.id ? e : item)));
+      setEditing(null);
+      toast.success("Enquiry updated successfully!");
+    } catch (error) {
+      console.error(error);
+      toast.error("Unable to update enquiry");
     }
-  }
+  };
 
-  async function markDone(enquiry: Enquiry) {
-    await save({ ...enquiry, followUpDone: true });
-  }
+  const handleDeleteEnquiry = async (id: string) => {
+    if (!window.confirm("Are you sure you want to delete this enquiry?")) return;
+    try {
+      await deleteEnquiry(id);
+      setList((current) => current.filter((item) => item.id !== id));
+      setOpenId(null);
+      toast.success("Enquiry deleted successfully!");
+    } catch (error) {
+      console.error(error);
+      toast.error("Unable to delete enquiry");
+    }
+  };
 
   return (
     <>
       <PageHeader
         title="Admissions"
-        action={
-          <PrimaryButton onClick={() => setAdding(true)}>
-            <Plus className="mr-1 h-4 w-4" />
-            New Enquiry
-          </PrimaryButton>
-        }
+        action={<PrimaryButton onClick={() => setAdding(true)}>+ New Enquiry</PrimaryButton>}
       />
       <div className="page-content space-y-3 pt-3">
         <div className="grid grid-cols-3 rounded-[12px] bg-muted p-1">
-          {(["Pipeline", "Follow-ups", "Messages"] as const).map((item) => (
+          {(["Pipeline", "Follow-ups", "Messages"] as const).map((t) => (
             <button
-              key={item}
-              onClick={() => setTab(item)}
-              className={`h-10 rounded-[10px] text-[12px] font-bold ${tab === item ? "bg-card text-primary shadow-card" : "text-muted-foreground"}`}
+              key={t}
+              onClick={() => setTab(t)}
+              className={`h-10 rounded-[10px] text-[12px] font-bold ${tab === t ? "bg-card text-primary shadow-card" : "text-muted-foreground"}`}
             >
-              {item}
+              {t}
             </button>
           ))}
         </div>
-        {error && (
-          <Card
-            role="alert"
-            className="flex items-center justify-between gap-3 border border-destructive/30 p-3 text-sm text-destructive"
-          >
-            <span>{error}</span>
-            <button className="font-bold underline" onClick={() => void refresh()}>
-              Retry
-            </button>
-          </Card>
-        )}
         {loading ? (
-          <Card className="p-6 text-center text-sm text-muted-foreground">Loading enquiries…</Card>
-        ) : tab === "Pipeline" ? (
-          <Pipeline
-            list={list}
-            onOpen={setOpenId}
-            onEdit={setEditing}
-            onDelete={setDeleteTarget}
-            busy={busy}
-          />
-        ) : tab === "Follow-ups" ? (
-          <FollowUps list={list} onOpen={setOpenId} onDone={markDone} />
+          <p className="py-8 text-center text-muted-foreground">Loading enquiries...</p>
         ) : (
-          <MessagePanel list={list} />
+          <>
+            {tab === "Pipeline" && <Pipeline list={list} onOpen={setOpenId} />}
+
+            {tab === "Follow-ups" && (
+              <FollowUps
+                list={list}
+                onOpen={setOpenId}
+                onDone={(e) => update({ ...e, followUpDone: true })}
+              />
+            )}
+
+            {tab === "Messages" && <Messages list={list} />}
+          </>
         )}
       </div>
-      {adding && (
-        <EnquiryForm
-          title="New Enquiry"
-          initial={blankEnquiry()}
-          busy={busy}
-          onClose={() => setAdding(false)}
-          onSave={(value) => void save(value)}
-        />
-      )}
+      {adding && <EnquiryForm onClose={() => setAdding(false)} onSave={handleAddEnquiry} />}
       {editing && (
         <EnquiryForm
-          title="Edit Enquiry"
+          key={editing.id}
           initial={editing}
-          busy={busy}
           onClose={() => setEditing(null)}
-          onSave={(value) => void save({ ...value, id: editing.id })}
+          onSave={handleEditEnquiry}
         />
       )}
-      {open && (
+      {open && !editing && (
         <EnquiryDetail
-          enquiry={open}
-          busy={busy}
+          e={open}
           onClose={() => setOpenId(null)}
-          onEdit={() => {
-            setEditing(open);
-            setOpenId(null);
-          }}
-          onDelete={() => setDeleteTarget(open)}
-          onStage={(stage) => void save({ ...open, stage })}
-          onDone={() => void markDone(open)}
+          onChange={update}
+          onEdit={() => setEditing(open)}
+          onDelete={() => handleDeleteEnquiry(open.id)}
         />
       )}
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        title="Delete enquiry?"
-        description={
-          deleteTarget ? `Delete the enquiry for ${deleteTarget.child}. This cannot be undone.` : ""
-        }
-        confirmLabel="Delete"
-        destructive
-        busy={busy}
-        onCancel={() => setDeleteTarget(null)}
-        onConfirm={() => {
-          if (deleteTarget) void remove(deleteTarget);
-        }}
-      />
     </>
   );
 }
 
-function EnquiryCard({
-  enquiry,
-  onOpen,
-  onEdit,
-  onDelete,
-  busy,
-}: {
-  enquiry: Enquiry;
-  onOpen: (id: string) => void;
-  onEdit: () => void;
-  onDelete: () => void;
-  busy: boolean;
-}) {
+function EnquiryCard({ e, onOpen }: { e: Enquiry; onOpen: (id: string) => void }) {
   return (
-    <Card className="flex items-center gap-3 p-3">
-      <button
-        onClick={() => onOpen(enquiry.id)}
-        className="flex min-w-0 flex-1 items-center gap-3 text-left"
-      >
-        <Avatar name={enquiry.child} size={40} />
-        <span className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="truncate text-[13px] font-bold text-ink">{enquiry.child}</span>
+    <button onClick={() => onOpen(e.id)} className="text-left">
+      <Card className="flex items-center gap-3 p-3">
+        <Avatar name={e.child} size={40} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <p className="truncate text-[13px] font-bold text-ink">{e.child}</p>
             <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${stageCls[enquiry.stage]}`}
+              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${stageCls[e.stage]}`}
             >
-              {enquiry.stage}
+              {e.stage}
             </span>
-          </span>
-          <span className="block truncate text-[11px] text-muted-foreground">
-            {enquiry.parent} · {enquiry.interestedClass} · {enquiry.area || "No area"}
-          </span>
-          <span className="block truncate text-[11px] text-muted-foreground">
-            {enquiry.source} · Follow-up {dateLabel(enquiry.nextFollowUp)}
-          </span>
-        </span>
-      </button>
-      <div className="flex shrink-0 gap-1">
-        <button
-          aria-label={`Edit ${enquiry.child}`}
-          disabled={busy}
-          onClick={onEdit}
-          className="grid h-10 w-10 place-items-center rounded-lg text-primary hover:bg-primary-soft"
-        >
-          <Pencil className="h-4 w-4" />
-        </button>
-        <button
-          aria-label={`Delete ${enquiry.child}`}
-          disabled={busy}
-          onClick={onDelete}
-          className="grid h-10 w-10 place-items-center rounded-lg text-destructive hover:bg-destructive/10"
-        >
-          <Trash2 className="h-4 w-4" />
-        </button>
-      </div>
-    </Card>
+          </div>
+          <p className="truncate text-[11px] text-muted-foreground">
+            {e.parent} · {e.interestedClass} · {e.area}
+          </p>
+          <p className="truncate text-[11px] text-muted-foreground">
+            {e.source} · Follow-up {fmtDate(e.nextFollowUp)}
+          </p>
+        </div>
+      </Card>
+    </button>
   );
 }
 
-function Pipeline({
-  list,
-  onOpen,
-  onEdit,
-  onDelete,
-  busy,
-}: {
-  list: Enquiry[];
-  onOpen: (id: string) => void;
-  onEdit: (enquiry: Enquiry) => void;
-  onDelete: (enquiry: Enquiry) => void;
-  busy: boolean;
-}) {
+function Pipeline({ list, onOpen }: { list: Enquiry[]; onOpen: (id: string) => void }) {
   const [stage, setStage] = useState<Stage | "All">("All");
-  const [search, setSearch] = useState("");
-  const shown = useMemo(
-    () =>
-      list.filter(
-        (item) =>
-          (stage === "All" || item.stage === stage) &&
-          `${item.child} ${item.parent} ${item.phone} ${item.area}`
-            .toLowerCase()
-            .includes(search.toLowerCase()),
-      ),
-    [list, stage, search],
-  );
+  const shown = list.filter((e) => stage === "All" || e.stage === stage);
   return (
     <>
-      <label className="relative block">
-        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <input
-          className={`${inputCls} pl-9`}
-          aria-label="Search enquiries"
-          placeholder="Search child, parent, phone or area"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-      </label>
       <div className="filter-strip flex gap-2 overflow-x-auto pb-1">
-        {(["All", ...stages] as const).map((item) => (
-          <Chip key={item} active={stage === item} onClick={() => setStage(item)}>
-            {item} ·{" "}
-            {item === "All" ? list.length : list.filter((enquiry) => enquiry.stage === item).length}
+        {(["All", ...stages] as const).map((s) => (
+          <Chip key={s} active={stage === s} onClick={() => setStage(s)}>
+            {s} · {s === "All" ? list.length : list.filter((e) => e.stage === s).length}
           </Chip>
         ))}
       </div>
       <div className="record-grid gap-2.5">
-        {shown.map((enquiry) => (
-          <EnquiryCard
-            key={enquiry.id}
-            enquiry={enquiry}
-            onOpen={onOpen}
-            onEdit={() => onEdit(enquiry)}
-            onDelete={() => onDelete(enquiry)}
-            busy={busy}
-          />
+        {shown.map((e) => (
+          <EnquiryCard key={e.id} e={e} onOpen={onOpen} />
         ))}
         {shown.length === 0 && (
           <p className="py-6 text-center text-[13px] text-muted-foreground">
-            No enquiries match this filter.
+            No enquiries in this stage.
           </p>
         )}
       </div>
@@ -370,426 +247,497 @@ function FollowUps({
 }: {
   list: Enquiry[];
   onOpen: (id: string) => void;
-  onDone: (enquiry: Enquiry) => void;
+  onDone: (e: Enquiry) => void;
 }) {
-  const [filter, setFilter] = useState<"All" | "Due" | "Overdue" | "Completed">("All");
+  const [f, setF] = useState<"All" | "Due" | "Overdue" | "Completed">("All");
   const shown = list
-    .filter(
-      (item) => item.stage !== "Lost" && (filter === "All" || followUpStatus(item) === filter),
-    )
+    .filter((e) => e.stage !== "Lost" && (f === "All" || followUpStatus(e) === f))
     .sort((a, b) => a.nextFollowUp.localeCompare(b.nextFollowUp));
   return (
     <>
-      <div className="flex flex-wrap gap-2">
-        {(["All", "Due", "Overdue", "Completed"] as const).map((item) => (
-          <Chip key={item} active={filter === item} onClick={() => setFilter(item)}>
-            {item}
+      <div className="flex gap-2">
+        {(["All", "Due", "Overdue", "Completed"] as const).map((s) => (
+          <Chip key={s} active={f === s} onClick={() => setF(s)}>
+            {s}
           </Chip>
         ))}
       </div>
       <div className="record-grid gap-2.5">
-        {shown.map((enquiry) => {
-          const status = followUpStatus(enquiry);
+        {shown.map((e) => {
+          const st = followUpStatus(e);
           return (
-            <Card key={enquiry.id} className="p-3">
-              <button onClick={() => onOpen(enquiry.id)} className="w-full text-left">
-                <span className="flex items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate text-[13px] font-bold text-ink">
-                    {enquiry.parent} · {enquiry.child}
-                  </span>
+            <Card key={e.id} className="p-3">
+              <button onClick={() => onOpen(e.id)} className="w-full text-left">
+                <div className="flex items-center gap-2">
+                  <p className="min-w-0 flex-1 truncate text-[13px] font-bold text-ink">
+                    {e.parent} · {e.child}
+                  </p>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${followUpCls[status]}`}
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${fuCls[st]}`}
                   >
-                    {status}
+                    {st}
                   </span>
-                </span>
-                <span className="mt-1 block text-[11px] text-muted-foreground">
-                  {dateLabel(enquiry.nextFollowUp)} · {enquiry.stage}
-                </span>
-                {enquiry.notes && (
-                  <span className="mt-1 block truncate text-[11px] text-ink">{enquiry.notes}</span>
-                )}
+                </div>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                  {fmtDate(e.nextFollowUp)} · {e.stage}
+                </p>
+                {e.notes && <p className="mt-1 truncate text-[11px] text-ink">{e.notes}</p>}
               </button>
-              {status !== "Completed" && (
+              {st !== "Completed" && (
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   <a
-                    href={`tel:${enquiry.phone.replace(/\s/g, "")}`}
+                    href={`tel:${e.phone.replace(/\s/g, "")}`}
                     className="flex h-11 items-center justify-center rounded-[12px] bg-primary-soft text-[12px] font-bold text-primary"
                   >
                     Call
                   </a>
                   <button
-                    onClick={() => onDone(enquiry)}
+                    onClick={() => onDone(e)}
                     className="flex h-11 items-center justify-center gap-1 rounded-[12px] bg-income-soft text-[12px] font-bold text-income"
                   >
                     <Check className="h-4 w-4" />
-                    Done
+                    Mark done
                   </button>
                 </div>
               )}
             </Card>
           );
         })}
-        {shown.length === 0 && (
-          <p className="py-6 text-center text-[13px] text-muted-foreground">
-            No follow-ups in this view.
-          </p>
-        )}
       </div>
     </>
   );
 }
 
 function EnquiryForm({
-  title,
-  initial,
-  busy,
   onClose,
   onSave,
+  initial,
 }: {
-  title: string;
-  initial: Enquiry | Omit<Enquiry, "id">;
-  busy: boolean;
   onClose: () => void;
-  onSave: (value: Omit<Enquiry, "id">) => void;
+  onSave: (e: Enquiry) => Promise<void>;
+  initial?: Enquiry;
 }) {
-  const [form, setForm] = useState<Omit<Enquiry, "id">>(() => {
-    const fields = { ...initial } as Partial<Enquiry>;
-    delete fields.id;
-    return fields as Omit<Enquiry, "id">;
-  });
-  const [sameWhatsapp, setSameWhatsapp] = useState(
-    !initial.whatsapp || initial.whatsapp === initial.phone,
+  const [f, setF] = useState(
+    initial
+      ? {
+          parent: initial.parent,
+          child: initial.child,
+          dob: initial.dob,
+          phone: initial.phone,
+          whatsapp: initial.whatsapp,
+          area: initial.area,
+          interestedClass: initial.interestedClass,
+          enquiryDate: initial.enquiryDate,
+          expectedJoining: initial.expectedJoining,
+          source: initial.source,
+          notes: initial.notes,
+          nextFollowUp: initial.nextFollowUp,
+        }
+      : {
+          parent: "",
+          child: "",
+          dob: "",
+          phone: "",
+          whatsapp: "",
+          area: "",
+          interestedClass: "Nursery",
+          enquiryDate: todayIso(),
+          expectedJoining: "",
+          source: "Instagram",
+          notes: "",
+          nextFollowUp: todayIso(),
+        },
   );
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const update = (key: keyof Omit<Enquiry, "id">, value: string | boolean) => {
-    setForm((current) => ({ ...current, [key]: value }));
-    setFieldErrors((current) => ({ ...current, [key]: "" }));
-  };
-  const fieldA11y = (name: string) => ({
-    id: `enquiry-${name}`,
-    "aria-invalid": Boolean(fieldErrors[name]),
-    "aria-describedby": fieldErrors[name] ? `enquiry-${name}-error` : undefined,
-  });
-  function submit() {
-    const errors: Record<string, string> = {};
-    if (!form.parent.trim()) errors.parent = "Enter the parent or guardian name.";
-    if (!form.child.trim()) errors.child = "Enter the child name.";
-    if (!form.phone.trim()) errors.phone = "Enter a phone number.";
-    else if (!contactNumberIsValid(form.phone))
-      errors.phone = "Enter a valid phone number with 10 to 15 digits.";
-    if (!sameWhatsapp && form.whatsapp.trim() && !contactNumberIsValid(form.whatsapp))
-      errors.whatsapp = "Enter a valid WhatsApp number with 10 to 15 digits.";
-    setFieldErrors(errors);
-    if (Object.keys(errors).length) return;
-    onSave({ ...form, whatsapp: sameWhatsapp ? form.phone : form.whatsapp });
-  }
+  const [sameWa, setSameWa] = useState(!initial || initial.whatsapp === initial.phone);
+  const [saving, setSaving] = useState(false);
+  const set = (k: keyof typeof f) => (ev: { target: { value: string } }) =>
+    setF({ ...f, [k]: ev.target.value });
+  const valid = f.parent.trim() && f.child.trim() && f.phone.trim();
   return (
-    <Sheet title={title} onClose={onClose}>
-      <div className="space-y-3">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <Field t="Parent name *" error={fieldErrors.parent} errorId="enquiry-parent-error">
-            <input
-              className={inputCls}
-              {...fieldA11y("parent")}
-              autoComplete="name"
-              value={form.parent}
-              onChange={(e) => update("parent", e.target.value)}
-            />
-          </Field>
-          <Field t="Child name *" error={fieldErrors.child} errorId="enquiry-child-error">
-            <input
-              className={inputCls}
-              {...fieldA11y("child")}
-              value={form.child}
-              onChange={(e) => update("child", e.target.value)}
-            />
-          </Field>
-          <Field t="Phone *" error={fieldErrors.phone} errorId="enquiry-phone-error">
-            <input
-              className={inputCls}
-              {...fieldA11y("phone")}
-              type="tel"
-              autoComplete="tel"
-              value={form.phone}
-              onChange={(e) => update("phone", e.target.value)}
-            />
-          </Field>
-          <Field t="Child date of birth">
-            <input
-              className={inputCls}
-              type="date"
-              value={form.dob}
-              onChange={(e) => update("dob", e.target.value)}
-            />
-          </Field>
-        </div>
-        <label className="flex min-h-11 items-center gap-2 text-[12px] text-ink">
-          <input
-            type="checkbox"
-            checked={sameWhatsapp}
-            onChange={(e) => setSameWhatsapp(e.target.checked)}
-            className="h-5 w-5 accent-primary"
-          />
-          Use phone number for WhatsApp
-        </label>
-        {!sameWhatsapp && (
-          <Field t="WhatsApp" error={fieldErrors.whatsapp} errorId="enquiry-whatsapp-error">
-            <input
-              className={inputCls}
-              {...fieldA11y("whatsapp")}
-              type="tel"
-              value={form.whatsapp}
-              onChange={(e) => update("whatsapp", e.target.value)}
-            />
-          </Field>
-        )}
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <Field t="Area">
-            <input
-              className={inputCls}
-              value={form.area}
-              onChange={(e) => update("area", e.target.value)}
-            />
-          </Field>
-          <Field t="Interested class">
-            <select
-              className={inputCls}
-              value={form.interestedClass}
-              onChange={(e) => update("interestedClass", e.target.value)}
-            >
-              {classes.map((item) => (
-                <option key={item}>{item}</option>
-              ))}
-            </select>
-          </Field>
-          <Field t="Enquiry date">
-            <input
-              className={inputCls}
-              type="date"
-              value={form.enquiryDate}
-              onChange={(e) => update("enquiryDate", e.target.value)}
-            />
-          </Field>
-          <Field t="Expected joining">
-            <input
-              className={inputCls}
-              type="date"
-              value={form.expectedJoining}
-              onChange={(e) => update("expectedJoining", e.target.value)}
-            />
-          </Field>
-        </div>
-        <Field t="Lead source">
-          <select
-            className={inputCls}
-            value={form.source}
-            onChange={(e) => update("source", e.target.value)}
-          >
-            {sources.map((item) => (
-              <option key={item}>{item}</option>
+    <Sheet title={initial ? "Edit Enquiry" : "New Enquiry"} onClose={onClose}>
+      <div className="grid grid-cols-2 gap-2">
+        <Field t="Parent name *">
+          <input className={inputCls} value={f.parent} onChange={set("parent")} autoFocus />
+        </Field>
+        <Field t="Child name *">
+          <input className={inputCls} value={f.child} onChange={set("child")} />
+        </Field>
+        <Field t="Phone *">
+          <input className={inputCls} type="tel" value={f.phone} onChange={set("phone")} />
+        </Field>
+        <Field t="Child DOB">
+          <input className={inputCls} type="date" value={f.dob} onChange={set("dob")} />
+        </Field>
+      </div>
+      <label className="flex items-center gap-2 text-[12px] text-ink">
+        <input
+          type="checkbox"
+          checked={sameWa}
+          onChange={(e) => setSameWa(e.target.checked)}
+          className="h-5 w-5 accent-primary"
+        />
+        WhatsApp same as phone
+      </label>
+      {!sameWa && (
+        <Field t="WhatsApp">
+          <input className={inputCls} type="tel" value={f.whatsapp} onChange={set("whatsapp")} />
+        </Field>
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        <Field t="Area">
+          <input className={inputCls} value={f.area} onChange={set("area")} />
+        </Field>
+        <Field t="Interested class">
+          <select className={inputCls} value={f.interestedClass} onChange={set("interestedClass")}>
+            {classes.map((c) => (
+              <option key={c}>{c}</option>
             ))}
           </select>
         </Field>
-        <Field t="Pipeline stage">
-          <select
-            className={inputCls}
-            value={form.stage}
-            onChange={(e) => update("stage", e.target.value)}
-          >
-            {stages.map((item) => (
-              <option key={item}>{item}</option>
-            ))}
-          </select>
-        </Field>
-        <Field t="Next follow-up">
+        <Field t="Enquiry date">
           <input
             className={inputCls}
             type="date"
-            value={form.nextFollowUp}
-            onChange={(e) => update("nextFollowUp", e.target.value)}
+            value={f.enquiryDate}
+            onChange={set("enquiryDate")}
           />
         </Field>
-        <Field t="Notes">
-          <textarea
-            className={`${inputCls} min-h-20 py-2`}
-            value={form.notes}
-            onChange={(e) => update("notes", e.target.value)}
+        <Field t="Expected joining">
+          <input
+            className={inputCls}
+            type="date"
+            value={f.expectedJoining}
+            onChange={set("expectedJoining")}
           />
         </Field>
-        <PrimaryButton disabled={busy} className="w-full" onClick={submit}>
-          {busy ? "Saving…" : "Save Enquiry"}
-        </PrimaryButton>
       </div>
+      <Field t="Source">
+        <div className="flex flex-wrap gap-1.5">
+          {sources.map((s) => (
+            <Chip key={s} active={f.source === s} onClick={() => setF({ ...f, source: s })}>
+              {s}
+            </Chip>
+          ))}
+        </div>
+      </Field>
+      <Field t="Next follow-up">
+        <input
+          className={inputCls}
+          type="date"
+          value={f.nextFollowUp}
+          onChange={set("nextFollowUp")}
+        />
+      </Field>
+      <Field t="Notes">
+        <input
+          className={inputCls}
+          value={f.notes}
+          onChange={set("notes")}
+          placeholder="Optional"
+        />
+      </Field>
+      <PrimaryButton
+        className={`w-full ${valid ? "" : "opacity-50"}`}
+        onClick={async () => {
+          if (!valid || saving) return;
+          setSaving(true);
+          try {
+            await onSave({
+              ...initial,
+              ...f,
+              id: initial?.id ?? crypto.randomUUID(),
+              whatsapp: sameWa ? f.phone : f.whatsapp,
+              stage: initial?.stage ?? "New Enquiry",
+              followUpDone:
+                initial && initial.nextFollowUp === f.nextFollowUp ? initial.followUpDone : false,
+            });
+          } finally {
+            setSaving(false);
+          }
+        }}
+      >
+        {saving ? "Saving..." : initial ? "Save Changes" : "Save Enquiry"}
+      </PrimaryButton>
     </Sheet>
   );
 }
 
 function EnquiryDetail({
-  enquiry,
-  busy,
+  e,
   onClose,
+  onChange,
   onEdit,
   onDelete,
-  onStage,
-  onDone,
 }: {
-  enquiry: Enquiry;
-  busy: boolean;
+  e: Enquiry;
   onClose: () => void;
+  onChange: (e: Enquiry) => void;
   onEdit: () => void;
   onDelete: () => void;
-  onStage: (stage: Stage) => void;
-  onDone: () => void;
 }) {
+  const adm = e.admission ?? {
+    date: todayIso(),
+    className: e.interestedClass,
+    joiningDate: e.expectedJoining,
+    notes: "",
+  };
+  const setAdm = (k: keyof typeof adm, v: string) =>
+    onChange({ ...e, admission: { ...adm, [k]: v } });
+  const Row = ({ k, v }: { k: string; v: string }) => (
+    <div className="flex justify-between gap-3 py-1 text-[13px]">
+      <span className="text-muted-foreground">{k}</span>
+      <span className="text-right font-semibold text-ink">{v || "—"}</span>
+    </div>
+  );
   return (
-    <Sheet title={`${enquiry.child} · ${enquiry.parent}`} onClose={onClose}>
-      <div className="space-y-3">
-        <Field t="Pipeline stage">
-          <div className="flex flex-wrap gap-1.5">
-            {stages.map((stage) => (
-              <Chip key={stage} active={enquiry.stage === stage} onClick={() => onStage(stage)}>
-                {stage}
-              </Chip>
-            ))}
-          </div>
-        </Field>
-        <Card className="space-y-2 p-3 text-sm">
-          <p>
-            <b>Phone:</b>{" "}
-            <a className="text-primary underline" href={`tel:${enquiry.phone}`}>
-              {enquiry.phone}
-            </a>
-          </p>
-          <p>
-            <b>WhatsApp:</b> {enquiry.whatsapp || enquiry.phone}
-          </p>
-          <p>
-            <b>DOB:</b> {dateLabel(enquiry.dob)}
-          </p>
-          <p>
-            <b>Area:</b> {enquiry.area || "—"}
-          </p>
-          <p>
-            <b>Interested class:</b> {enquiry.interestedClass}
-          </p>
-          <p>
-            <b>Lead source:</b> {enquiry.source}
-          </p>
-          <p>
-            <b>Enquiry date:</b> {dateLabel(enquiry.enquiryDate)}
-          </p>
-          <p>
-            <b>Expected joining:</b> {dateLabel(enquiry.expectedJoining)}
-          </p>
-          <p>
-            <b>Next follow-up:</b> {dateLabel(enquiry.nextFollowUp)}
-          </p>
-          <p>
-            <b>Notes:</b> {enquiry.notes || "—"}
-          </p>
-        </Card>
-        <div className="grid grid-cols-2 gap-2">
-          <PrimaryButton disabled={busy} onClick={onEdit}>
-            <Pencil className="mr-1 h-4 w-4" />
-            Edit
-          </PrimaryButton>
-          <PrimaryButton
-            disabled={busy}
-            variant="ghost"
-            className="border border-destructive/30 text-destructive"
-            onClick={onDelete}
-          >
-            <Trash2 className="mr-1 h-4 w-4" />
-            Delete
-          </PrimaryButton>
+    <Sheet title={`${e.child} · ${e.parent}`} onClose={onClose}>
+      <Field t="Stage">
+        <div className="flex flex-wrap gap-1.5">
+          {stages.map((s) => (
+            <Chip
+              key={s}
+              active={e.stage === s}
+              onClick={() =>
+                onChange({ ...e, stage: s, admission: s === "Admission" ? adm : e.admission })
+              }
+            >
+              {s}
+            </Chip>
+          ))}
         </div>
-        {!enquiry.followUpDone && (
-          <PrimaryButton disabled={busy} className="w-full" onClick={onDone}>
-            <Check className="mr-1 h-4 w-4" />
-            Mark follow-up done
-          </PrimaryButton>
-        )}
+      </Field>
+      {e.stage === "Admission" && (
+        <Card className="space-y-2 bg-income-soft p-3">
+          <p className="text-[12px] font-bold text-income">Admission details</p>
+          <div className="grid grid-cols-2 gap-2">
+            <Field t="Admission date">
+              <input
+                className={inputCls}
+                type="date"
+                value={adm.date}
+                onChange={(ev) => setAdm("date", ev.target.value)}
+              />
+            </Field>
+            <Field t="Class">
+              <select
+                className={inputCls}
+                value={adm.className}
+                onChange={(ev) => setAdm("className", ev.target.value)}
+              >
+                {classes.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <Field t="Joining date">
+            <input
+              className={inputCls}
+              type="date"
+              value={adm.joiningDate}
+              onChange={(ev) => setAdm("joiningDate", ev.target.value)}
+            />
+          </Field>
+          <Field t="Notes">
+            <input
+              className={inputCls}
+              value={adm.notes}
+              onChange={(ev) => setAdm("notes", ev.target.value)}
+            />
+          </Field>
+        </Card>
+      )}
+      <div>
+        <Row k="Phone" v={e.phone} />
+        <Row k="WhatsApp" v={e.whatsapp} />
+        <Row k="Child DOB" v={fmtDate(e.dob)} />
+        <Row k="Area" v={e.area} />
+        <Row k="Interested class" v={e.interestedClass} />
+        <Row k="Source" v={e.source} />
+        <Row k="Enquiry date" v={fmtDate(e.enquiryDate)} />
+        <Row k="Expected joining" v={fmtDate(e.expectedJoining)} />
+        <Row k="Notes" v={e.notes} />
       </div>
+      <Field t="Next follow-up">
+        <input
+          className={inputCls}
+          type="date"
+          value={e.nextFollowUp}
+          onChange={(ev) => onChange({ ...e, nextFollowUp: ev.target.value, followUpDone: false })}
+        />
+      </Field>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          className="h-11 rounded-[12px] bg-primary-soft text-[12px] font-bold text-primary"
+          onClick={onEdit}
+        >
+          Edit Enquiry
+        </button>
+        <button
+          type="button"
+          className="h-11 rounded-[12px] bg-pending-soft text-[12px] font-bold text-pending"
+          onClick={onDelete}
+        >
+          Delete Enquiry
+        </button>
+      </div>
+      <PrimaryButton className="w-full" onClick={onClose}>
+        Done
+      </PrimaryButton>
     </Sheet>
   );
 }
 
-function MessagePanel({ list }: { list: Enquiry[] }) {
-  const [template, setTemplate] = useState<string>(templates[0]);
-  const [id, setId] = useState(list[0]?.id ?? "");
+export type Recipient = { id: string; parent: string; child: string; whatsapp: string };
+
+export function Messages(_props: { list?: Recipient[] }) {
+  const [t, setT] = useState<string>(templates[0]);
+  const [name, setName] = useState("");
+  const [child, setChild] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
   const [date, setDate] = useState(todayIso());
   const [extra, setExtra] = useState("");
   const [copied, setCopied] = useState(false);
-  const enquiry = list.find((item) => item.id === id);
-  const message = buildMessage(template, {
-    parent: enquiry?.parent ?? "",
-    child: enquiry?.child ?? "",
+
+  // Normalize WhatsApp number
+  const digits = whatsapp.replace(/\D/g, "");
+
+  const normalizedNumber =
+    digits.length === 10
+      ? `91${digits}`
+      : digits.length === 11 && digits.startsWith("0")
+        ? `91${digits.slice(1)}`
+        : digits;
+
+  const validNumber = normalizedNumber.length >= 11 && normalizedNumber.length <= 15;
+
+  // Build message using manually entered name
+  const text = buildMessage(t, {
+    parent: name.trim(),
+    child: child.trim(),
     date,
     extra,
   });
+
+  const whatsappUrl = `https://wa.me/${normalizedNumber}?text=${encodeURIComponent(text)}`;
+
+  const handleWhatsApp = () => {
+    if (!name.trim()) {
+      alert("Please enter parent / contact name.");
+      return;
+    }
+
+    if (!validNumber) {
+      alert("Please enter a valid WhatsApp number.");
+      return;
+    }
+
+    window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+  };
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      alert("Unable to copy message.");
+    }
+  };
+
   return (
-    <Card className="space-y-3 p-3">
-      <Field t="Message template">
-        <select className={inputCls} value={template} onChange={(e) => setTemplate(e.target.value)}>
-          {templates.map((item) => (
-            <option key={item}>{item}</option>
+    <Card className="max-w-4xl mx-auto space-y-4 p-4 md:p-5">
+      {/* Template - Full Width */}
+      <Field t="Template">
+        <select className={inputCls} value={t} onChange={(ev) => setT(ev.target.value)}>
+          {templates.map((x) => (
+            <option key={x}>{x}</option>
           ))}
         </select>
       </Field>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <Field t="Parent / child">
-          <select className={inputCls} value={id} onChange={(e) => setId(e.target.value)}>
-            {list.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.parent} · {item.child}
-              </option>
-            ))}
-          </select>
+
+      {/* Two Column Layout */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <Field t="Parent / Contact Name *">
+          <input
+            className={inputCls}
+            placeholder="Enter parent name"
+            value={name}
+            onChange={(ev) => setName(ev.target.value)}
+          />
         </Field>
+
+        <Field t="Child Name (Optional)">
+          <input
+            className={inputCls}
+            placeholder="Enter child name"
+            value={child}
+            onChange={(ev) => setChild(ev.target.value)}
+          />
+        </Field>
+
+        <Field t="WhatsApp Number *">
+          <input
+            className={inputCls}
+            type="tel"
+            inputMode="numeric"
+            placeholder="Enter mobile number"
+            value={whatsapp}
+            onChange={(ev) => setWhatsapp(ev.target.value.replace(/[^\d+\s-]/g, ""))}
+          />
+          <p className="mt-1 text-[10px] text-muted-foreground">
+            Enter 10-digit Indian number or include country code.
+          </p>
+        </Field>
+
         <Field t="Date">
           <input
             className={inputCls}
             type="date"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(ev) => setDate(ev.target.value)}
           />
         </Field>
       </div>
-      <Field t="Extra details">
+
+      {/* Extra - Full Width */}
+      <Field t="Extra (time, amount, event, announcement)">
         <input
           className={inputCls}
           value={extra}
-          onChange={(e) => setExtra(e.target.value)}
-          placeholder="Time, amount, event or announcement"
+          onChange={(ev) => setExtra(ev.target.value)}
+          placeholder="Enter additional details"
         />
       </Field>
-      <textarea
-        readOnly
-        value={message}
-        rows={6}
-        className="w-full rounded-[12px] border border-border bg-muted p-3 text-[13px] text-ink"
-      />
-      <div className="grid grid-cols-2 gap-2">
+
+      {/* Message Preview */}
+      <Field t="Message Preview">
+        <textarea
+          readOnly
+          value={text}
+          rows={5}
+          className="w-full rounded-[12px] border border-border bg-muted p-3 text-[13px] text-ink outline-none"
+        />
+      </Field>
+
+      {/* Action Buttons */}
+      <div className="grid grid-cols-2 gap-3">
         <button
-          className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card text-sm font-bold"
-          onClick={() => {
-            void navigator.clipboard?.writeText(message);
-            setCopied(true);
-            window.setTimeout(() => setCopied(false), 1500);
-          }}
+          onClick={handleCopy}
+          className="flex h-11 items-center justify-center gap-2 rounded-[12px] bg-primary-soft text-[13px] font-bold text-primary"
         >
-          {copied ? <Check className="h-4 w-4" /> : null}
-          {copied ? "Copied" : "Copy message"}
+          <Copy className="h-4 w-4" />
+          {copied ? "Copied" : "Copy"}
         </button>
-        <a
-          className="flex h-11 items-center justify-center rounded-xl bg-income-soft text-sm font-bold text-income"
-          href={`https://wa.me/${(enquiry?.whatsapp || enquiry?.phone || "").replace(/\D/g, "")}?text=${encodeURIComponent(message)}`}
-          target="_blank"
-          rel="noreferrer"
+
+        <button
+          onClick={handleWhatsApp}
+          className="flex h-11 items-center justify-center gap-2 rounded-[12px] bg-income-soft text-[13px] font-bold text-income"
         >
+          <MessageCircle className="h-4 w-4" />
           Open WhatsApp
-        </a>
+        </button>
       </div>
     </Card>
   );

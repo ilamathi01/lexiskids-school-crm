@@ -1,42 +1,8 @@
-// Staff records are loaded from authenticated backend APIs. Sensitive fields are Admin-only.
-import { apiRequest } from "@/api";
+// Staff records and payslips persisted in the backend. Salary/bank fields are only
+// available to every signed-in user of the Staff module.
+import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
 import { workingDays, type Staff } from "@/data/staff";
-import { staffStatuses } from "@/data/staff";
-
-export type StaffAttendanceStatus = (typeof staffStatuses)[number];
-type StaffAttendanceApiRecord = { staffId: number; status: string };
-
-export async function loadStaffAttendance(
-  date: string,
-): Promise<Record<string, StaffAttendanceStatus>> {
-  const rows = await apiRequest<StaffAttendanceApiRecord[]>(
-    `/staff/attendance-register?date=${encodeURIComponent(date)}`,
-  );
-  return Object.fromEntries(
-    rows.map((row) => {
-      const status = staffStatuses.find(
-        (value) => value.toUpperCase() === row.status.toUpperCase(),
-      );
-      if (!status) throw new Error("Invalid saved staff attendance status.");
-      return [String(row.staffId), status];
-    }),
-  );
-}
-
-export async function saveStaffAttendance(
-  date: string,
-  marks: Record<string, StaffAttendanceStatus>,
-): Promise<void> {
-  const records = Object.entries(marks).map(([id, status]) => {
-    const staffId = Number(id);
-    if (!Number.isSafeInteger(staffId) || staffId <= 0) throw new Error("Invalid staff ID.");
-    return { staffId, status };
-  });
-  await apiRequest<void>("/staff/attendance-register", {
-    method: "POST",
-    body: JSON.stringify({ date, records }),
-  });
-}
 
 export type StaffDoc = { name: string; path: string };
 export type StaffRecord = Staff & {
@@ -59,7 +25,6 @@ export type StaffRecord = Staff & {
   documents: StaffDoc[];
   notes: string;
   employeeId: string;
-  employmentType: string;
 };
 
 export type SalaryParts = {
@@ -138,120 +103,6 @@ export function normalizeStaff(id: string, raw: Record<string, unknown>): StaffR
     documents: Array.isArray(d.documents) ? (d.documents as StaffDoc[]) : [],
     notes: s(d.notes),
     employeeId: s(d.employeeId) || id,
-    employmentType: s(d.employmentType),
-  };
-}
-
-type StaffApiRecord = {
-  id: number;
-  staffCode: string;
-  name: string;
-  email?: string | null;
-  phone: string;
-  role?: string | null;
-  designation?: string | null;
-  department?: string | null;
-  address?: string | null;
-  emergencyContact?: string | null;
-  dateOfBirth?: string | null;
-  joinDate?: string | null;
-  employmentType?: string | null;
-  monthlySalary?: number | null;
-  photoPath?: string | null;
-  documentsJson?: string | null;
-  gender?: string | null;
-  qualification?: string | null;
-  allowances?: number | null;
-  bonus?: number | null;
-  advance?: number | null;
-  leaveDeduction?: number | null;
-  otherDeduction?: number | null;
-  bankName?: string | null;
-  bankAccount?: string | null;
-  ifsc?: string | null;
-  notes?: string | null;
-  active: number;
-};
-
-function parseDocuments(value: string | null | undefined): StaffDoc[] {
-  if (!value) return [];
-  const parsed: unknown = JSON.parse(value);
-  if (!Array.isArray(parsed)) throw new Error("Invalid staff document data.");
-  return parsed.map((item: unknown) => {
-    if (
-      typeof item !== "object" ||
-      item === null ||
-      !("name" in item) ||
-      !("path" in item) ||
-      typeof item.name !== "string" ||
-      typeof item.path !== "string"
-    ) {
-      throw new Error("Invalid staff document data.");
-    }
-    return { name: item.name, path: item.path };
-  });
-}
-
-function mapApiStaff(row: StaffApiRecord): StaffRecord {
-  return normalizeStaff(String(row.id), {
-    name: row.name,
-    role: row.designation || row.role || "",
-    phone: row.phone,
-    joined: row.joinDate ?? "",
-    status: row.active === 1 ? "Active" : "Inactive",
-    basic: row.monthlySalary ?? 0,
-    email: row.email ?? "",
-    address: row.address ?? "",
-    dob: row.dateOfBirth ?? "",
-    department: row.department ?? "",
-    emergencyContact: row.emergencyContact ?? "",
-    employeeId: row.staffCode,
-    employmentType: row.employmentType ?? "",
-    photoPath: row.photoPath ?? "",
-    documents: parseDocuments(row.documentsJson),
-    gender: row.gender ?? "",
-    qualification: row.qualification ?? "",
-    allowances: row.allowances ?? 0,
-    bonus: row.bonus ?? 0,
-    advance: row.advance ?? 0,
-    leaveDeduction: row.leaveDeduction ?? 0,
-    otherDeduction: row.otherDeduction ?? 0,
-    bankName: row.bankName ?? "",
-    bankAccount: row.bankAccount ?? "",
-    ifsc: row.ifsc ?? "",
-    notes: row.notes ?? "",
-  });
-}
-
-function staffPayload(staff: StaffRecord) {
-  return {
-    staffCode: staff.employeeId.trim(),
-    name: staff.name.trim(),
-    email: staff.email.trim() || null,
-    phone: staff.phone.trim(),
-    role: staff.role.trim(),
-    designation: staff.role.trim(),
-    department: staff.department.trim() || null,
-    address: staff.address.trim() || null,
-    emergencyContact: staff.emergencyContact.trim() || null,
-    dateOfBirth: staff.dob || null,
-    joinDate: staff.joined || null,
-    employmentType: staff.employmentType || null,
-    monthlySalary: staff.basic,
-    photoPath: staff.photoPath || null,
-    documentsJson: JSON.stringify(staff.documents),
-    gender: staff.gender,
-    qualification: staff.qualification,
-    allowances: staff.allowances,
-    bonus: staff.bonus,
-    advance: staff.advance,
-    leaveDeduction: staff.leaveDeduction,
-    otherDeduction: staff.otherDeduction,
-    bankName: staff.bankName,
-    bankAccount: staff.bankAccount,
-    ifsc: staff.ifsc,
-    notes: staff.notes,
-    active: staff.status === "Active" ? 1 : 0,
   };
 }
 
@@ -274,33 +125,46 @@ export function defaultSalaryParts(st: StaffRecord): SalaryParts {
 }
 
 export async function loadStaff(): Promise<{ staff: StaffRecord[]; canManage: boolean }> {
-  const rows = await apiRequest<StaffApiRecord[]>("/staff");
-  return { staff: rows.map(mapApiStaff), canManage: true };
+  const { data: canManage, error: e1 } = await supabase.rpc("can_manage_staff");
+  if (e1) throw new Error(e1.message);
+  if (canManage) {
+    const { data, error } = await supabase.from("staff_records").select("id, details").order("id");
+    if (error) throw new Error(error.message);
+    return {
+      staff: (data ?? []).map((r) => normalizeStaff(r.id, r.details as Record<string, unknown>)),
+      canManage: true,
+    };
+  }
+  const { data, error } = await supabase.rpc("staff_directory");
+  if (error) throw new Error(error.message);
+  return {
+    staff: ((data ?? []) as { id: string; details: Json }[]).map((r) =>
+      normalizeStaff(r.id, r.details as Record<string, unknown>),
+    ),
+    canManage: false,
+  };
 }
 
-export async function saveStaff(st: StaffRecord): Promise<StaffRecord> {
-  const id = Number(st.id);
-  if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Staff record has an invalid ID.");
-  const row = await apiRequest<StaffApiRecord>(`/staff/${id}`, {
-    method: "PUT",
-    body: JSON.stringify(staffPayload(st)),
-  });
-  return mapApiStaff(row);
+export async function saveStaff(st: StaffRecord): Promise<void> {
+  const { error, count } = await supabase
+    .from("staff_records")
+    .update(
+      { details: st as unknown as Json, updated_at: new Date().toISOString() },
+      { count: "exact" },
+    )
+    .eq("id", st.id);
+  if (error) throw new Error(error.message);
+  if (!count) throw new Error("You don't have permission to edit this staff record.");
 }
 
-export async function addStaff(st: StaffRecord): Promise<StaffRecord> {
-  const row = await apiRequest<StaffApiRecord>("/staff", {
-    method: "POST",
-    body: JSON.stringify(staffPayload(st)),
-  });
-  return mapApiStaff(row);
-}
-
-export async function deleteStaff(id: string): Promise<void> {
-  const staffId = Number(id);
-  if (!Number.isSafeInteger(staffId) || staffId <= 0)
-    throw new Error("Staff record has an invalid ID.");
-  await apiRequest<void>(`/staff/${staffId}`, { method: "DELETE" });
+export async function addStaff(st: StaffRecord): Promise<void> {
+  const { error } = await supabase
+    .from("staff_records")
+    .insert({ id: st.id, details: st as unknown as Json });
+  if (error)
+    throw new Error(
+      error.message.includes("duplicate") ? "That staff ID already exists." : error.message,
+    );
 }
 
 export function newStaff(existing: StaffRecord[]): StaffRecord {
@@ -313,25 +177,33 @@ export function newStaff(existing: StaffRecord[]): StaffRecord {
   });
 }
 
-export async function uploadStaffFile(file: File, photo: boolean): Promise<string> {
-  if (file.size <= 0 || file.size > 10 * 1024 * 1024)
-    throw new Error("File must be non-empty and 10 MB or smaller.");
-  const form = new FormData();
-  form.append("file", file);
-  const result = await apiRequest<{ id: string }>(`/staff/files?photo=${photo}`, {
-    method: "POST",
-    body: form,
-  });
-  return result.id;
+export async function uploadStaffFile(staffId: string, file: File): Promise<string> {
+  if (file.size > 10 * 1024 * 1024) throw new Error("File must be 10 MB or smaller.");
+  const { data: u } = await supabase.auth.getUser();
+  if (!u.user) throw new Error("Please sign in again.");
+  const path = `${u.user.id}/${staffId}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+  const { error } = await supabase.storage
+    .from("staff-files")
+    .upload(path, file, { upsert: false, ...(file.type ? { contentType: file.type } : {}) });
+  if (error) throw new Error(error.message);
+  return path;
 }
 
 export async function staffFileUrl(path: string): Promise<string> {
-  const result = await apiRequest<{ url: string }>(`/staff/files/${encodeURIComponent(path)}/url`);
-  return result.url;
+  const { data, error } = await supabase.storage.from("staff-files").createSignedUrl(path, 600);
+  if (error || !data) throw new Error(error?.message ?? "Could not open file.");
+  return data.signedUrl;
 }
 
 export async function listPayslips(staffId: string): Promise<Payslip[]> {
-  return apiRequest<Payslip[]>(`/staff/${encodeURIComponent(staffId)}/payslips`);
+  const { data, error } = await supabase
+    .from("staff_payslips")
+    .select("*")
+    .eq("staff_id", staffId)
+    .order("month", { ascending: false })
+    .order("revision", { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as unknown as Payslip[];
 }
 
 /** Creates the first payslip for a month, or a numbered correction when one already exists. */
@@ -340,8 +212,100 @@ export async function createPayslip(
   existingRevision: number,
   reason: string,
 ): Promise<Payslip> {
-  return apiRequest<Payslip>(`/staff/${encodeURIComponent(snapshot.staff.id)}/payslips`, {
-    method: "POST",
-    body: JSON.stringify({ snapshot, existingRevision, reason: reason.trim() }),
-  });
+  const { data, error } = await supabase
+    .from("staff_payslips")
+    .insert({
+      staff_id: snapshot.staff.id,
+      month: snapshot.month,
+      revision: existingRevision + 1,
+      snapshot: snapshot as unknown as Json,
+      correction_reason: reason.trim(),
+    })
+    .select()
+    .single();
+  if (error)
+    throw new Error(
+      error.message.includes("duplicate")
+        ? "A payslip already exists for this month. Use correction."
+        : error.message,
+    );
+  return data as unknown as Payslip;
+}
+
+// Temporary Staff Attendance Storage.
+// Replace with Supabase integration when backend is ready.
+
+const ATTENDANCE_KEY = "lexis-staff-attendance-v1";
+
+export type AttendanceStatus = "Present" | "Absent" | "Leave" | "Late";
+
+export type AttendanceMarks = Record<string, AttendanceStatus>;
+
+type AttendanceStorage = Record<string, AttendanceMarks>;
+
+function readAttendance(): AttendanceStorage {
+  const raw = localStorage.getItem(ATTENDANCE_KEY);
+
+  return raw ? JSON.parse(raw) : {};
+}
+
+// Load attendance for selected date.
+export async function loadStaffAttendance(date: string): Promise<AttendanceMarks> {
+  const records = readAttendance();
+
+  return records[date] ?? {};
+}
+
+// Save or update attendance for selected date.
+export async function saveStaffAttendance(date: string, marks: AttendanceMarks): Promise<void> {
+  if (!date) {
+    throw new Error("Please select a date.");
+  }
+
+  const records = readAttendance();
+
+  records[date] = {
+    ...records[date],
+    ...marks,
+  };
+
+  localStorage.setItem(ATTENDANCE_KEY, JSON.stringify(records));
+}
+
+export async function deleteStaff(id: string): Promise<void> {
+  const { data: allowed, error: permissionError } = await supabase.rpc("can_manage_staff");
+
+  if (permissionError || !allowed) {
+    throw new Error("Permission denied.");
+  }
+
+  // Protect existing payslip history.
+  const { count: payslipCount, error: payslipError } = await supabase
+    .from("staff_payslips")
+    .select("id", {
+      count: "exact",
+      head: true,
+    })
+    .eq("staff_id", id);
+
+  if (payslipError) {
+    throw new Error(payslipError.message);
+  }
+
+  if ((payslipCount ?? 0) > 0) {
+    throw new Error("This staff has payslip history. Set the staff status to Inactive instead.");
+  }
+
+  const { error, count } = await supabase
+    .from("staff_records")
+    .delete({ count: "exact" })
+    .eq("id", id);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  if (!count) {
+    throw new Error("Staff not found or delete permission denied.");
+  }
 }

@@ -1,69 +1,43 @@
 import { queryOptions } from "@tanstack/react-query";
-import { apiRequest } from "@/api";
+import { supabase } from "@/integrations/supabase/client";
 import {
   calendarMonthRange,
-  eventCategories,
   validateEvent,
   type CalendarEvent,
   type EventDraft,
 } from "@/lib/calendar-events";
-
-type ApiCalendarEvent = {
-  id: number;
-  title: string;
-  eventDate: string;
-  endDate: string | null;
-  eventTime: string | null;
-  eventType: string | null;
-  description: string | null;
-  location: string | null;
-};
-
-function mapCalendarEvent(event: ApiCalendarEvent): CalendarEvent {
-  const rawCategory = event.eventType ?? "Events";
-  const category = eventCategories.find((value) => value === rawCategory);
-  if (!category) {
-    throw new Error(`Unknown calendar event category: ${rawCategory}`);
-  }
-  return {
-    id: String(event.id),
-    title: event.title,
-    start_date: event.eventDate,
-    end_date: event.endDate,
-    time: event.eventTime?.slice(0, 5) ?? "",
-    category,
-    description: event.description ?? "",
-    location: event.location ?? "",
-  };
-}
 
 export const calendarQuery = (year: number, month: number) =>
   queryOptions({
     queryKey: ["calendar-events", year, month],
     queryFn: async ({ signal }): Promise<CalendarEvent[]> => {
       const { start, end } = calendarMonthRange(year, month);
-      const params = new URLSearchParams({ startDate: start, endDate: end });
-      const events = await apiRequest<ApiCalendarEvent[]>(`/calendar/range?${params}`, {
-        signal,
-      });
-      return events.map(mapCalendarEvent);
+      const { data, error } = await supabase
+        .from("calendar_events")
+        .select("id,title,start_date,end_date,time,category,description,location")
+        .lte("start_date", end)
+        .or(`end_date.gte.${start},and(end_date.is.null,start_date.gte.${start})`)
+        .order("start_date")
+        .order("time")
+        .abortSignal(signal);
+      if (error) throw error;
+      return (data ?? []) as CalendarEvent[];
     },
   });
 
 export async function saveCalendarEvent(draft: EventDraft): Promise<CalendarEvent> {
   const validation = validateEvent(draft);
   if (validation) throw new Error(validation);
-  const saved = await apiRequest<ApiCalendarEvent>("/calendar", {
-    method: "POST",
-    body: JSON.stringify({
+  const { data, error } = await supabase
+    .from("calendar_events")
+    .insert({
+      ...draft,
       title: draft.title.trim(),
-      eventDate: draft.start_date,
-      endDate: draft.end_date || null,
-      eventTime: draft.time || null,
-      eventType: draft.category,
       description: draft.description.trim(),
       location: draft.location.trim(),
-    }),
-  });
-  return mapCalendarEvent(saved);
+    })
+    .select("id,title,start_date,end_date,time,category,description,location")
+    .single();
+  if (error) throw error;
+  return data as CalendarEvent;
 }

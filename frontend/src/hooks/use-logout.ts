@@ -1,64 +1,38 @@
 import { useState } from "react";
-
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
-
 import { toast } from "sonner";
-
-import { clearAuthenticationSession } from "@/lib/auth-session";
+import { supabase } from "@/integrations/supabase/client";
+import { clearLocalDemo, hasLocalDemoSession } from "@/lib/local-demo";
 
 export function useLogout() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const router = useRouter();
-
   const [pending, setPending] = useState(false);
-
   async function logout() {
-    if (pending) {
+    if (pending) return;
+    setPending(true);
+    await queryClient.cancelQueries();
+    queryClient.clear();
+    if (hasLocalDemoSession()) {
+      clearLocalDemo();
+      await navigate({ to: "/auth", replace: true });
+      router.clearCache();
+      await router.invalidate();
+      toast.success("Logged out successfully");
+      setPending(false);
       return;
     }
-
-    setPending(true);
-
-    let logoutError: unknown = null;
-
-    try {
-      await queryClient.cancelQueries();
-    } catch (cause: unknown) {
-      logoutError = cause;
-    } finally {
-      clearAuthenticationSession();
-
-      // Remove cached user-specific application data.
-      queryClient.clear();
-
-      // Clear TanStack Router's cached route data.
-      router.clearCache();
-
-      try {
-        await navigate({
-          to: "/auth",
-          replace: true,
-        });
-
-        await router.invalidate();
-      } catch (cause: unknown) {
-        logoutError ??= cause;
-      }
-
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      toast.error("Unable to log out. Please try again.");
       setPending(false);
+      return;
     }
-
-    if (logoutError) {
-      toast.error("Your session was cleared, but logout did not finish cleanly.");
-    } else {
-      toast.success("Logged out successfully");
-    }
+    await navigate({ to: "/auth", replace: true });
+    toast.success("Logged out successfully");
+    setPending(false);
   }
-
-  return {
-    logout,
-    pending,
-  };
+  return { logout, pending };
 }

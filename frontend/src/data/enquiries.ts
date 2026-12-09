@@ -51,47 +51,9 @@ export const fmtDate = (iso: string) =>
     ? new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short" })
     : "—";
 
-const rows: [string, string, string, string, Stage, number, string, boolean?][] = [
-  ["Priya Sharma", "Aanya", "Anna Nagar", "Nursery", "Follow-up", 0, "Asked about daycare timings"],
-  ["Rajesh Iyer", "Vivaan", "T. Nagar", "LKG", "Visit", 0, "Visit scheduled 11 AM"],
-  ["Meena Reddy", "Ishita", "Velachery", "Play Group", "Trial", 0, "Trial class this week"],
-  ["Arun Nair", "Advik", "Adyar", "UKG", "Contacted", -2, "Wants fee structure on WhatsApp"],
-  ["Kavitha Rao", "Myra", "Porur", "Grade 1", "New Enquiry", -1, "Instagram ad lead"],
-  ["Sanjay Patel", "Reyansh", "Mylapore", "Nursery", "Follow-up", 2, "Comparing with 2 schools"],
-  ["Divya Menon", "Saisha", "Anna Nagar", "LKG", "New Enquiry", 1, ""],
-  ["Harish Kumar", "Atharv", "Kodambakkam", "Grade 2", "Admission", -5, "Joined after trial", true],
-  ["Lavanya S.", "Kiara", "Velachery", "Play Group", "Lost", -10, "Moved to another city", true],
-  ["Mohan Das", "Vihaan", "Tambaram", "Grade 3", "Visit", 3, "Prefers Saturday visit"],
-  ["Nisha Pillai", "Aadhya", "Adyar", "Nursery", "Contacted", 0, "Call back after 6 PM"],
-  ["Ganesh R.", "Arnav", "Porur", "UKG", "Trial", -1, "Trial feedback pending"],
-];
+const rows: [string, string, string, string, Stage, number, string, boolean?][] = [];
 
-export const initialEnquiries: Enquiry[] = rows.map(
-  ([parent, child, area, cls, stage, fu, notes, done], i) => {
-    const ph = `+91 98${400 + i * 7} ${String(10000 + i * 4321).slice(0, 5)}`;
-    return {
-      id: `E${201 + i}`,
-      parent,
-      child,
-      dob: `${2019 + (i % 5)}-0${(i % 9) + 1}-1${i % 9}`,
-      phone: ph,
-      whatsapp: ph,
-      area,
-      interestedClass: cls,
-      enquiryDate: isoOffset(-14 + i),
-      expectedJoining: isoOffset(30 + i * 3),
-      source: sources[i % sources.length] as string,
-      notes,
-      nextFollowUp: isoOffset(fu),
-      followUpDone: !!done,
-      stage,
-      admission:
-        stage === "Admission"
-          ? { date: isoOffset(-5), className: cls, joiningDate: isoOffset(10), notes }
-          : undefined,
-    };
-  },
-);
+export const initialEnquiries: Enquiry[] = [];
 
 export type FollowUpStatus = "Due" | "Completed" | "Overdue";
 export const followUpStatus = (e: Enquiry): FollowUpStatus =>

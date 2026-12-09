@@ -47,7 +47,11 @@ function activityPeriod(value: string) {
   return index < 0 ? null : { year: Number(year), month: index };
 }
 
-export function aggregateReports(period: ReportPeriod, data: ReportSources, today = reportToday()) {
+export function aggregateReports(
+  period: ReportPeriod,
+  data: ReportSources = reportSources,
+  today = reportToday(),
+) {
   const range = periodRange(period);
   const expenses = data.expenses.filter((row) => inRange(row.date, range));
   const students = data.students.filter((row) => inRange(studentJoinDate(row.joined), range));
@@ -110,7 +114,7 @@ export function aggregateReports(period: ReportPeriod, data: ReportSources, toda
   };
 }
 
-export function reportSeries(period: ReportPeriod, data: ReportSources) {
+export function reportSeries(period: ReportPeriod, data: ReportSources = reportSources) {
   if (period.mode === "year")
     return reportMonths.map((label, month) => ({
       label,

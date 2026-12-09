@@ -1,90 +1,58 @@
-import { apiRequest } from "@/api";
-import { stages, type Enquiry, type Stage } from "@/data/enquiries";
+// Temporary browser-local storage for admission enquiries.
+// Replace with backend API integration when backend is ready.
 
-function token() {
-  return typeof window === "undefined"
-    ? undefined
-    : (window.sessionStorage.getItem("schoolCrmToken") ?? undefined);
-}
+import { initialEnquiries, type Enquiry } from "@/data/enquiries";
 
-function normalizeStage(value: string): Stage {
-  const match = stages.find((stage) => stage.toLowerCase() === value.trim().toLowerCase());
-  if (!match) throw new Error("Select a valid enquiry stage.");
-  return match;
-}
+const KEY = "lexis-enquiries-v1";
 
-function validate(input: Omit<Enquiry, "id"> | Enquiry) {
-  if (!input.parent.trim() || !input.child.trim() || !input.phone.trim()) {
-    throw new Error("Parent name, child name, and phone are required.");
-  }
-  if (!input.interestedClass.trim()) throw new Error("Select an interested class.");
-  normalizeStage(input.stage);
-}
-
+// Fetch enquiries
 export async function loadEnquiries(): Promise<Enquiry[]> {
-  const rows = await apiRequest<Array<Record<string, unknown>>>("/enquiries", { token: token() });
-  return rows.map((row) => ({
-    id: String(row.id),
-    parent: String(row.parent ?? row.parentName ?? ""),
-    child: String(row.child ?? row.childName ?? ""),
-    dob: String(row.dob ?? row.dateOfBirth ?? ""),
-    phone: String(row.phone ?? ""),
-    whatsapp: String(row.whatsapp ?? row.whatsappNumber ?? ""),
-    area: String(row.area ?? ""),
-    interestedClass: String(row.interestedClass ?? ""),
-    enquiryDate: String(row.enquiryDate ?? ""),
-    expectedJoining: String(row.expectedJoining ?? row.expectedJoiningDate ?? ""),
-    source: String(row.source ?? "Other"),
-    notes: String(row.notes ?? ""),
-    nextFollowUp: String(row.nextFollowUp ?? row.nextFollowUpDate ?? ""),
-    followUpDone: Boolean(row.followUpDone),
-    stage: normalizeStage(String(row.stage ?? "New Enquiry")),
-  }));
+  if (typeof window === "undefined") {
+    return initialEnquiries;
+  }
+
+  try {
+    const raw = localStorage.getItem(KEY);
+
+    if (!raw) return initialEnquiries;
+
+    const parsed = JSON.parse(raw);
+
+    return Array.isArray(parsed) ? (parsed as Enquiry[]) : initialEnquiries;
+  } catch (error) {
+    console.error("Load enquiries error:", error);
+    throw error;
+  }
 }
 
-function payload(enquiry: Omit<Enquiry, "id"> | Enquiry) {
-  validate(enquiry);
-  return {
-    parent: enquiry.parent.trim(),
-    child: enquiry.child.trim(),
-    dob: enquiry.dob || null,
-    phone: enquiry.phone.trim(),
-    whatsapp: enquiry.whatsapp.trim() || enquiry.phone.trim(),
-    area: enquiry.area.trim(),
-    interestedClass: enquiry.interestedClass.trim(),
-    enquiryDate: enquiry.enquiryDate || null,
-    expectedJoining: enquiry.expectedJoining || null,
-    source: enquiry.source.trim() || "Other",
-    notes: enquiry.notes.trim(),
-    nextFollowUp: enquiry.nextFollowUp || null,
-    followUpDone: Boolean(enquiry.followUpDone),
-    stage: normalizeStage(enquiry.stage),
-  };
+// Add or update enquiry
+export async function saveEnquiry(enquiry: Enquiry): Promise<void> {
+  try {
+    const list = await loadEnquiries();
+
+    const exists = list.some((item) => item.id === enquiry.id);
+
+    const updated = exists
+      ? list.map((item) => (item.id === enquiry.id ? enquiry : item))
+      : [enquiry, ...list];
+
+    localStorage.setItem(KEY, JSON.stringify(updated));
+  } catch (error) {
+    console.error("Save enquiry error:", error);
+    throw error;
+  }
 }
 
-export async function createEnquiry(enquiry: Omit<Enquiry, "id">): Promise<Enquiry> {
-  validate(enquiry);
-  const row = await apiRequest<Record<string, unknown>>("/enquiries", {
-    method: "POST",
-    token: token(),
-    body: JSON.stringify(payload(enquiry)),
-  });
-  return { ...enquiry, id: String(row.id) };
-}
-
-export async function updateEnquiry(enquiry: Enquiry): Promise<Enquiry> {
-  validate(enquiry);
-  await apiRequest(`/enquiries/${encodeURIComponent(enquiry.id)}`, {
-    method: "PUT",
-    token: token(),
-    body: JSON.stringify(payload(enquiry)),
-  });
-  return enquiry;
-}
-
+// Delete enquiry
 export async function deleteEnquiry(id: string): Promise<void> {
-  await apiRequest<void>(`/enquiries/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-    token: token(),
-  });
+  try {
+    const list = await loadEnquiries();
+
+    const updated = list.filter((item) => item.id !== id);
+
+    localStorage.setItem(KEY, JSON.stringify(updated));
+  } catch (error) {
+    console.error("Delete enquiry error:", error);
+    throw error;
+  }
 }

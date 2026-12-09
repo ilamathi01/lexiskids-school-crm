@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ChevronRight, LogOut } from "lucide-react";
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { PrimaryButton } from "@/components/shell/ui";
 import { useLogout } from "@/hooks/use-logout";
 import {
@@ -31,9 +31,10 @@ function CardLink({
   instant?: boolean;
   children: ReactNode;
 }) {
+  const location = useLocation();
   return (
     <Link
-      to="/"
+      to={location.pathname === "/demo" ? "/demo" : "/"}
       search={to}
       aria-label={label}
       className={`${className} ${instant ? clickClsInstant : clickCls}`}
@@ -79,8 +80,8 @@ export function DashboardHeader({
 }: {
   greeting: string;
   school: string;
-  present: number;
-  total: number;
+  present: number | string;
+  total: number | string;
   initials: string;
 }) {
   const { logout, pending } = useLogout();
@@ -155,27 +156,29 @@ export function NetIncomeCard({
           <p className="text-[11px] font-medium text-muted-foreground">Net income · {month}</p>
           <p className="mt-1 text-[26px] font-bold leading-tight text-ink">{net}</p>
           <span className="mt-1.5 inline-flex h-5 items-center rounded-full bg-income-soft px-2.5 text-[10px] font-semibold text-income">
-            ▲ {change}
+            {change === "—" ? change : `▲ ${change}`}
           </span>
         </div>
         <div className="flex shrink-0 flex-col items-end">
           <p className="text-[11px] font-semibold text-income">Income {income}</p>
           <p className="mt-0.5 text-[11px] font-semibold text-expense">Expenses {expenses}</p>
-          <svg
-            viewBox={`-4 -2 ${(trend.length - 1) * 26 + 8} 34`}
-            className="mt-auto h-8 w-28 text-income"
-            aria-hidden
-          >
-            <polyline
-              points={pts.map((p) => p.join(",")).join(" ")}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <circle cx={last[0]} cy={last[1]} r="4" fill="currentColor" />
-          </svg>
+          {trend.length > 0 && (
+            <svg
+              viewBox={`-4 -2 ${(trend.length - 1) * 26 + 8} 34`}
+              className="mt-auto h-8 w-28 text-income"
+              aria-hidden
+            >
+              <polyline
+                points={pts.map((p) => p.join(",")).join(" ")}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <circle cx={last[0]} cy={last[1]} r="4" fill="currentColor" />
+            </svg>
+          )}
         </div>
       </div>
     </CardLink>

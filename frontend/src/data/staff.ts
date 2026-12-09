@@ -87,46 +87,8 @@ export type Staff = {
 };
 
 export const workingDays = 26;
-const st: [string, string, number, number, number, number, number, number, number][] = [
-  // name, role, basic, present, absent, leave, late, advance, bonus
-  ["Lakshmi Narayan", "Principal", 45000, 24, 0, 2, 0, 0, 2000],
-  ["Deepa Krishnan", "Nursery Teacher", 22000, 23, 1, 1, 1, 2000, 0],
-  ["Revathi S.", "LKG Teacher", 21000, 25, 0, 1, 0, 0, 500],
-  ["Anitha Joseph", "UKG Teacher", 21000, 22, 2, 1, 1, 0, 0],
-  ["Suganya M.", "Daycare Caretaker", 15000, 24, 1, 0, 1, 1000, 0],
-  ["Karthik Raj", "Chess Coach", 12000, 20, 3, 2, 1, 0, 0],
-  ["Muniamma", "Helper", 10000, 25, 0, 1, 0, 500, 0],
-  ["Ramesh", "Driver / Security", 14000, 26, 0, 0, 0, 0, 1000],
-];
-export const initialStaff: Staff[] = st.map(
-  ([name, role, basic, present, absent, leave, late, advance, bonus], i) => ({
-    id: `T${i + 1}`,
-    name,
-    role,
-    basic,
-    present,
-    absent,
-    leave,
-    late,
-    advance,
-    bonus,
-    phone: `+91 9444${String(100000 + i * 1371).slice(0, 6)}`,
-    joined: isoOffset(-(400 + i * 120)),
-    status: i === 5 ? "Inactive" : "Active",
-    paid: i % 3 === 0,
-    leaves: leave
-      ? [
-          {
-            from: isoOffset(-6 - i),
-            to: isoOffset(-6 - i + leave - 1),
-            type: i % 2 ? "Sick leave" : "Casual leave",
-            reason: i % 2 ? "Fever" : "Family function",
-            status: "Approved",
-          },
-        ]
-      : [],
-  }),
-);
+const st = [];
+export const initialStaff: Staff[] = [];
 
 export const staffStatuses = ["Present", "Absent", "Leave", "Late"] as const;
 

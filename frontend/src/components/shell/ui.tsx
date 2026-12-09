@@ -127,108 +127,14 @@ export function Sheet({
   );
 }
 
-export function Field({
-  t,
-  children,
-  error,
-  errorId,
-}: {
-  t: string;
-  children: ReactNode;
-  error?: string;
-  errorId?: string;
-}) {
+export function Field({ t, children }: { t: string; children: ReactNode }) {
   return (
-    <div className="block min-w-0">
-      <label className="block min-w-0">
-        <span className="mb-1 block text-[11px] font-semibold text-muted-foreground">{t}</span>
-        {children}
-      </label>
-      {error && (
-        <p id={errorId} role="alert" className="mt-1 text-[11px] text-destructive">
-          {error}
-        </p>
-      )}
-    </div>
+    <label className="block min-w-0">
+      <span className="mb-1 block text-[11px] font-semibold text-muted-foreground">{t}</span>
+      {children}
+    </label>
   );
 }
 
 export const inputCls =
   "h-11 min-w-0 max-w-full w-full rounded-[12px] border border-border bg-card px-3 text-[13px] outline-none focus:border-primary";
-
-export function LoadingState({ label = "Loading..." }: { label?: string }) {
-  return (
-    <div
-      role="status"
-      className="flex min-h-28 items-center justify-center rounded-[14px] border border-border bg-card text-[13px] text-muted-foreground"
-    >
-      {label}
-    </div>
-  );
-}
-
-export function EmptyState({
-  title,
-  description,
-  action,
-}: {
-  title: string;
-  description: string;
-  action?: ReactNode;
-}) {
-  return (
-    <div className="flex flex-col items-center rounded-[14px] border border-dashed border-border bg-card px-4 py-8 text-center">
-      <p className="text-[13px] font-bold text-ink">{title}</p>
-      <p className="mt-1 max-w-sm text-[12px] leading-5 text-muted-foreground">{description}</p>
-      {action && <div className="mt-4">{action}</div>}
-    </div>
-  );
-}
-
-export function ConfirmDialog({
-  open,
-  title,
-  description,
-  confirmLabel = "Confirm",
-  destructive = false,
-  busy = false,
-  onCancel,
-  onConfirm,
-}: {
-  open: boolean;
-  title: string;
-  description: string;
-  confirmLabel?: string;
-  destructive?: boolean;
-  busy?: boolean;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  if (!open) return null;
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-0 md:items-center md:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-    >
-      <button type="button" aria-label="Cancel" className="absolute inset-0" onClick={onCancel} />
-      <div className="relative w-full max-w-sm rounded-t-[20px] bg-card p-5 pb-6 shadow-card md:rounded-[20px]">
-        <h2 className="text-[16px] font-bold text-ink">{title}</h2>
-        <p className="mt-2 text-[13px] leading-5 text-muted-foreground">{description}</p>
-        <div className="mt-5 grid grid-cols-2 gap-2">
-          <PrimaryButton variant="ghost" className="border border-border" onClick={onCancel}>
-            Cancel
-          </PrimaryButton>
-          <PrimaryButton
-            disabled={busy}
-            className={destructive ? "!bg-pending" : ""}
-            onClick={onConfirm}
-          >
-            {busy ? "Please wait…" : confirmLabel}
-          </PrimaryButton>
-        </div>
-      </div>
-    </div>
-  );
-}

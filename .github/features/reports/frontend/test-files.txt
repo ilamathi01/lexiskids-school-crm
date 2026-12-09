@@ -1,3 +1,3 @@
 frontend/src/test/report-period.test.ts
-frontend/src/test/daycare-report.test.ts
 frontend/src/test/attendance-report.test.ts
+frontend/src/test/daycare-report.test.ts

@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Phone, Pencil, FileText, Download, Printer, Paperclip } from "lucide-react";
 import {
   Avatar,
   Card,
   Chip,
-  ConfirmDialog,
   Field,
   PageHeader,
   PrimaryButton,
@@ -19,14 +18,11 @@ import {
   addStaff,
   newStaff,
   createPayslip,
-  deleteStaff,
   defaultSalaryParts,
   listPayslips,
   loadStaff,
-  loadStaffAttendance,
   payslipTotals,
   saveStaff,
-  saveStaffAttendance,
   staffFileUrl,
   uploadStaffFile,
   type Payslip,
@@ -35,8 +31,8 @@ import {
   type StaffRecord,
 } from "@/lib/staff-store";
 import { downloadPayslip, printPayslip, viewPayslip } from "@/lib/payslip-pdf";
-import { apiRequest } from "@/api";
-
+import { loadStaffAttendance, saveStaffAttendance } from "@/lib/staff-store";
+import { deleteStaff } from "@/lib/staff-store";
 type StaffStatus = (typeof staffStatuses)[number];
 const markCls: Record<StaffStatus, string> = {
   Present: "bg-income text-primary-foreground",
@@ -44,7 +40,7 @@ const markCls: Record<StaffStatus, string> = {
   Leave: "bg-expense text-primary-foreground",
   Late: "bg-activity text-primary-foreground",
 };
-const tabs = ["Profiles", "Attendance", "Leave", "Salary", "Users"] as const;
+const tabs = ["Profiles", "Attendance", "Leave", "Salary"] as const;
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong.");
 
 function StaffPhoto({ s, size }: { s: StaffRecord; size: number }) {
@@ -74,27 +70,17 @@ function StaffPhoto({ s, size }: { s: StaffRecord; size: number }) {
 
 export function StaffModule() {
   const [staff, setStaff] = useState<StaffRecord[]>([]);
-  const activeStaff = useMemo(() => staff.filter((s) => s.status === "Active"), [staff]);
   const [canManage, setCanManage] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<(typeof tabs)[number]>("Profiles");
-  const [attendanceDirty, setAttendanceDirty] = useState(false);
-  const [attendanceSaving, setAttendanceSaving] = useState(false);
-  const [pendingTab, setPendingTab] = useState<(typeof tabs)[number] | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<StaffRecord | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<StaffRecord | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const [isNew, setIsNew] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [paying, setPaying] = useState<StaffRecord | null>(null);
   const [slipFor, setSlipFor] = useState<string | null>(null);
   const [historyFor, setHistoryFor] = useState<StaffRecord | null>(null);
-  const [users, setUsers] = useState<
-    Array<{ id: number; username: string; fullName: string; role: string; active: boolean }>
-  >([]);
-  const [roleError, setRoleError] = useState("");
-  const isAdmin = window.sessionStorage.getItem("schoolCrmRole") === "ADMIN";
   useEffect(() => {
     loadStaff()
       .then((r) => {
@@ -104,25 +90,39 @@ export function StaffModule() {
       .catch((e) => setLoadError(errMsg(e)))
       .finally(() => setLoading(false));
   }, []);
-  useEffect(() => {
-    if (!isAdmin) return;
-    apiRequest<
-      Array<{ id: number; username: string; fullName: string; role: string; active: boolean }>
-    >("/admin/users")
-      .then(setUsers)
-      .catch((error) =>
-        setRoleError(error instanceof Error ? error.message : "Unable to load users."),
-      );
-  }, [isAdmin]);
   const persist = async (s: StaffRecord) => {
-    const saved = await saveStaff(s);
-    setStaff((all) => all.map((x) => (x.id === saved.id ? saved : x)));
+    await saveStaff(s);
+    setStaff((all) => all.map((x) => (x.id === s.id ? s : x)));
   };
   const open = staff.find((s) => s.id === openId);
-  const visibleTabs = canManage
-    ? tabs.filter((t) => t !== "Users" || isAdmin)
-    : tabs.filter((t) => t !== "Salary" && t !== "Users");
+  const visibleTabs = canManage ? tabs : tabs.filter((t) => t !== "Salary");
+  const handleDeleteStaff = async (s: StaffRecord) => {
+    if (!canManage || deleting) return;
 
+    const confirmed = window.confirm(
+      `Are you sure you want to delete ${s.name}? This action cannot be undone.`,
+    );
+
+    if (!confirmed) return;
+
+    setDeleting(true);
+
+    try {
+      await deleteStaff(s.id);
+
+      setStaff((previous) => previous.filter((item) => item.id !== s.id));
+
+      setOpenId(null);
+
+      toast.success("Staff deleted successfully");
+    } catch (error) {
+      console.error("Staff delete error:", error);
+
+      toast.error(errMsg(error));
+    } finally {
+      setDeleting(false);
+    }
+  };
   return (
     <>
       <PageHeader title="Staff" />
@@ -133,11 +133,7 @@ export function StaffModule() {
           {visibleTabs.map((t) => (
             <button
               key={t}
-              disabled={attendanceSaving}
-              onClick={() => {
-                if (tab === "Attendance" && t !== tab && attendanceDirty) setPendingTab(t);
-                else setTab(t);
-              }}
+              onClick={() => setTab(t)}
               className={`h-10 rounded-[10px] text-[12px] font-bold ${tab === t ? "bg-card text-primary shadow-card" : "text-muted-foreground"}`}
             >
               {t}
@@ -188,18 +184,12 @@ export function StaffModule() {
                 </Card>
               </button>
             ))}
-            {!loading && !loadError && staff.length === 0 && (
-              <p className="py-6 text-center text-[13px] text-muted-foreground">
-                No staff records found. Add a staff profile to get started.
-              </p>
-            )}
           </div>
         )}
         {tab === "Attendance" && (
           <StaffAttendance
-            staff={activeStaff}
-            onDirtyChange={setAttendanceDirty}
-            onSavingChange={setAttendanceSaving}
+            staff={staff.filter((s) => s.status === "Active")}
+            canManage={canManage}
           />
         )}
         {tab === "Leave" && <LeaveTracking staff={staff} />}
@@ -226,60 +216,6 @@ export function StaffModule() {
                 ))}
             </div>
           </>
-        )}
-        {tab === "Users" && isAdmin && (
-          <div className="space-y-2">
-            {roleError && (
-              <p
-                role="alert"
-                className="rounded-[12px] bg-pending-soft p-3 text-[12px] text-pending"
-              >
-                {roleError}
-              </p>
-            )}
-            {users.map((user) => (
-              <Card key={user.id} className="p-3">
-                <div className="flex items-center gap-3">
-                  <Avatar name={user.fullName || user.username} size={40} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] font-bold text-ink">
-                      {user.fullName || user.username}
-                    </p>
-                    <p className="truncate text-[11px] text-muted-foreground">
-                      {user.username} · {user.active ? "Active" : "Pending"}
-                    </p>
-                  </div>
-                  <select
-                    aria-label={`Role for ${user.username}`}
-                    className="h-11 max-w-[120px] rounded-[10px] border border-border bg-card px-2 text-[12px]"
-                    value={user.role}
-                    disabled={user.username === window.sessionStorage.getItem("schoolCrmUsername")}
-                    onChange={async (event) => {
-                      const role = event.target.value;
-                      try {
-                        await apiRequest<{ message: string }>(`/admin/users/${user.id}/role`, {
-                          method: "PATCH",
-                          body: JSON.stringify({ role }),
-                        });
-                        setUsers((current) =>
-                          current.map((item) => (item.id === user.id ? { ...item, role } : item)),
-                        );
-                        toast.success("User role updated");
-                      } catch (error) {
-                        toast.error(
-                          error instanceof Error ? error.message : "Could not update role.",
-                        );
-                      }
-                    }}
-                  >
-                    <option value="ADMIN">Admin</option>
-                    <option value="TEACHER">Teacher</option>
-                    <option value="OFFICE">Office</option>
-                  </select>
-                </div>
-              </Card>
-            ))}
-          </div>
         )}
       </div>
 
@@ -320,10 +256,11 @@ export function StaffModule() {
           {canManage && (
             <PrimaryButton
               variant="ghost"
-              className="w-full border border-border font-bold text-destructive"
-              onClick={() => setDeleteTarget(open)}
+              className="w-full border border-border font-bold text-pending"
+              disabled={deleting}
+              onClick={() => handleDeleteStaff(open)}
             >
-              Delete Staff
+              {deleting ? "Deleting..." : "Delete Staff"}
             </PrimaryButton>
           )}
           <div className="text-[12px]">
@@ -405,15 +342,14 @@ export function StaffModule() {
             setEditing(null);
             setIsNew(false);
           }}
-          onDelete={() => setDeleteTarget(editing)}
           onSave={async (s) => {
             if (isNew) {
-              const added = await addStaff(s);
-              setStaff((all) => [...all, added]);
-              setOpenId(added.id);
+              await addStaff(s);
+              setStaff((all) => [...all, s]);
             } else await persist(s);
             setEditing(null);
             setIsNew(false);
+            setOpenId(s.id);
             toast.success(isNew ? "Staff added" : "Staff profile updated");
           }}
         />
@@ -441,49 +377,6 @@ export function StaffModule() {
         />
       )}
       {historyFor && <PayslipHistory s={historyFor} onClose={() => setHistoryFor(null)} />}
-      <ConfirmDialog
-        open={pendingTab !== null}
-        title="Discard unsaved attendance?"
-        description="Changing the tab will discard unsaved staff attendance changes."
-        confirmLabel="Discard"
-        destructive
-        onCancel={() => setPendingTab(null)}
-        onConfirm={() => {
-          if (pendingTab) setTab(pendingTab);
-          setAttendanceDirty(false);
-          setPendingTab(null);
-        }}
-      />
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        title="Delete staff?"
-        description={
-          deleteTarget ? `Permanently delete ${deleteTarget.name}? This cannot be undone.` : ""
-        }
-        confirmLabel="Delete"
-        destructive
-        busy={deleting}
-        onCancel={() => {
-          if (!deleting) setDeleteTarget(null);
-        }}
-        onConfirm={async () => {
-          if (!deleteTarget || deleting) return;
-          setDeleting(true);
-          try {
-            await deleteStaff(deleteTarget.id);
-            setStaff((all) => all.filter((s) => s.id !== deleteTarget.id));
-            setOpenId(null);
-            setEditing(null);
-            setIsNew(false);
-            setDeleteTarget(null);
-            toast.success("Staff deleted");
-          } catch (e) {
-            toast.error(errMsg(e));
-          } finally {
-            setDeleting(false);
-          }
-        }}
-      />
     </>
   );
 }
@@ -652,13 +545,11 @@ function EditStaff({
   s,
   isNew,
   onClose,
-  onDelete,
   onSave,
 }: {
   s: StaffRecord;
   isNew?: boolean;
   onClose: () => void;
-  onDelete: () => void;
   onSave: (s: StaffRecord) => Promise<void>;
 }) {
   const [f, setF] = useState<StaffRecord>(s);
@@ -696,7 +587,7 @@ function EditStaff({
     setBusy(true);
     setError("");
     try {
-      const path = await uploadStaffFile(file, kind === "photo");
+      const path = await uploadStaffFile(f.id, file);
       if (kind === "photo") set("photoPath", path);
       else set("documents", [...f.documents, { name: file.name, path }]);
     } catch (e) {
@@ -732,7 +623,7 @@ function EditStaff({
           {f.photoPath ? "Replace photo" : "Upload photo"}
           <input
             type="file"
-            accept=".jpg,.jpeg,.png,.gif,.webp"
+            accept="image/*"
             className="sr-only"
             onChange={(e) => upload(e.target.files?.[0], "photo")}
           />
@@ -837,16 +728,6 @@ function EditStaff({
           {busy ? "Saving…" : isNew ? "Add Staff" : "Save Changes"}
         </PrimaryButton>
       </div>
-      {!isNew && (
-        <PrimaryButton
-          variant="ghost"
-          className="w-full border border-border font-bold text-destructive"
-          onClick={onDelete}
-          disabled={busy}
-        >
-          Delete Staff
-        </PrimaryButton>
-      )}
     </Sheet>
   );
 }
@@ -1101,141 +982,150 @@ function PayslipHistory({ s, onClose }: { s: StaffRecord; onClose: () => void })
   );
 }
 
-function StaffAttendance({
-  staff,
-  onDirtyChange,
-  onSavingChange,
-}: {
-  staff: StaffRecord[];
-  onDirtyChange: (dirty: boolean) => void;
-  onSavingChange: (saving: boolean) => void;
-}) {
+function StaffAttendance({ staff, canManage }: { staff: StaffRecord[]; canManage: boolean }) {
   const [date, setDate] = useState(todayIso());
+
   const [marks, setMarks] = useState<Record<string, StaffStatus>>({});
+
   const [saved, setSaved] = useState(false);
-  const [dirty, setDirty] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
-  const [error, setError] = useState("");
-  const [retry, setRetry] = useState(0);
   const [saving, setSaving] = useState(false);
-  const savingRef = useRef(false);
-  const [pendingDate, setPendingDate] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
 
-  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
-  useEffect(() => onSavingChange(saving), [saving, onSavingChange]);
-
+  // Load saved attendance whenever date changes.
   useEffect(() => {
     let active = true;
+
     setLoading(true);
-    setLoadError("");
-    setError("");
+    setSaved(false);
+    setLoadFailed(false);
+    setMarks({});
+
+    if (!date) {
+      setLoading(false);
+      return;
+    }
+
     loadStaffAttendance(date)
-      .then((previous) => {
+      .then((records) => {
         if (!active) return;
-        setMarks(Object.fromEntries(staff.map((s) => [s.id, previous[s.id] ?? "Present"])));
-        setDirty(false);
+
+        setMarks(records);
+        setSaved(Object.keys(records).length > 0);
       })
-      .catch((cause) => {
-        if (active) setLoadError(errMsg(cause));
+      .catch((error) => {
+        if (!active) return;
+
+        setLoadFailed(true);
+
+        console.error("Attendance load error:", error);
+
+        toast.error("Unable to load attendance");
       })
       .finally(() => {
         if (active) setLoading(false);
       });
+
     return () => {
       active = false;
     };
-  }, [date, staff, retry]);
+  }, [date]);
 
-  const save = async () => {
-    if (savingRef.current || loading || loadError || staff.length === 0) return;
-    savingRef.current = true;
+  const locked = loading || saving || loadFailed || !date;
+
+  // Save attendance.
+  const handleSaveAttendance = async () => {
+    if (!canManage || locked) return;
+
+    if (staff.length === 0) {
+      toast.error("No active staff available");
+      return;
+    }
+
+    const unmarked = staff.filter((s) => !marks[s.id]);
+
+    if (unmarked.length > 0) {
+      toast.error("Please mark attendance for all staff");
+      return;
+    }
+
+    const currentMarks = Object.fromEntries(staff.map((s) => [s.id, marks[s.id]]));
+
     setSaving(true);
-    setError("");
+
     try {
-      await saveStaffAttendance(date, marks);
+      await saveStaffAttendance(date, currentMarks);
+
       setSaved(true);
-      setDirty(false);
-    } catch (cause) {
-      setError(errMsg(cause));
+
+      toast.success("Staff attendance saved successfully");
+    } catch (error) {
+      console.error("Attendance save error:", error);
+
+      toast.error("Unable to save attendance");
     } finally {
-      savingRef.current = false;
       setSaving(false);
     }
   };
+
   return (
     <>
-      {loadError && (
-        <p role="alert" className="text-sm text-pending">
-          {loadError}{" "}
-          <button type="button" onClick={() => setRetry((n) => n + 1)}>
-            Retry
-          </button>
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-pending">
-          {error}
-        </p>
-      )}
-      {dirty && (
-        <p role="status" className="text-sm text-pending">
-          Unsaved staff attendance changes
-        </p>
-      )}
-      <p className="text-[12px] text-muted-foreground">
-        Staff attendance is saved separately; profile totals and salary deductions are not updated
-        automatically.
-      </p>
       <div className="flex gap-2">
         <input
           type="date"
           className={inputCls}
           value={date}
-          disabled={loading || saving}
+          disabled={saving}
           onChange={(e) => {
-            if (!e.target.value) return;
-            if (dirty) setPendingDate(e.target.value);
-            else {
-              setDate(e.target.value);
-              setSaved(false);
-            }
+            setDate(e.target.value);
+            setMarks({});
+            setSaved(false);
+            setLoading(true);
           }}
           aria-label="Date"
         />
+
         <button
+          disabled={locked || !canManage}
           onClick={() => {
             setMarks(Object.fromEntries(staff.map((s) => [s.id, "Present"])));
+
             setSaved(false);
-            setDirty(true);
           }}
-          disabled={loading || saving || !!loadError}
           className="h-11 shrink-0 rounded-[12px] bg-income-soft px-3 text-[12px] font-bold text-income"
         >
           All Present
         </button>
       </div>
-      {loading && <p className="text-sm text-muted-foreground">Loading staff attendance…</p>}
+
       <div className="record-grid gap-2.5">
         {staff.map((s) => (
           <Card key={s.id} className="p-3">
             <div className="mb-2 flex items-center gap-3">
               <Avatar name={s.name} size={32} />
+
               <p className="min-w-0 flex-1 truncate text-[13px] font-bold text-ink">{s.name}</p>
+
               <span className="text-[11px] text-muted-foreground">{s.role}</span>
             </div>
+
             <div className="grid grid-cols-4 gap-1.5">
               {staffStatuses.map((st) => (
                 <button
                   key={st}
+                  disabled={locked || !canManage}
                   aria-pressed={marks[s.id] === st}
-                  disabled={loading || saving || !!loadError}
                   onClick={() => {
-                    setMarks((current) => ({ ...current, [s.id]: st }));
+                    setMarks((previous) => ({
+                      ...previous,
+                      [s.id]: st,
+                    }));
+
                     setSaved(false);
-                    setDirty(true);
                   }}
-                  className={`h-11 rounded-[10px] text-[11.5px] font-bold ${marks[s.id] === st ? markCls[st] : "bg-muted text-muted-foreground"}`}
+                  className={`h-11 rounded-[10px] text-[11.5px] font-bold ${
+                    marks[s.id] === st ? markCls[st] : "bg-muted text-muted-foreground"
+                  }`}
                 >
                   {st}
                 </button>
@@ -1244,26 +1134,16 @@ function StaffAttendance({
           </Card>
         ))}
       </div>
-      <PrimaryButton
-        className="w-full"
-        disabled={loading || saving || !!loadError || !staff.length}
-        onClick={() => void save()}
-      >
-        {saving ? "Saving…" : saved ? "✓ Staff attendance saved" : "Save Staff Attendance"}
+
+      <PrimaryButton className="w-full" onClick={handleSaveAttendance}>
+        {loading
+          ? "Loading attendance..."
+          : saving
+            ? "Saving attendance..."
+            : saved
+              ? "✓ Staff attendance saved"
+              : "Save Staff Attendance"}
       </PrimaryButton>
-      <ConfirmDialog
-        open={pendingDate !== null}
-        title="Discard unsaved attendance?"
-        description="Changing the date will discard unsaved staff attendance changes."
-        confirmLabel="Discard"
-        destructive
-        onCancel={() => setPendingDate(null)}
-        onConfirm={() => {
-          if (pendingDate) setDate(pendingDate);
-          setPendingDate(null);
-          setSaved(false);
-        }}
-      />
     </>
   );
 }

@@ -404,7 +404,23 @@ export function daycareBill(days: DaycareDay[], rates = daycareRates) {
    EXTRA-CURRICULAR
 ===================================================== */
 
-export const activities = ["Chess", "Keyboard/Piano", "Drawing", "Tuition", "Other"] as const;
+export const activities = [
+  "Chess",
+  "Keyboard/Piano",
+  "Drawing",
+  "Tuition",
+  "Kids Yoga",
+  "Art & Craft",
+  "Abacus",
+  "Phonics",
+  "Classic Dance",
+  "Wastern Dance",
+  "Gym",
+  "GK Class",
+  "Hindi Class",
+  "Hand Writing",
+  "Other",
+] as const;
 
 export type ActivityPayment = {
   id: string;
@@ -412,6 +428,7 @@ export type ActivityPayment = {
   activity: string;
   month: string;
   amount: number;
+  registrationAmount: number;
 };
 
 export const months = ["Aug 2026", "Sep 2026", "Oct 2026"];
@@ -424,6 +441,11 @@ export const initialActivityPayments: ActivityPayment[] = activeStudents
       studentName: student.name,
       activity: activities[index % activities.length],
       month,
-      amount: [2000, 1500, 1200, 2500, 1000][index % 5],
+      amount: [2300, 2000, 1600, 1000, 1600, 2000, 2000, 2000, 2000, 2000, 2000, 1000, 1600, 1600][
+        index
+      ],
+      registrationAmount: [
+        500, 500, 1500, 0, 500, 1000, 1500, 1500, 200, 1500, 500, 500, 1000, 1000,
+      ][index],
     })),
   );

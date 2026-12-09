@@ -1,17 +1,76 @@
 {
-  "authentication": ["frontend/src/routes/auth.tsx", "frontend/src/routes/signup.tsx", "frontend/src/lib/auth-session.ts", "frontend/src/integrations/lovable/index.ts"],
-  "dashboard": ["frontend/src/routes/_authenticated/index.tsx", "frontend/src/components/dashboard/Dashboard.tsx"],
-  "students": ["frontend/src/components/students/Students.tsx", "frontend/src/components/students/StudentForm.tsx", "frontend/src/components/students/StudentDocuments.tsx", "frontend/src/lib/student-store.ts"],
-  "admissions-enquiries": ["frontend/src/components/admissions/Admissions.tsx", "frontend/src/lib/enquiry-store.ts"],
-  "attendance": ["frontend/src/components/attendance/Attendance.tsx", "frontend/src/components/attendance/AttendanceReports.tsx", "frontend/src/components/attendance/DaycareAttendance.tsx", "frontend/src/lib/attendance-store.ts", "frontend/src/lib/attendance-classes.ts", "frontend/src/lib/attendance-report.ts"],
-  "fees-payments": ["frontend/src/components/fees/Fees.tsx", "frontend/src/components/fees/DaycarePaymentForm.tsx", "frontend/src/components/fees/LinkedDaycareBills.tsx", "frontend/src/lib/daycare-payment.ts", "frontend/src/lib/daycare-store.ts"],
-  "daycare": ["frontend/src/components/attendance/DaycareAttendance.tsx", "frontend/src/components/attendance/DaycareMonthlyReport.tsx", "frontend/src/lib/daycare-store.ts", "frontend/src/lib/daycare-payment.ts", "frontend/src/lib/daycare-report.ts"],
-  "expenses": ["frontend/src/components/expenses/Expenses.tsx", "frontend/src/lib/expense-store.ts", "frontend/src/lib/expense-attachments.ts"],
-  "staff-salaries": ["frontend/src/components/staff/Staff.tsx"],
-  "calendar": ["frontend/src/components/calendar/Calendar.tsx", "frontend/src/lib/calendar-store.ts", "frontend/src/lib/calendar-events.ts"],
-  "reports": ["frontend/src/components/reports/Reports.tsx", "frontend/src/components/reports/ReportPeriodControls.tsx", "frontend/src/lib/attendance-report.ts", "frontend/src/lib/daycare-report.ts"],
-  "communication": ["frontend/src/components/communication/Communication.tsx", "frontend/src/components/communication/Messages.tsx"],
-  "parents-classes-tuition": ["frontend/src/components/students/Students.tsx"],
-  "health-admin-approval": ["frontend/src/routes/auth.tsx"],
-  "shared-infrastructure": ["frontend/src/components/shell/AppShell.tsx", "frontend/src/components/shell/module-config.ts", "frontend/src/routes/_authenticated/route.tsx", "frontend/src/api.ts", "frontend/src/lib/error-capture.ts", "frontend/src/lib/error-page.ts"]
+    "authentication":  [
+                           "frontend/src/routes/auth.tsx",
+                           "frontend/src/routes/signup.tsx"
+                       ],
+    "dashboard":  [
+                      "frontend/src/routes/_authenticated/index.tsx",
+                      "frontend/src/components/dashboard/Dashboard.tsx"
+                  ],
+    "students":  [
+                     "frontend/src/components/students/Students.tsx",
+                     "frontend/src/components/students/StudentForm.tsx",
+                     "frontend/src/components/students/StudentDocuments.tsx",
+                     "frontend/src/lib/student-store.ts"
+                 ],
+    "admissions-enquiries":  [
+                                 "frontend/src/components/admissions/Admissions.tsx",
+                                 "frontend/src/lib/enquiry-store.ts"
+                             ],
+    "attendance":  [
+                       "frontend/src/components/attendance/Attendance.tsx",
+                       "frontend/src/components/attendance/AttendanceReports.tsx",
+                       "frontend/src/components/attendance/DaycareAttendance.tsx",
+                       "frontend/src/lib/attendance-store.ts",
+                       "frontend/src/lib/attendance-classes.ts",
+                       "frontend/src/lib/attendance-report.ts"
+                   ],
+    "fees-payments":  [
+                          "frontend/src/components/fees/Fees.tsx",
+                          "frontend/src/components/fees/DaycarePaymentForm.tsx",
+                          "frontend/src/components/fees/LinkedDaycareBills.tsx",
+                          "frontend/src/lib/daycare-payment.ts",
+                          "frontend/src/lib/daycare-store.ts"
+                      ],
+    "daycare":  [
+                    "frontend/src/components/attendance/DaycareAttendance.tsx",
+                    "frontend/src/components/attendance/DaycareMonthlyReport.tsx",
+                    "frontend/src/lib/daycare-store.ts",
+                    "frontend/src/lib/daycare-payment.ts",
+                    "frontend/src/lib/daycare-report.ts"
+                ],
+    "expenses":  [
+                     "frontend/src/components/expenses/Expenses.tsx",
+                     "frontend/src/lib/expense-store.ts",
+                     "frontend/src/lib/expense-attachments.ts"
+                 ],
+    "staff-salaries":  [
+                           "frontend/src/components/staff/Staff.tsx"
+                       ],
+    "calendar":  [
+                     "frontend/src/components/calendar/Calendar.tsx",
+                     "frontend/src/lib/calendar-store.ts",
+                     "frontend/src/lib/calendar-events.ts"
+                 ],
+    "reports":  [
+                    "frontend/src/components/reports/Reports.tsx",
+                    "frontend/src/components/reports/ReportPeriodControls.tsx",
+                    "frontend/src/lib/attendance-report.ts",
+                    "frontend/src/lib/daycare-report.ts"
+                ],
+    "communication":  [
+                          "frontend/src/components/communication/Communication.tsx"
+                      ],
+    "parents-classes-tuition":  [
+                                    "frontend/src/components/students/Students.tsx"
+                                ],
+    "health-admin-approval":  [
+                                  "frontend/src/routes/auth.tsx"
+                              ],
+    "shared-infrastructure":  [
+                                  "frontend/src/components/shell/AppShell.tsx",
+                                  "frontend/src/routes/_authenticated/route.tsx",
+                                  "frontend/src/lib/error-capture.ts",
+                                  "frontend/src/lib/error-page.ts"
+                              ]
 }

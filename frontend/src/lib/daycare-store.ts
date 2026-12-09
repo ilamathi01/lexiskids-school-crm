@@ -173,18 +173,30 @@ export function careCharge(visit: CareVisit, settings: CareSettings, existing: C
   );
   return { hours, amount, rate, method: settings.method };
 }
-// Reconcile the same session-linked fee, retaining original bills and immutable receipt amounts.
+
 export function reconcileCare(data: CareData): CareData {
   const processed: CareVisit[] = [];
+
   const ordered = [...data.visits].sort(
     (a, b) => a.checkIn.localeCompare(b.checkIn) || a.id.localeCompare(b.id),
   );
+
   for (const v of ordered) {
     if (!v.checkOut) {
       processed.push(v);
       continue;
     }
+
+    const start = Date.parse(v.checkIn);
+    const end = Date.parse(v.checkOut);
+
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+      processed.push(v);
+      continue;
+    }
+
     const payments = carePayments(v);
+
     const settings =
       v.rateSettings ??
       (v.method && v.rate !== undefined
@@ -199,15 +211,21 @@ export function reconcileCare(data: CareData): CareData {
             monthly: v.method === "Monthly" ? v.rate : data.settings.monthly,
           }
         : data.settings);
+
     const charge = careCharge(v, settings, processed);
+
     const adjustments = [...(v.adjustments ?? [])];
-    if (v.billedAmount !== undefined && v.amount !== undefined && v.amount !== charge.amount)
+
+    if (v.billedAmount !== undefined && v.amount !== undefined && v.amount !== charge.amount) {
       adjustments.push({
         id: `ADJ-${crypto.randomUUID()}`,
         date: new Date().toISOString(),
         amount: charge.amount - v.amount,
       });
+    }
+
     const paid = payments.reduce((n, p) => n + p.amount, 0);
+
     processed.push({
       ...v,
       ...charge,
@@ -219,7 +237,11 @@ export function reconcileCare(data: CareData): CareData {
       billingStatus: paid > 0 ? (paid >= charge.amount ? "Paid" : "Partially Paid") : "Pending",
     });
   }
-  return { ...data, visits: data.visits.map((v) => processed.find((r) => r.id === v.id) ?? v) };
+
+  return {
+    ...data,
+    visits: data.visits.map((v) => processed.find((r) => r.id === v.id) ?? v),
+  };
 }
 export function checkInCare(
   data: CareData,
@@ -268,6 +290,7 @@ export function completeCare(
   if (Date.parse(checkOut) > Date.now()) throw new Error("Check-out cannot be in the future.");
   return correctCare(data, id, visit.checkIn, checkOut);
 }
+
 export function correctCare(
   data: CareData,
   id: string,
@@ -276,15 +299,36 @@ export function correctCare(
   status: "Present" | "Absent" = "Present",
 ): CareData {
   const v = data.visits.find((r) => r.id === id);
-  if (!v) throw new Error("Attendance record not found.");
-  if (
-    Date.parse(checkIn) > Date.now() ||
-    !Number.isFinite(Date.parse(checkIn)) ||
-    (checkOut && (!Number.isFinite(Date.parse(checkOut)) || Date.parse(checkOut) > Date.now()))
-  )
-    throw new Error("Enter valid attendance times, not in the future.");
-  if (v.checkOut && !checkOut) throw new Error("A completed visit needs a check-out time.");
-  const end = checkOut ? Date.parse(checkOut) : Infinity;
+
+  if (!v) {
+    throw new Error("Attendance record not found.");
+  }
+
+  const start = Date.parse(checkIn);
+  const end = checkOut ? Date.parse(checkOut) : undefined;
+
+  if (!Number.isFinite(start) || start > Date.now()) {
+    throw new Error("Enter a valid check-in time, not in the future.");
+  }
+
+  if (checkOut) {
+    if (!Number.isFinite(end)) {
+      throw new Error("Enter a valid attendance time.");
+    }
+
+    if (end > Date.now()) {
+      throw new Error("Enter a valid check-out time, not in the future.");
+    }
+
+    if (end <= start) {
+      throw new Error("Check-out must be after check-in.");
+    }
+  }
+
+  if (v.checkOut && !checkOut) {
+    throw new Error("A completed visit needs a check-out time.");
+  }
+
   if (
     data.visits.some(
       (r) =>
@@ -293,12 +337,13 @@ export function correctCare(
         r.studentId === v.studentId &&
         r.status !== "Absent" &&
         status !== "Absent" &&
-        Date.parse(r.checkIn) < end &&
-        (r.checkOut ? Date.parse(r.checkOut) : Infinity) > Date.parse(checkIn),
+        Date.parse(r.checkIn) < (end ?? Infinity) &&
+        (r.checkOut ? Date.parse(r.checkOut) : Infinity) > start,
     )
-  )
+  ) {
     throw new Error("This time overlaps another visit for the child.");
-  // Capture old legacy receipts before recalculating their fee.
+  }
+
   const next: CareVisit = {
     ...v,
     payments: carePayments(v),
@@ -307,8 +352,13 @@ export function correctCare(
     status,
     date: reportToday(new Date(checkIn)),
   };
-  return reconcileCare({ ...data, visits: data.visits.map((r) => (r.id === id ? next : r)) });
+
+  return reconcileCare({
+    ...data,
+    visits: data.visits.map((r) => (r.id === id ? next : r)),
+  });
 }
+
 export function billCare(data: CareData, id: string, now = new Date()): CareData {
   const v = data.visits.find((r) => r.id === id);
   if (!v || !hasCareCharge(v) || v.amount === undefined)

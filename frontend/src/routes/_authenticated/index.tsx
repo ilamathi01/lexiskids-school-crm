@@ -1,8 +1,16 @@
-import { useEffect, useState } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-
-import { AppShell, ModulePlaceholder, type ModuleId } from "@/components/shell/AppShell";
-
+import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
+import {
+  CountBadge,
+  DashboardHeader,
+  DashboardSection,
+  DateBadge,
+  ListRow,
+  NetIncomeCard,
+  SummaryCard,
+  type Tone,
+  type DashLink,
+} from "@/components/dashboard/Dashboard";
+import { AppShell, ModulePlaceholder, modules, type ModuleId } from "@/components/shell/AppShell";
 import { StudentsModule } from "@/components/students/Students";
 import { AdmissionsModule } from "@/components/admissions/Admissions";
 import { ExpensesModule } from "@/components/expenses/Expenses";
@@ -13,286 +21,196 @@ import { CommunicationModule } from "@/components/communication/Communication";
 import { FeesModule } from "@/components/fees/Fees";
 import { AttendanceModule } from "@/components/attendance/Attendance";
 
-import { apiRequest } from "@/api";
-import { getCurrentRole, ROLE_MODULES, type UserRole } from "@/lib/role-permissions";
-
-type DashboardSummary = {
-  date?: string;
-  totalStudents?: number;
-  totalStaff?: number;
-  totalEnquiries?: number;
-  totalFeeRecords?: number;
-  totalPendingFees?: number;
-  monthlyFeeCollections?: number;
-  monthlyExpenses?: number;
-  monthlyBalance?: number;
-};
-
-function hasSession(): boolean {
-  if (typeof window === "undefined") {
-    return false;
-  }
-
-  return Boolean(window.sessionStorage.getItem("schoolCrmToken"));
-}
+import type { CalendarEvent } from "@/lib/calendar-events";
+import { useDashboard } from "@/hooks/use-dashboard";
 
 export const Route = createFileRoute("/_authenticated/")({
-  ssr: false,
-
   head: () => ({
     meta: [
-      {
-        title: "Dashboard · Lexis Kids CRM",
-      },
+      { title: "Dashboard · lexiskidsplayschool CRM" },
       {
         name: "description",
         content:
-          "School and daycare management dashboard for students, attendance, fees and admissions.",
+          "School & daycare dashboard: fees, attendance, admissions and follow-ups at a glance.",
       },
-      {
-        property: "og:title",
-        content: "Dashboard · Lexis Kids CRM",
-      },
+      { property: "og:title", content: "Dashboard · lexiskidsplayschool CRM" },
       {
         property: "og:description",
-        content: "Manage students, attendance, fees and admissions.",
+        content: "Fees, attendance, admissions and follow-ups at a glance.",
       },
-      {
-        property: "og:type",
-        content: "website",
-      },
-      {
-        name: "twitter:card",
-        content: "summary",
-      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
-
   validateSearch: (
-    search: Record<string, unknown>,
-  ): {
-    m?: string;
-    tab?: string;
-  } => ({
-    m: typeof search.m === "string" ? search.m : undefined,
-    tab: typeof search.tab === "string" ? search.tab : undefined,
+    s: Record<string, unknown>,
+  ): { m?: string | undefined; tab?: string | undefined } => ({
+    m: typeof s["m"] === "string" ? s["m"] : undefined,
+    tab: typeof s["tab"] === "string" ? s["tab"] : undefined,
   }),
-
   component: Index,
 });
 
+const summary: { label: string; value: string; tone: Tone; to: DashLink }[] = [
+  { label: "Total students", value: "—", tone: "primary", to: { m: "students" } },
+  { label: "New enquiries", value: "—", tone: "expense", to: { m: "admissions", tab: "Pipeline" } },
+  { label: "Admissions", value: "—", tone: "income", to: { m: "admissions" } },
+  { label: "Fees collected", value: "—", tone: "income", to: { m: "fees", tab: "School" } },
+  { label: "Pending fees", value: "—", tone: "pending", to: { m: "fees", tab: "School" } },
+  { label: "Daycare collection", value: "—", tone: "daycare", to: { m: "fees", tab: "Daycare" } },
+  { label: "Extra-curricular", value: "—", tone: "activity", to: { m: "fees", tab: "Extra" } },
+  { label: "Expenses", value: "—", tone: "pending", to: { m: "expenses" } },
+  { label: "Net income", value: "—", tone: "income", to: { m: "reports" } },
+  { label: "Today's attendance", value: "—", tone: "primary", to: { m: "attendance" } },
+];
+
+const moduleIds = modules.map((m) => m.id as string);
+
 function Index() {
-  const navigate = useNavigate();
-  const search = Route.useSearch();
-
-  useEffect(() => {
-    const role = getCurrentRole();
-
-    if (!hasSession() || !role) {
-      void navigate({
-        to: "/auth",
-        replace: true,
-      });
-      return;
-    }
-  }, [navigate]);
-
-  const role = getCurrentRole();
-
-  if (!hasSession() || !role) {
-    return null;
-  }
-
-  return <CrmScreen {...search} />;
+  return <CrmScreen {...Route.useSearch()} />;
 }
 
-export function CrmScreen({ m, tab }: { m?: string; tab?: string }) {
+export function CrmScreen({ m, tab }: { m?: string | undefined; tab?: string | undefined }) {
   const navigate = useNavigate();
-
-  const role = getCurrentRole();
-
-  const validSession = hasSession() && role !== null;
-
-  useEffect(() => {
-    if (!validSession) {
-      void navigate({
-        to: "/auth",
-        replace: true,
-      });
-    }
-  }, [navigate, validSession]);
-
-  if (!validSession || !role) {
-    return null;
-  }
-
-  const allowedModules = ROLE_MODULES[role];
-
-  const requestedModule =
-    m && allowedModules.includes(m as ModuleId) ? (m as ModuleId) : "dashboard";
-
-  function selectModule(id: ModuleId) {
-    if (!allowedModules.includes(id)) {
-      return;
-    }
-
-    void navigate({
-      to: "/",
-      search: id === "dashboard" ? {} : { m: id },
-    });
-  }
-
-  function renderModule(id: ModuleId) {
-    if (!allowedModules.includes(id)) {
-      return <ModulePlaceholder id="dashboard" />;
-    }
-
-    switch (id) {
-      case "dashboard":
-        return <LiveDashboard role={role} />;
-
-      case "students":
-        return <StudentsModule />;
-
-      case "admissions":
-        return <AdmissionsModule key={tab} initialTab={tab} />;
-
-      case "attendance":
-        return <AttendanceModule />;
-
-      case "fees":
-        return <FeesModule key={tab} initialTab={tab} />;
-
-      case "expenses":
-        return <ExpensesModule />;
-
-      case "staff":
-        return <StaffModule />;
-
-      case "calendar":
-        return <CalendarModule />;
-
-      case "reports":
-        return <ReportsModule />;
-
-      case "messages":
-        return <CommunicationModule />;
-
-      default:
-        return <ModulePlaceholder id={id} />;
-    }
-  }
-
-  return <AppShell active={requestedModule} onSelect={selectModule} render={renderModule} />;
-}
-
-function LiveDashboard({ role }: { role: UserRole }) {
-  const [summary, setSummary] = useState<DashboardSummary | null>(null);
-
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    let mounted = true;
-
-    async function loadDashboard() {
-      try {
-        setLoading(true);
-        setError("");
-
-        const data = await apiRequest<DashboardSummary>("/dashboard/summary");
-
-        if (mounted) {
-          setSummary(data);
-        }
-      } catch (cause) {
-        if (mounted) {
-          setError(cause instanceof Error ? cause.message : "Unable to load dashboard data.");
-        }
-      } finally {
-        if (mounted) {
-          setLoading(false);
-        }
-      }
-    }
-
-    void loadDashboard();
-
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  const formatMoney = (value?: number) => {
-    if (value === undefined || value === null) {
-      return "—";
-    }
-
-    return `₹${Math.round(value).toLocaleString("en-IN")}`;
-  };
-
-  const cards: [string, string][] =
-    role === "ADMIN"
-      ? [
-          ["Total students", String(summary?.totalStudents ?? 0)],
-          ["Total staff", String(summary?.totalStaff ?? 0)],
-          ["Enquiries", String(summary?.totalEnquiries ?? 0)],
-          ["Fee records", String(summary?.totalFeeRecords ?? 0)],
-          ["Pending fees", formatMoney(summary?.totalPendingFees)],
-          ["Monthly collections", formatMoney(summary?.monthlyFeeCollections)],
-          ["Monthly expenses", formatMoney(summary?.monthlyExpenses)],
-          ["Monthly balance", formatMoney(summary?.monthlyBalance)],
-        ]
-      : role === "TEACHER"
-        ? [["Total students", String(summary?.totalStudents ?? 0)]]
-        : [
-            ["Enquiries", String(summary?.totalEnquiries ?? 0)],
-            ["Fee records", String(summary?.totalFeeRecords ?? 0)],
-            ["Pending fees", formatMoney(summary?.totalPendingFees)],
-            ["Monthly collections", formatMoney(summary?.monthlyFeeCollections)],
-          ];
-
+  const location = useLocation();
+  const active = (m && moduleIds.includes(m) ? m : "dashboard") as ModuleId;
   return (
-    <main className="page-content space-y-4 px-4 pb-8 pt-5">
-      <header>
-        <p className="text-sm text-muted-foreground">
-          {loading
-            ? "Loading live data..."
-            : summary?.date
-              ? `Data as of ${summary.date}`
-              : "Live database summary"}
-        </p>
+    <AppShell
+      active={active}
+      onSelect={(id) =>
+        navigate({
+          to: location.pathname === "/demo" ? "/demo" : "/",
+          search: id === "dashboard" ? {} : { m: id },
+        })
+      }
+      render={(id) => renderModule(id, tab)}
+    />
+  );
+}
 
-        <h1 className="mt-1 text-2xl font-bold text-ink">Dashboard</h1>
-      </header>
+function renderModule(id: ModuleId, tab?: string) {
+  if (id === "dashboard") return <DashboardView />;
+  if (id === "students") return <StudentsModule />;
+  if (id === "attendance") return <AttendanceModule />;
+  if (id === "fees") return <FeesModule key={tab} initialTab={tab} />;
+  if (id === "admissions") return <AdmissionsModule key={tab} initialTab={tab} />;
+  if (id === "expenses") return <ExpensesModule />;
+  if (id === "staff") return <StaffModule />;
+  if (id === "calendar") return <CalendarModule />;
+  if (id === "reports") return <ReportsModule />;
+  if (id === "messages") return <CommunicationModule />;
+  return <ModulePlaceholder id={id} />;
+}
 
-      {error && (
-        <p role="alert" className="rounded-xl bg-pending-soft p-3 text-sm text-pending">
-          Dashboard data unavailable: {error}
-        </p>
-      )}
+function DashboardView() {
+  const location = useLocation();
+  const { students, events, moduleSummary, today, available } = useDashboard(
+    location.pathname !== "/demo",
+  );
+  const studentCount =
+    available && !students.isError && students.data !== undefined ? String(students.data) : "—";
+  const upcomingEvents: CalendarEvent[] = available && !events.isError ? (events.data ?? []) : [];
+  const monthLabel = new Date(today + "T00:00:00").toLocaleDateString("en-GB", {
+    month: "short",
+    year: "numeric",
+  });
 
-      {!loading &&
-        !error &&
-        summary &&
-        (summary.totalStudents ?? 0) === 0 &&
-        (summary.totalStaff ?? 0) === 0 &&
-        (summary.totalEnquiries ?? 0) === 0 &&
-        (summary.totalFeeRecords ?? 0) === 0 && (
-          <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
-            No CRM records found yet. Add real records to see dashboard totals.
-          </p>
-        )}
+  const saved = available && !moduleSummary.isError ? moduleSummary.data : undefined;
+  const count = (n: number | null | undefined) => (n == null ? "—" : String(n));
+  const money = (n: number | null | undefined) =>
+    n == null ? "—" : "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  const values: Record<string, string> = {
+    "Total students": studentCount,
+    "New enquiries": count(saved?.newEnquiries),
+    Admissions: count(saved?.admissions),
+    "Fees collected": money(saved?.finance?.feesCollected),
+    "Pending fees": money(saved?.finance?.pendingFees),
+    "Extra-curricular": money(saved?.finance?.extraCollected),
+    "Net income": money(saved?.finance?.netIncome),
+    Expenses: money(saved?.expenses),
+    "Daycare collection": money(saved?.daycareCollected),
+    "Today's attendance": `${count(saved?.present)} / ${studentCount}`,
+  };
+  return (
+    <>
+      <DashboardHeader
+        greeting="Good morning, Admin"
+        school="lexiskidsplayschool"
+        present={count(saved?.present)}
+        total={studentCount}
+        initials="AD"
+      />
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {cards.map(([label, value]) => (
-          <article key={label} className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs text-muted-foreground">{label}</p>
+      <NetIncomeCard
+        to={{ m: "reports" }}
+        month={monthLabel}
+        net={money(saved?.finance?.monthNet)}
+        change="—"
+        income={money(saved?.finance?.monthIncome)}
+        expenses={money(saved?.monthExpenses)}
+        trend={[]}
+      />
 
-            <p className="mt-2 text-xl font-bold text-ink">{loading ? "..." : value}</p>
-          </article>
-        ))}
-      </section>
-    </main>
+      <main className="page-content space-y-3 pt-3">
+        <div className="stats-grid gap-3">
+          {summary.map((s) => (
+            <SummaryCard key={s.label} {...s} value={values[s.label] ?? s.value} />
+          ))}
+        </div>
+
+        <DashboardSection>
+          <div className="record-grid gap-2.5">
+            <ListRow
+              leading={<CountBadge value={count(saved?.followUps)} tone="pending" />}
+              to={{ m: "admissions", tab: "Follow-ups" }}
+              title="Follow-ups due"
+              subtitle={
+                saved?.followUps == null ? "Saved data unavailable" : "Due today or overdue"
+              }
+            />
+
+            {upcomingEvents.length === 0 && (
+              <ListRow
+                leading={<CountBadge value="—" tone="primary" />}
+                to={{ m: "calendar" }}
+                title="Upcoming events"
+                subtitle={
+                  !available || events.isError
+                    ? "Backend data unavailable"
+                    : events.isPending
+                      ? "Loading events…"
+                      : "No upcoming events"
+                }
+              />
+            )}
+            {upcomingEvents.map((event) => (
+              <ListRow
+                key={event.id}
+                leading={
+                  <DateBadge
+                    day={event.start_date.slice(8, 10)}
+                    month={new Date(event.start_date + "T00:00:00")
+                      .toLocaleDateString("en-GB", {
+                        month: "short",
+                      })
+                      .toUpperCase()}
+                  />
+                }
+                to={{ m: "calendar" }}
+                title={event.title}
+                subtitle={`Event · ${new Date(event.start_date + "T00:00:00").toLocaleDateString(
+                  "en-GB",
+                  {
+                    weekday: "short",
+                    day: "numeric",
+                    month: "short",
+                  },
+                )}`}
+              />
+            ))}
+          </div>
+        </DashboardSection>
+      </main>
+    </>
   );
 }

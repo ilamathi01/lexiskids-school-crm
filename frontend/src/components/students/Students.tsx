@@ -1,36 +1,47 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { archiveStudent, deleteStudent, loadStudents, saveStudent } from "@/lib/student-store";
-import { Search, Phone, MessageCircle, FileText, Pencil } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { loadStudents, saveStudents } from "@/lib/student-store";
+import { Search, Phone, MessageCircle, FileText, Pencil, Trash2 } from "lucide-react";
 import { classes, type ClassName, type Student } from "@/data/students";
-import {
-  Avatar,
-  Card,
-  Chip,
-  ConfirmDialog,
-  PageHeader,
-  PrimaryButton,
-  StatusPill,
-} from "@/components/shell/ui";
+import { Avatar, Card, Chip, PageHeader, PrimaryButton, StatusPill } from "@/components/shell/ui";
 import { StudentForm } from "./StudentForm";
 import { StudentDocuments } from "./StudentDocuments";
+import {
+  loadStudentProfiles,
+  saveStudentProfile,
+  deleteStudentProfile,
+} from "@/lib/student-profile";
+import { hasLocalDemoSession } from "@/lib/local-demo";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { getCurrentRole } from "@/lib/role-permissions";
 
 export function StudentsModule() {
   const [students, setStudents] = useState<Student[]>([]);
+  const queryClient = useQueryClient();
+  const [deleting, setDeleting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [demo, setDemo] = useState(false);
   useEffect(() => {
     let active = true;
-    loadStudents()
+    const local = loadStudents();
+    const isDemo = hasLocalDemoSession();
+    setDemo(isDemo);
+    if (isDemo) {
+      setStudents(local);
+      setLoading(false);
+      return;
+    }
+    loadStudentProfiles(local)
       .then((next) => {
         if (active) {
           setStudents(next);
+          saveStudents(next);
         }
       })
       .catch(() => {
         if (active) {
-          setError("Could not load students from the server. Refresh to retry.");
+          setStudents([]);
+          setError("Could not load saved student profiles. Refresh to retry.");
         }
       })
       .finally(() => {
@@ -58,14 +69,48 @@ export function StudentsModule() {
   );
 
   const persist = async (student: Student) => {
-    const isNew = !students.some((s) => s.id === student.id);
-    const saved = await saveStudent(student, isNew);
-    setStudents((current) =>
-      isNew ? [saved, ...current] : current.map((s) => (s.id === saved.id ? saved : s)),
-    );
-    setSelected(saved);
+    if (demo) throw new Error("Sign in with a school account to save profiles.");
+    await saveStudentProfile(student);
+    const next = students.some((s) => s.id === student.id)
+      ? students.map((s) => (s.id === student.id ? student : s))
+      : [student, ...students];
+    saveStudents(next);
+    setStudents(next);
+    setSelected(student);
     setAdding(false);
+    void queryClient.invalidateQueries({ queryKey: ["dashboard", "active-student-count"] });
     toast.success("Student saved successfully");
+  };
+  const remove = async (student: Student) => {
+    if (demo || deleting || loading || error) return;
+    if (
+      !window.confirm(
+        `Permanently delete ${student.name}? Use Left instead if you need to retain their history.`,
+      )
+    )
+      return;
+    setDeleting(true);
+    try {
+      await deleteStudentProfile(student.id);
+      const next = students.filter((s) => s.id !== student.id);
+      setStudents(next);
+      setSelected(null);
+      try {
+        saveStudents(next);
+      } catch {
+        toast.warning("Deleted from database, but browser cache could not be updated.");
+      }
+      void queryClient.invalidateQueries({ queryKey: ["dashboard", "active-student-count"] });
+      toast.success("Student deleted successfully");
+    } catch (err) {
+      toast.error(
+        err && typeof err === "object" && "message" in err
+          ? String(err.message)
+          : "Could not delete student.",
+      );
+    } finally {
+      setDeleting(false);
+    }
   };
   if (selected)
     return (
@@ -73,21 +118,9 @@ export function StudentsModule() {
         s={selected}
         onBack={() => setSelected(null)}
         onSave={persist}
-        onArchive={async () => {
-          const saved = await archiveStudent(selected.id);
-          setStudents((current) =>
-            current.map((student) => (student.id === saved.id ? saved : student)),
-          );
-          setStatus("Active");
-          setSelected(null);
-          toast.success("Student marked as Left. Records have been kept.");
-        }}
-        onDelete={async () => {
-          await deleteStudent(selected.id);
-          setStudents((current) => current.filter((student) => student.id !== selected.id));
-          setSelected(null);
-          toast.success("Student deleted successfully");
-        }}
+        onDelete={() => remove(selected)}
+        deleting={deleting}
+        demo={demo}
       />
     );
 
@@ -96,7 +129,7 @@ export function StudentsModule() {
       <PageHeader
         title="Students"
         action={
-          <PrimaryButton disabled={loading || !!error} onClick={() => setAdding(true)}>
+          <PrimaryButton disabled={loading || !!error || demo} onClick={() => setAdding(true)}>
             + Add Student
           </PrimaryButton>
         }
@@ -196,32 +229,45 @@ function StudentProfile({
   onBack,
   onSave,
   onDelete,
-  onArchive,
+  deleting,
+  demo,
 }: {
   s: Student;
   onBack: () => void;
   onSave: (s: Student) => Promise<void>;
   onDelete: () => Promise<void>;
-  onArchive: () => Promise<void>;
+  deleting: boolean;
+  demo: boolean;
 }) {
   const [editing, setEditing] = useState(false);
-  const [confirmAction, setConfirmAction] = useState<"delete" | "archive" | null>(null);
-  const [deleting, setDeleting] = useState(false);
-  const deletingRef = useRef(false);
-  const isAdmin = getCurrentRole() === "ADMIN";
   const tel = s.phone.replace(/\D/g, "");
   return (
     <>
       <PageHeader
         title="Student profile"
         onBack={() => {
-          if (!deletingRef.current) onBack();
+          if (!deleting) onBack();
         }}
         action={
-          <PrimaryButton onClick={() => setEditing(true)} className="flex items-center gap-2">
-            <Pencil className="h-4 w-4" />
-            Edit
-          </PrimaryButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <PrimaryButton
+              disabled={demo || deleting}
+              onClick={() => setEditing(true)}
+              className="flex items-center gap-2"
+            >
+              <Pencil className="h-4 w-4" />
+              Edit
+            </PrimaryButton>
+            <button
+              type="button"
+              disabled={demo || deleting || editing}
+              onClick={() => void onDelete()}
+              className="flex h-11 items-center gap-2 rounded-[12px] bg-expense-soft px-3 text-[13px] font-bold text-expense disabled:opacity-50"
+            >
+              <Trash2 className="h-4 w-4" />
+              {deleting ? "Deleting…" : "Delete"}
+            </button>
+          </div>
         }
       />
       <div className="page-content space-y-3 pt-3">
@@ -251,28 +297,6 @@ function StudentProfile({
             </a>
           </div>
         </Card>
-        {isAdmin ? (
-          <div className="flex flex-wrap gap-2">
-            {s.status === "Active" && (
-              <PrimaryButton
-                variant="ghost"
-                className="flex-1 border border-border"
-                onClick={() => setConfirmAction("archive")}
-              >
-                Mark as Left
-              </PrimaryButton>
-            )}
-            <PrimaryButton
-              variant="ghost"
-              className="flex-1 border border-pending text-pending"
-              onClick={() => setConfirmAction("delete")}
-            >
-              Delete Student
-            </PrimaryButton>
-          </div>
-        ) : (
-          <p className="text-[12px] text-muted-foreground">Only an admin can delete students.</p>
-        )}
         <div className="record-grid gap-3">
           <Section title="Student details">
             <Row k="Class" v={s.className} />
@@ -301,7 +325,13 @@ function StudentProfile({
                 <span className="flex-1">{d} · Existing record</span>
               </div>
             ))}
-            <StudentDocuments student={s} />
+            {demo ? (
+              <p className="text-[13px] text-muted-foreground">
+                Sign in with a school account to manage private documents.
+              </p>
+            ) : (
+              <StudentDocuments student={s} />
+            )}
           </Section>
           {s.notes && (
             <Section title="Notes">
@@ -337,36 +367,6 @@ function StudentProfile({
           }}
         />
       )}
-      <ConfirmDialog
-        open={confirmAction !== null}
-        title={confirmAction === "archive" ? "Mark student as Left?" : "Delete student?"}
-        description={
-          confirmAction === "archive"
-            ? `Mark ${s.name} as Left? They will be removed from active lists, but their profile, parent details and all records will be kept. You can find them using the Left filter.`
-            : `Delete ${s.name}? Parent details will be kept. Students with linked attendance, fees, payments or documents cannot be deleted; use Mark as Left instead.`
-        }
-        confirmLabel={confirmAction === "archive" ? "Mark as Left" : "Delete"}
-        destructive={confirmAction === "delete"}
-        busy={deleting}
-        onCancel={() => {
-          if (!deletingRef.current) setConfirmAction(null);
-        }}
-        onConfirm={async () => {
-          if (deletingRef.current) return;
-          deletingRef.current = true;
-          setDeleting(true);
-          try {
-            if (confirmAction === "archive") await onArchive();
-            else if (confirmAction === "delete") await onDelete();
-          } catch (error) {
-            toast.error(error instanceof Error ? error.message : "Could not update student.");
-            setConfirmAction(null);
-          } finally {
-            deletingRef.current = false;
-            setDeleting(false);
-          }
-        }}
-      />
     </>
   );
 }

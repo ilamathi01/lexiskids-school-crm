@@ -1,18 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import { BarChart3, Check, ChevronRight } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { BarChart3, ChevronRight, Check } from "lucide-react";
 
 import { classes, type ClassName, type Student } from "@/data/students";
-
-import { Card, ConfirmDialog, PageHeader, PrimaryButton } from "@/components/shell/ui";
-
+import { Card, PageHeader, PrimaryButton } from "@/components/shell/ui";
 import { reportToday } from "@/lib/report-period";
 
-import {
-  loadAttendance,
-  saveClassAttendance,
-  type AttendanceRecord,
-  type AttendanceStatus,
-} from "@/lib/attendance-store";
+import { loadAttendance, saveClassAttendance } from "@/lib/attendance-store";
 
 import { ClassAttendanceReport, MonthlyAttendanceReport } from "./AttendanceReports";
 
@@ -21,25 +14,26 @@ import { DaycareAttendance } from "./DaycareAttendance";
 import { loadStudents } from "@/lib/student-store";
 
 const statuses = ["Present", "Absent", "Leave", "Late"] as const;
-
 type Status = (typeof statuses)[number];
 
-type ReportType = "monthly" | "class" | "daycare" | null;
-
-const styles: Record<Status, { text: string; soft: string }> = {
+const styles: Record<Status, { on: string; text: string; soft: string }> = {
   Present: {
+    on: "bg-income text-primary-foreground",
     text: "text-income",
     soft: "bg-income-soft",
   },
   Absent: {
+    on: "bg-pending text-primary-foreground",
     text: "text-pending",
     soft: "bg-pending-soft",
   },
   Leave: {
+    on: "bg-expense text-primary-foreground",
     text: "text-expense",
     soft: "bg-expense-soft",
   },
   Late: {
+    on: "bg-activity text-primary-foreground",
     text: "text-activity",
     soft: "bg-activity-soft",
   },
@@ -50,43 +44,17 @@ const todayIso = () => reportToday();
 export function AttendanceModule() {
   const [students, setStudents] = useState<Student[]>([]);
   const [careDate, setCareDate] = useState(todayIso());
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+
+  useEffect(() => {
+    setStudents(loadStudents());
+  }, []);
+
+  const active = students.filter((s) => s.status === "Active");
 
   const [tab, setTab] = useState<"Class" | "Daycare">("Class");
   const [cls, setCls] = useState<ClassName | null>(null);
-  const [report, setReport] = useState<ReportType>(null);
 
-  useEffect(() => {
-    let isMounted = true;
-
-    async function fetchStudents() {
-      try {
-        setLoading(true);
-        setError("");
-
-        const rows = await loadStudents();
-
-        if (isMounted) {
-          setStudents(rows);
-        }
-      } catch (cause: unknown) {
-        if (isMounted) {
-          setError(cause instanceof Error ? cause.message : "Unable to load students.");
-        }
-      } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
-      }
-    }
-
-    void fetchStudents();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  const [report, setReport] = useState<"monthly" | "class" | "daycare" | null>(null);
 
   if (report === "daycare") {
     return <DaycareMonthlyReport onBack={() => setReport(null)} />;
@@ -101,11 +69,7 @@ export function AttendanceModule() {
   }
 
   if (cls) {
-    const classStudents = students.filter(
-      (student) => student.status === "Active" && student.className === cls,
-    );
-
-    return <MarkAttendance cls={cls} students={classStudents} onBack={() => setCls(null)} />;
+    return <MarkAttendance cls={cls} students={students} onBack={() => setCls(null)} />;
   }
 
   return (
@@ -113,23 +77,16 @@ export function AttendanceModule() {
       <PageHeader title="Attendance" />
 
       <div className="page-content space-y-3 pt-3">
-        {error && (
-          <p role="alert" className="rounded-lg bg-pending-soft p-3 text-sm text-pending">
-            {error}
-          </p>
-        )}
-
         <div className="grid grid-cols-2 rounded-[12px] bg-muted p-1">
-          {(["Class", "Daycare"] as const).map((item) => (
+          {(["Class", "Daycare"] as const).map((t) => (
             <button
-              key={item}
-              type="button"
-              onClick={() => setTab(item)}
+              key={t}
+              onClick={() => setTab(t)}
               className={`h-10 rounded-[10px] text-[13px] font-bold ${
-                tab === item ? "bg-card text-primary shadow-card" : "text-muted-foreground"
+                tab === t ? "bg-card text-primary shadow-card" : "text-muted-foreground"
               }`}
             >
-              {item}
+              {t === "Class" ? "Class attendance" : "Daycare"}
             </button>
           ))}
         </div>
@@ -138,36 +95,24 @@ export function AttendanceModule() {
           <>
             <p className="px-1 text-[13px] font-bold text-ink">Select class</p>
 
-            {loading ? (
-              <p className="p-4 text-sm text-muted-foreground">Loading students…</p>
-            ) : (
-              <div className="class-grid gap-2.5">
-                {classes.map((className) => {
-                  const count = students.filter(
-                    (student) => student.status === "Active" && student.className === className,
-                  ).length;
+            <div className="class-grid gap-2.5">
+              {classes.map((c) => {
+                const n = active.filter((s) => s.className === c).length;
 
-                  return (
-                    <button
-                      key={className}
-                      type="button"
-                      onClick={() => setCls(className)}
-                      className="text-left"
-                    >
-                      <Card className="flex min-h-[62px] items-center justify-between px-3.5 py-3">
-                        <div>
-                          <p className="text-[13px] font-bold text-ink">{className}</p>
+                return (
+                  <button key={c} onClick={() => setCls(c)} className="text-left">
+                    <Card className="flex min-h-[62px] items-center justify-between px-3.5 py-3">
+                      <div>
+                        <p className="text-[13px] font-bold text-ink">{c}</p>
+                        <p className="text-[11px] text-muted-foreground">{n} students</p>
+                      </div>
 
-                          <p className="text-[11px] text-muted-foreground">{count} students</p>
-                        </div>
-
-                        <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                      </Card>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                    </Card>
+                  </button>
+                );
+              })}
+            </div>
           </>
         ) : (
           <>
@@ -176,8 +121,8 @@ export function AttendanceModule() {
               aria-label="Daycare attendance date"
               max={todayIso()}
               value={careDate}
-              onChange={(event) => setCareDate(event.target.value)}
-              className="h-9 rounded-lg border border-border px-3"
+              onChange={(e) => setCareDate(e.target.value)}
+              className="h-9 rounded-lg border border-border bg-card px-3 text-[12px]"
             />
 
             <DaycareAttendance students={students} date={careDate} />
@@ -187,38 +132,22 @@ export function AttendanceModule() {
         <p className="px-1 pt-2 text-[13px] font-bold text-ink">Reports</p>
 
         <div className="record-grid gap-2.5">
-          {tab === "Class" ? (
-            (
-              [
+          {(tab === "Class"
+            ? ([
                 ["monthly", "Monthly Report", "Month-wise attendance for all classes"],
                 ["class", "Class-wise Report", "Per-student totals for one class"],
-              ] as const
-            ).map(([id, title, subtitle]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setReport(id)}
-                className="block w-full cursor-pointer rounded-[14px] text-left transition-shadow hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <Card className="flex min-h-[60px] items-center gap-3 px-3.5 py-2.5">
-                  <span className="grid h-10 w-10 place-items-center rounded-[10px] bg-primary-soft text-primary">
-                    <BarChart3 className="h-[18px] w-[18px]" />
-                  </span>
-
-                  <div className="flex-1">
-                    <p className="text-[13px] font-bold text-ink">{title}</p>
-
-                    <p className="text-[11px] text-muted-foreground">{subtitle}</p>
-                  </div>
-
-                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                </Card>
-              </button>
-            ))
-          ) : (
+              ] as const)
+            : ([
+                [
+                  "daycare",
+                  "Daycare Monthly Report",
+                  "Month-wise daycare sessions, hours and fees",
+                ],
+              ] as const)
+          ).map(([id, r, sub]) => (
             <button
-              type="button"
-              onClick={() => setReport("daycare")}
+              key={id}
+              onClick={() => setReport(id)}
               className="block w-full cursor-pointer rounded-[14px] text-left transition-shadow hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <Card className="flex min-h-[60px] items-center gap-3 px-3.5 py-2.5">
@@ -227,22 +156,24 @@ export function AttendanceModule() {
                 </span>
 
                 <div className="flex-1">
-                  <p className="text-[13px] font-bold text-ink">Daycare Monthly Report</p>
-
-                  <p className="text-[11px] text-muted-foreground">
-                    Month-wise daycare sessions, hours and fees
-                  </p>
+                  <p className="text-[13px] font-bold text-ink">{r}</p>
+                  <p className="text-[11px] text-muted-foreground">{sub}</p>
                 </div>
 
                 <ChevronRight className="h-4 w-4 text-muted-foreground" />
               </Card>
             </button>
-          )}
+          ))}
         </div>
       </div>
     </>
   );
 }
+
+// ======================================================
+// CLASS ATTENDANCE
+// Date-wise and class-wise attendance loading and saving
+// ======================================================
 
 function MarkAttendance({
   cls,
@@ -253,290 +184,241 @@ function MarkAttendance({
   students: Student[];
   onBack: () => void;
 }) {
-  const [date, setDate] = useState(todayIso());
-  const [records, setRecords] = useState<Record<string, Status>>({});
-  const [remarks, setRemarks] = useState<Record<string, string>>({});
-
-  const [saved, setSaved] = useState(false);
-  const [dirty, setDirty] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const savingRef = useRef(false);
-  const [error, setError] = useState("");
-  const [loadError, setLoadError] = useState("");
-  const [retry, setRetry] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [pendingNavigation, setPendingNavigation] = useState<string | null>(null);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    async function fetchAttendance() {
-      try {
-        setLoading(true);
-        setLoadError("");
-
-        const attendanceRows = await loadAttendance();
-
-        if (!isMounted) {
-          return;
-        }
-
-        const nextRecords: Record<string, Status> = Object.fromEntries(
-          students.map((student) => [student.id, "Present"]),
-        );
-
-        const nextRemarks: Record<string, string> = {};
-
-        attendanceRows
-          .filter((row) => row.date === date && row.className === cls)
-          .forEach((row) => {
-            if (students.some((student) => student.id === row.studentId)) {
-              nextRecords[row.studentId] = row.status;
-
-              if (row.remarks) {
-                nextRemarks[row.studentId] = row.remarks;
-              }
-            }
-          });
-
-        setRecords(nextRecords);
-        setRemarks(nextRemarks);
-      } catch (cause: unknown) {
-        if (isMounted) {
-          setLoadError(cause instanceof Error ? cause.message : "Unable to load saved attendance.");
-        }
-      } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
-      }
-    }
-
-    void fetchAttendance();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [cls, date, students, retry]);
-
-  const totals = statuses.map(
-    (status) =>
-      [status, Object.values(records).filter((value) => value === status).length] as const,
+  const list = useMemo(
+    () => students.filter((s) => s.status === "Active" && s.className === cls),
+    [students, cls],
   );
 
-  const updateMark = (studentId: string, status: Status) => {
-    setRecords((previous) => ({
+  // Current selected attendance date
+  const [date, setDate] = useState(todayIso());
+
+  // No attendance is selected by default for a new date
+  const [marks, setMarks] = useState<Record<string, Status>>({});
+  const [remarks, setRemarks] = useState<Record<string, string>>({});
+  const [saved, setSaved] = useState(false);
+
+  // Mark all students present
+  const allPresent = () =>
+    Object.fromEntries(list.map((s) => [s.id, "Present"])) as Record<string, Status>;
+
+  // ====================================================
+  // IMPORTANT:
+  // Whenever date or class changes, load only that
+  // particular date's saved attendance.
+  //
+  // If no saved records exist, show a blank attendance
+  // sheet instead of showing previous date's attendance.
+  // ====================================================
+
+  useEffect(() => {
+    const allRecords = loadAttendance();
+
+    const dateRecords = allRecords.filter(
+      (record) => record.date === date && record.className === cls,
+    );
+
+    if (dateRecords.length > 0) {
+      const savedMarks: Record<string, Status> = {};
+      const savedRemarks: Record<string, string> = {};
+
+      dateRecords.forEach((record) => {
+        savedMarks[record.studentId] = record.status;
+        savedRemarks[record.studentId] = record.remarks ?? "";
+      });
+
+      setMarks(savedMarks);
+      setRemarks(savedRemarks);
+      setSaved(true);
+    } else {
+      // New date: clear previous date's attendance
+      setMarks({});
+      setRemarks({});
+      setSaved(false);
+    }
+  }, [date, cls]);
+
+  // Update individual student attendance
+  const set = (id: string, st: Status) => {
+    setMarks((previous) => ({
       ...previous,
-      [studentId]: status,
+      [id]: st,
     }));
 
     setSaved(false);
-    setDirty(true);
   };
 
-  const markAllPresent = () => {
-    setRecords(Object.fromEntries(students.map((student) => [student.id, "Present"])));
+  // Attendance totals
+  const totals = statuses.map(
+    (st) => [st, Object.values(marks).filter((m) => m === st).length] as const,
+  );
 
-    setSaved(false);
-    setDirty(true);
-  };
+  const btn =
+    "flex h-10 items-center justify-center gap-2 rounded-[10px] px-4 text-[13px] font-bold";
 
-  const resetAttendance = () => {
-    markAllPresent();
-    setRemarks({});
-  };
+  // ====================================================
+  // SAVE ATTENDANCE
+  // Only marked students are saved.
+  // Existing records for other dates remain untouched.
+  // ====================================================
 
-  const save = async () => {
-    if (savingRef.current || loading || loadError || students.length === 0) return;
-    savingRef.current = true;
-    setSaving(true);
-    setError("");
-
-    try {
-      const attendanceRows: AttendanceRecord[] = students.map((student) => ({
+  const handleSave = () => {
+    const records = list
+      .filter((s) => marks[s.id] !== undefined)
+      .map((s) => ({
         date,
-        studentId: student.id,
-        studentName: student.name,
+        studentId: s.id,
+        studentName: s.name,
         className: cls,
-        status: records[student.id] ?? "Present",
-        remarks: remarks[student.id] ?? "",
+        status: marks[s.id],
+        remarks: remarks[s.id] ?? "",
       }));
 
-      await saveClassAttendance(date, cls, attendanceRows);
+    saveClassAttendance(date, cls, records);
 
-      setSaved(true);
-      setDirty(false);
-    } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : "Unable to save attendance.");
-    } finally {
-      savingRef.current = false;
-      setSaving(false);
-    }
+    setSaved(true);
   };
 
   return (
     <>
       <PageHeader
         title={`${cls} · Attendance sheet`}
-        onBack={() => {
-          if (savingRef.current) return;
-          if (dirty) setPendingNavigation("back");
-          else onBack();
-        }}
+        onBack={onBack}
         action={
           <input
             type="date"
             value={date}
-            disabled={saving || loading}
-            onChange={(event) => {
-              if (!event.target.value) return;
-              if (dirty) setPendingNavigation(event.target.value);
-              else {
-                setDate(event.target.value);
-                setSaved(false);
-              }
+            onChange={(e) => {
+              setDate(e.target.value);
             }}
             aria-label="Attendance date"
-            className="h-9 rounded-full bg-primary-soft px-3 text-[12px]"
+            className="h-9 rounded-full bg-primary-soft px-3 text-[11px] font-semibold text-primary outline-none"
           />
         }
       />
 
       <div className="page-content space-y-3 pt-3">
-        {loadError && (
-          <p role="alert" className="rounded-lg bg-pending-soft p-3 text-sm text-pending">
-            {loadError}{" "}
-            <button type="button" onClick={() => setRetry((current) => current + 1)}>
-              Retry
-            </button>
-          </p>
-        )}
-        {dirty && (
-          <p
-            role="status"
-            className="rounded-lg bg-pending-soft px-3 py-2 text-sm font-semibold text-pending"
-          >
-            Unsaved attendance changes
-          </p>
-        )}
-        {error && (
-          <p role="alert" className="rounded-lg bg-pending-soft p-3 text-sm text-pending">
-            {error}
-          </p>
-        )}
-
+        {/* Attendance Summary */}
         <div className="grid grid-cols-4 gap-2">
-          {totals.map(([status, count]) => (
-            <div key={status} className={`rounded-[12px] py-2 text-center ${styles[status].soft}`}>
-              <p className={`text-lg font-bold ${styles[status].text}`}>{count}</p>
+          {totals.map(([st, n]) => (
+            <div key={st} className={`rounded-[12px] py-2 text-center ${styles[st].soft}`}>
+              <p className={`text-lg font-bold ${styles[st].text}`}>{n}</p>
 
-              <p className={`text-[10px] font-semibold ${styles[status].text}`}>{status}</p>
+              <p className={`text-[10px] font-semibold ${styles[st].text}`}>{st}</p>
             </div>
           ))}
         </div>
 
+        {/* Attendance Actions */}
         <div className="flex flex-wrap gap-2">
           <button
-            type="button"
-            onClick={markAllPresent}
-            disabled={loading || saving || !!loadError}
-            className="flex h-10 items-center justify-center gap-2 rounded-[10px] border border-income bg-income-soft px-4 text-[13px] font-bold text-income disabled:opacity-50"
+            onClick={() => {
+              setMarks(allPresent());
+              setSaved(false);
+            }}
+            className={`${btn} border border-income bg-income-soft text-income`}
           >
             <Check className="h-4 w-4" />
-            Mark all present
+            Mark All Present
           </button>
 
           <button
-            type="button"
-            onClick={resetAttendance}
-            disabled={loading || saving || !!loadError}
-            className="flex h-10 items-center justify-center rounded-[10px] border border-border bg-card px-4 text-[13px] font-bold text-ink disabled:opacity-50"
+            onClick={() => {
+              setMarks({});
+              setRemarks({});
+              setSaved(false);
+            }}
+            className={`${btn} border border-border bg-card text-ink`}
           >
             Reset
           </button>
 
-          <PrimaryButton
-            onClick={() => void save()}
-            disabled={saving || loading || !!loadError || students.length === 0}
-          >
-            {saving ? "Saving…" : saved ? "✓ Attendance saved" : "Save attendance"}
+          <PrimaryButton onClick={handleSave} className="ml-auto">
+            {saved ? "✓ Attendance saved" : "Save Attendance"}
           </PrimaryButton>
         </div>
 
-        {loading ? (
-          <p className="text-sm text-muted-foreground">Loading attendance…</p>
-        ) : (
-          <div className="space-y-2">
-            {students.map((student) => (
-              <Card key={student.id} className="space-y-3 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-ink">{student.name}</p>
+        {/* Attendance Table */}
+        <Card className="overflow-x-auto p-0">
+          <table className="w-full min-w-[640px] border-collapse text-[12.5px]">
+            <thead>
+              <tr className="bg-muted text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                <th className="px-3 py-2.5">Student Name</th>
+                <th className="px-3 py-2.5">Student ID</th>
+                <th className="px-3 py-2.5">Class</th>
 
-                    <p className="text-xs text-muted-foreground">
-                      {student.id} · {cls}
-                    </p>
-                  </div>
+                {statuses.map((st) => (
+                  <th key={st} className={`px-2 py-2.5 text-center ${styles[st].text}`}>
+                    {st}
+                  </th>
+                ))}
 
-                  <select
-                    aria-label={`${student.name} attendance`}
-                    value={records[student.id] ?? "Present"}
-                    disabled={saving || !!loadError}
-                    onChange={(event) =>
-                      updateMark(student.id, event.target.value as AttendanceStatus)
-                    }
-                    className="h-11 min-w-32 rounded-lg border border-border bg-card px-2 text-sm"
-                  >
-                    {statuses.map((status) => (
-                      <option key={status} value={status}>
-                        {status}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <th className="px-3 py-2.5">Remarks</th>
+              </tr>
+            </thead>
 
-                <input
-                  value={remarks[student.id] ?? ""}
-                  disabled={saving || !!loadError}
-                  onChange={(event) => {
-                    setRemarks((previous) => ({
-                      ...previous,
-                      [student.id]: event.target.value,
-                    }));
+            <tbody>
+              {list.map((s) => (
+                <tr key={s.id} className="border-t border-border hover:bg-muted/50">
+                  <td className="px-3 py-2 font-bold text-ink">{s.name}</td>
 
-                    setSaved(false);
-                    setDirty(true);
-                  }}
-                  placeholder="Add note (optional)"
-                  aria-label={`${student.name} note`}
-                  className="h-11 w-full rounded-lg border border-border px-3 text-sm"
-                />
-              </Card>
-            ))}
+                  <td className="px-3 py-2 text-muted-foreground">{s.id}</td>
 
-            {!students.length && (
-              <Card className="p-6 text-center text-sm text-muted-foreground">
-                No active students in this class.
-              </Card>
-            )}
-          </div>
-        )}
+                  <td className="px-3 py-2 text-muted-foreground">{s.className}</td>
+
+                  {statuses.map((st) => {
+                    const on = marks[s.id] === st;
+
+                    return (
+                      <td key={st} className="px-2 py-2 text-center">
+                        <label className="inline-grid cursor-pointer place-items-center">
+                          <input
+                            type="checkbox"
+                            checked={on}
+                            onChange={() => set(s.id, st)}
+                            aria-label={`${s.name} ${st}`}
+                            className="peer sr-only"
+                          />
+
+                          <span
+                            className={`grid h-[18px] w-[18px] place-items-center rounded-[4px] border-2 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-1 ${
+                              on ? `${styles[st].on} border-transparent` : "border-border bg-card"
+                            }`}
+                          >
+                            {on && <Check className="h-3 w-3" strokeWidth={3.5} />}
+                          </span>
+                        </label>
+                      </td>
+                    );
+                  })}
+
+                  <td className="px-3 py-2">
+                    <input
+                      value={remarks[s.id] ?? ""}
+                      onChange={(e) => {
+                        setRemarks((previous) => ({
+                          ...previous,
+                          [s.id]: e.target.value,
+                        }));
+
+                        setSaved(false);
+                      }}
+                      placeholder="Add remark"
+                      aria-label={`${s.name} remarks`}
+                      className="h-8 w-full min-w-[120px] rounded-[8px] border border-border bg-card px-2 text-[12px] outline-none focus:border-primary"
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          {list.length === 0 && (
+            <p className="py-8 text-center text-[13px] text-muted-foreground">
+              No active students in this class.
+            </p>
+          )}
+        </Card>
       </div>
-      <ConfirmDialog
-        open={pendingNavigation !== null}
-        title="Discard unsaved attendance?"
-        description="Leaving this attendance sheet will discard unsaved changes."
-        confirmLabel="Discard"
-        destructive
-        onCancel={() => setPendingNavigation(null)}
-        onConfirm={() => {
-          if (pendingNavigation === "back") onBack();
-          else if (pendingNavigation) setDate(pendingNavigation);
-          setPendingNavigation(null);
-          setDirty(false);
-          setSaved(false);
-        }}
-      />
     </>
   );
 }

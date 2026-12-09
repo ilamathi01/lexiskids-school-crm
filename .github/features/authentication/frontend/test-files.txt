@@ -1,4 +1,1 @@
 frontend/src/test/app-routing.test.tsx
-frontend/src/test/auth-page.test.tsx
-frontend/src/test/auth-session.test.ts
-frontend/src/test/public-registration.test.ts
