@@ -12,4 +12,7 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  // Production runs as a systemd service under plain Node (`node .output/server/index.mjs`),
+  // not on Cloudflare/Lovable, so emit a Node server instead of the default cloudflare-module.
+  nitro: { preset: "node-server" },
 });

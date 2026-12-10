@@ -35,12 +35,14 @@ pipeline {
         // =====================================================
         stage('Frontend build') {
             steps {
+                // Nitro snapshots public assets at build time — write the marker
+                // before the build or /deployment.json will 404 after deploy.
+                sh '''mkdir -p frontend/public
+                      printf '{"commit":"%s"}\\n' "$(git rev-parse HEAD)" > frontend/public/deployment.json'''
                 dir('frontend') {
                     sh 'npm ci'
                     sh 'npm run build'
                 }
-                sh '''mkdir -p frontend/public
-                      printf '{"commit":"%s"}\\n' "$(git rev-parse HEAD)" > frontend/public/deployment.json'''
                 archiveArtifacts artifacts: 'frontend/.output/**', fingerprint: true, allowEmptyArchive: false
             }
         }
