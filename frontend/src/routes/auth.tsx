@@ -1,7 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Eye, EyeOff, LogIn } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
 import {
   enableLocalDemo,
   hasLocalDemoSession,
@@ -12,6 +11,8 @@ import {
 import { Field, inputCls, PrimaryButton } from "@/components/shell/ui";
 import logoAsset from "@/assets/logo-asset";
 
+const TOKEN_KEY = "lexiskids_jwt";
+
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
@@ -20,7 +21,7 @@ export const Route = createFileRoute("/auth")({
         name: "description",
         content: "Sign in to lexiskidsplayschool school and daycare management.",
       },
-      { property: "og:title", content: "Sign In · Playschool Management System" },
+      { property: "og:title", content: "Sign In · lexiskidsplayschool." },
       { property: "og:description", content: "Secure staff sign-in for lexiskidsplayschool." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -28,6 +29,21 @@ export const Route = createFileRoute("/auth")({
   }),
   component: Login,
 });
+
+function getStoredToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+function setStoredToken(token: string) {
+  if (typeof window === "undefined") return;
+  localStorage.setItem(TOKEN_KEY, token);
+}
+
+function clearStoredToken() {
+  if (typeof window === "undefined") return;
+  localStorage.removeItem(TOKEN_KEY);
+}
 
 function Login() {
   const navigate = useNavigate();
@@ -46,9 +62,8 @@ function Login() {
       void navigate({ to: "/demo", replace: true });
       return;
     }
-    supabase.auth.getUser().then(({ data }) => {
-      if (active && data.user) void navigate({ to: "/", replace: true });
-    });
+    const token = getStoredToken();
+    if (active && token) void navigate({ to: "/", replace: true });
     return () => {
       active = false;
     };
@@ -65,10 +80,19 @@ function Login() {
         }
         await navigate({ to: "/demo", replace: true });
       } else {
-        const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-        if (error) {
-          setError("Unable to sign in. Check your email and password.");
+        const response = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: email.trim(), password }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          setError(data.message || "Unable to sign in. Check your email and password.");
+          setPending(false);
           return;
+        }
+        if (data.token) {
+          setStoredToken(data.token);
         }
         await navigate({ to: "/", replace: true });
       }

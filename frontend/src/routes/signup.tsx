@@ -12,7 +12,6 @@ import {
   CheckCircle2,
   Clock,
 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
 import logoAsset from "@/assets/logo-asset";
 
 export const Route = createFileRoute("/signup")({
@@ -119,38 +118,62 @@ function SignupPage() {
   }
 
   async function sendCode() {
-    const { error } = await supabase.auth.resend({
-      type: "signup",
-      email: email.trim(),
-      options: { emailRedirectTo: window.location.origin },
-    });
-    if (error) {
-      setOtpError(error.message);
-      return;
+    try {
+      const response = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: name.trim(),
+          email: email.trim(),
+          password,
+          confirmPassword: password,
+          requestedRole: role,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setOtpError(data.message || "Registration failed. Please try again.");
+        return;
+      }
+      setOtp(Array(OTP_LENGTH).fill(""));
+      setOtpError("");
+      setExpiresIn(OTP_EXPIRY);
+      setCooldown(RESEND_COOLDOWN);
+    } catch {
+      setOtpError("Unable to reach the server. Please try again.");
     }
-    setOtp(Array(OTP_LENGTH).fill(""));
-    setOtpError("");
-    setExpiresIn(OTP_EXPIRY);
-    setCooldown(RESEND_COOLDOWN);
   }
 
   async function onSubmit(ev: React.FormEvent) {
     ev.preventDefault();
     if (submitting || !validate()) return;
     setSubmitting(true);
-    const { error } = await supabase.auth.signUp({
-      email: email.trim(),
-      password,
-      options: { emailRedirectTo: window.location.origin, data: { full_name: name.trim() } },
-    });
-    setSubmitting(false);
-    if (error) {
-      setErrors({ email: error.message });
-      return;
+    try {
+      const response = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: name.trim(),
+          email: email.trim(),
+          password,
+          confirmPassword: password,
+          requestedRole: role,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setErrors({ email: data.message || "Registration failed. Please try again." });
+        setSubmitting(false);
+        return;
+      }
+      setSubmitting(false);
+      setStep("otp");
+      setCooldown(RESEND_COOLDOWN);
+      setExpiresIn(OTP_EXPIRY);
+    } catch {
+      setErrors({ email: "Unable to reach the server. Please try again." });
+      setSubmitting(false);
     }
-    setStep("otp");
-    setCooldown(RESEND_COOLDOWN);
-    setExpiresIn(OTP_EXPIRY);
   }
 
   function setOtpDigit(i: number, v: string) {
@@ -192,17 +215,23 @@ function SignupPage() {
     }
     setVerifying(true);
     setOtpError("");
-    const { error } = await supabase.auth.verifyOtp({
-      email: email.trim(),
-      token: code,
-      type: "signup",
-    });
-    setVerifying(false);
-    if (error) {
-      setOtpError(error.message);
-      return;
+    try {
+      const response = await fetch("/api/auth/verify-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), code }),
+      });
+      const data = await response.json().catch(() => ({}));
+      setVerifying(false);
+      if (!response.ok) {
+        setOtpError(data.message || "Invalid OTP. Please try again.");
+        return;
+      }
+      setStep("done");
+    } catch {
+      setVerifying(false);
+      setOtpError("Unable to reach the server. Please try again.");
     }
-    setStep("done");
   }
 
   const needsApproval = role === "Admin" || role === "Office Admin";
