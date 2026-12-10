@@ -1,6 +1,5 @@
-import { supabase } from "@/integrations/supabase/client";
-import type { Json, Tables } from "@/integrations/supabase/types";
 import type { Student } from "@/data/students";
+import { apiFetch } from "@/lib/session";
 
 export const documentKinds = {
   aadhaar: "Aadhaar Card",
@@ -11,15 +10,21 @@ export const documentKinds = {
 } as const;
 
 export type DocumentKind = keyof typeof documentKinds;
-
-export type StudentDocument = Tables<"student_documents">;
+export type StudentDocument = {
+  id: number | string;
+  student_id: number | string;
+  kind: string;
+  file_name: string;
+  file_path: string;
+  content_type: string;
+  file_size: number;
+  uploaded_at: string;
+};
 
 export const studentFileLimit = 10 * 1024 * 1024;
 
-// Validate student document
 export function validateStudentFile(file: Pick<File, "name" | "size" | "type">) {
   const extension = file.name.split(".").pop()?.toLowerCase();
-
   const expected =
     extension === "pdf"
       ? "application/pdf"
@@ -28,211 +33,168 @@ export function validateStudentFile(file: Pick<File, "name" | "size" | "type">) 
         : ["jpg", "jpeg"].includes(extension ?? "")
           ? "image/jpeg"
           : undefined;
-
   if (!expected || (file.type && file.type !== expected)) {
     throw new Error("Choose a PDF, JPG, JPEG or PNG file.");
   }
-
   if (file.size <= 0 || file.size > studentFileLimit) {
     throw new Error("Choose a non-empty file no larger than 10 MB.");
   }
-
   return expected;
 }
 
-// Merge student profiles
 export function mergeStudentProfiles(local: Student[], remote: Student[]) {
   const records = new Map(local.map((student) => [student.id, student]));
-
-  for (const student of remote) {
-    records.set(student.id, {
-      ...records.get(student.id),
-      ...student,
-    });
-  }
-
+  for (const student of remote) records.set(student.id, { ...records.get(student.id), ...student });
   return [...records.values()];
 }
 
-// Load actual student profiles from Supabase
-export async function loadStudentProfiles(_local: Student[]) {
-  const students: Student[] = [];
-  const pageSize = 500;
+const parseDate = (value: unknown): string => {
+  const text = String(value ?? "");
+  if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10).split("-").reverse().join("/");
+  return text;
+};
 
-  for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await supabase
-      .from("student_profiles")
-      .select("student_id, details")
-      .order("student_id")
-      .range(offset, offset + pageSize - 1);
+type BackendStudent = {
+  id?: number | string;
+  studentName?: string | null;
+  className?: string | null;
+  gender?: string | null;
+  admissionNumber?: string | null;
+  dateOfBirth?: string | null;
+  joiningDate?: string | null;
+  status?: string | null;
+  parentName?: string | null;
+  phone?: string | null;
+  whatsappNumber?: string | null;
+  emergencyContact?: string | null;
+  guardianRelationship?: string | null;
+  parentEmail?: string | null;
+  parentAddress?: string | null;
+  notes?: string | null;
+  activities?: string[] | null;
+  documents?: string[] | null;
+  daycare?: boolean | null;
+};
 
-    if (error) {
-      throw error;
-    }
-
-    const rows = data ?? [];
-
-    students.push(
-      ...rows.map((row) => ({
-        ...(row.details as unknown as Student),
-        id: row.student_id,
-      })),
-    );
-
-    if (rows.length < pageSize) {
-      return students;
-    }
-  }
+function fromBackend(row: BackendStudent): Student {
+  const className = row.className ?? "Play Group";
+  return {
+    id: String(row.id ?? ""),
+    name: row.studentName ?? "",
+    className: ["Play Group", "Pre-KG", "LKG", "UKG"].includes(className)
+      ? (className as Student["className"])
+      : "Play Group",
+    gender: row.gender ?? "",
+    admissionNumber: row.admissionNumber ?? "",
+    dob: parseDate(row.dateOfBirth),
+    joined: parseDate(row.joiningDate),
+    parent: row.parentName ?? "",
+    phone: row.phone ?? "",
+    whatsapp: row.whatsappNumber ?? row.phone ?? "",
+    emergency: row.emergencyContact ?? "",
+    guardianRelationship: row.guardianRelationship ?? "",
+    email: row.parentEmail ?? "",
+    address: row.parentAddress ?? "",
+    status: row.status === "Left" ? "Left" : "Active",
+    documents: row.documents ?? [],
+    activities: row.activities ?? [],
+    daycare: row.daycare === true,
+    notes: row.notes ?? "",
+  };
 }
 
-// Existing delete functionality - unchanged
-export async function deleteStudentProfile(studentId: string) {
-  const { data: auth, error: authError } = await supabase.auth.getUser();
-
-  if (authError || !auth.user) {
-    throw new Error("Sign in with a school account.");
-  }
-
-  const { count, error: documentError } = await supabase
-    .from("student_documents")
-    .select("student_id", {
-      count: "exact",
-      head: true,
-    })
-    .eq("owner_id", auth.user.id)
-    .eq("student_id", studentId);
-
-  if (documentError) {
-    throw documentError;
-  }
-
-  if (count !== 0) {
-    throw new Error(
-      "This student has uploaded documents. Contact your administrator before deleting.",
-    );
-  }
-
-  const { data, error } = await supabase
-    .from("student_profiles")
-    .delete()
-    .eq("owner_id", auth.user.id)
-    .eq("student_id", studentId)
-    .select("student_id");
-
-  if (error) {
-    throw error;
-  }
-
-  if (data?.length !== 1) {
-    throw new Error("Student was not deleted. Check database permissions with your administrator.");
-  }
+function toBackend(student: Student) {
+  const dob = parseDate(student.dob).split("/").reverse().join("-");
+  const joined = parseDate(student.joined).split("/").reverse().join("-");
+  const parent = {
+    name: student.parent,
+    phone: student.phone,
+    whatsappNumber: student.whatsapp,
+    email: student.email ?? "",
+    address: student.address ?? "",
+  };
+  return {
+    studentName: student.name,
+    className: student.className,
+    gender: student.gender ?? "",
+    admissionNumber: student.admissionNumber ?? "",
+    dateOfBirth: /^\d{4}-\d{2}-\d{2}$/.test(dob) ? dob : null,
+    joiningDate: /^\d{4}-\d{2}-\d{2}$/.test(joined) ? joined : null,
+    status: student.status,
+    guardianRelationship: student.guardianRelationship ?? "",
+    notes: student.notes ?? "",
+    emergencyContact: student.emergency,
+    activities: student.activities,
+    documents: student.documents,
+    daycare: student.daycare,
+    parentDetails: parent,
+  };
 }
 
-// Save student profile
-export async function saveStudentProfile(student: Student) {
-  const { error } = await supabase.from("student_profiles").upsert(
-    {
-      student_id: student.id,
-      details: student as unknown as Json,
-      updated_at: new Date().toISOString(),
-    },
-    {
-      onConflict: "owner_id,student_id",
-    },
-  );
-
-  if (error) {
-    throw error;
-  }
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await apiFetch(path, init);
+  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  return (await response.json()) as T;
 }
 
-// Load student documents
-export async function loadStudentDocuments(studentId: string) {
-  const { data, error } = await supabase
-    .from("student_documents")
-    .select("*")
-    .eq("student_id", studentId);
-
-  if (error) {
-    throw error;
-  }
-
-  return data ?? [];
+export async function loadStudentProfiles(_local: Student[]): Promise<Student[]> {
+  const rows = await request<BackendStudent[]>("/api/students");
+  return rows.map(fromBackend);
 }
 
-// Upload student document
+export async function deleteStudentProfile(studentId: string): Promise<void> {
+  const response = await apiFetch(`/api/students/${encodeURIComponent(studentId)}`, {
+    method: "DELETE",
+  });
+  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+}
+
+export async function saveStudentProfile(student: Student): Promise<void> {
+  const numericId = /^\d+$/.test(student.id);
+  const path = numericId ? `/api/students/${student.id}` : "/api/students";
+  const response = await apiFetch(path, {
+    method: numericId ? "PUT" : "POST",
+    body: JSON.stringify(toBackend(student)),
+  });
+  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+}
+
+export async function loadStudentDocuments(studentId: string): Promise<StudentDocument[]> {
+  return request<StudentDocument[]>(`/api/students/${encodeURIComponent(studentId)}/documents`);
+}
+
 export async function uploadStudentDocument(
   student: Student,
   kind: DocumentKind,
   file: File,
-  previous?: StudentDocument,
-) {
+  _previous?: StudentDocument,
+): Promise<StudentDocument> {
   const contentType = validateStudentFile(file);
-
-  const { data, error: authError } = await supabase.auth.getUser();
-
-  if (authError || !data.user) {
-    throw new Error("Sign in to upload student documents.");
-  }
-
-  await saveStudentProfile(student);
-
-  const safeFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-
-  const path = `${data.user.id}/${student.id}/${kind}/` + `${crypto.randomUUID()}-${safeFileName}`;
-
-  const bucket = supabase.storage.from("student-documents");
-
-  const { error: uploadError } = await bucket.upload(path, file, {
-    contentType,
-    upsert: false,
-  });
-
-  if (uploadError) {
-    throw uploadError;
-  }
-
-  const { data: saved, error } = await supabase
-    .from("student_documents")
-    .upsert(
-      {
-        student_id: student.id,
-        kind,
-        file_name: file.name,
-        file_path: path,
-        content_type: contentType,
-        file_size: file.size,
-        uploaded_at: new Date().toISOString(),
-      },
-      {
-        onConflict: "owner_id,student_id,kind",
-      },
-    )
-    .select()
-    .single();
-
-  if (error) {
-    await bucket.remove([path]);
-    throw error;
-  }
-
-  // Remove the previous file after saving the new document.
-  if (previous) {
-    await bucket.remove([previous.file_path]);
-  }
-
-  return saved;
+  const form = new FormData();
+  form.append("file", file);
+  const response = await apiFetch(
+    `/api/students/${encodeURIComponent(student.id)}/documents/${kind}`,
+    { method: "POST", body: form },
+  );
+  if (!response.ok) throw new Error(`Upload failed (${response.status})`);
+  return {
+    id: Date.now(),
+    student_id: student.id,
+    kind,
+    file_name: file.name,
+    file_path: "",
+    content_type: contentType,
+    file_size: file.size,
+    uploaded_at: new Date().toISOString(),
+  };
 }
 
-// Generate secure student document URL
-export async function studentDocumentUrl(document: StudentDocument) {
-  const { data, error } = await supabase.storage
-    .from("student-documents")
-    .createSignedUrl(document.file_path, 300);
-
-  if (error || !data?.signedUrl) {
-    throw new Error("Could not open this document. Please try again.");
-  }
-
-  return data.signedUrl;
+export async function studentDocumentUrl(document: StudentDocument): Promise<string> {
+  const response = await apiFetch(
+    `/api/students/${encodeURIComponent(document.student_id)}/documents/${document.kind}/url`,
+  );
+  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  const data = (await response.json()) as { url?: string };
+  if (!data.url) throw new Error("Could not open this document. Please try again.");
+  return data.url;
 }

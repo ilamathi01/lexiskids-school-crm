@@ -1,6 +1,5 @@
-// Expense bill attachments stored in the private "expense-bills" storage bucket.
-// Files live under <userId>/<expenseId>/<fileName> so storage policies scope them to the owner.
-import { supabase } from "@/integrations/supabase/client";
+// Expense bill attachments stored by the Spring Boot private-file API.
+import { apiFetch } from "@/lib/session";
 
 export const EXPENSE_BILLS_BUCKET = "expense-bills";
 
@@ -11,28 +10,26 @@ function safeFileName(name: string): string {
   return cleaned.length ? cleaned : "bill";
 }
 
-/** Upload a bill file for an expense. Returns the storage path to save on the expense record. */
-export async function uploadExpenseBill(expenseId: string, file: File): Promise<string> {
-  const { data: userData, error: userError } = await supabase.auth.getUser();
-  if (userError || !userData.user) throw new Error("You must be signed in to attach a bill.");
-  const path = `${userData.user.id}/${expenseId}/${Date.now()}-${safeFileName(file.name)}`;
-  const { error } = await supabase.storage.from(EXPENSE_BILLS_BUCKET).upload(path, file, {
-    cacheControl: "3600",
-    ...(file.type ? { contentType: file.type } : {}),
-    upsert: false,
-  });
-  if (error) throw new Error(error.message || "Upload failed.");
-  return path;
+/** Upload a bill file for an expense. Returns the private file id to save on the expense record. */
+export async function uploadExpenseBill(_expenseId: string, file: File): Promise<string> {
+  const form = new FormData();
+  form.append("file", file);
+  const response = await apiFetch("/api/expenses/attachments", { method: "POST", body: form });
+  if (!response.ok) throw new Error(`Upload failed (${response.status}).`);
+  const data = (await response.json()) as { id?: string };
+  if (!data.id) throw new Error("Upload failed.");
+  return data.id;
 }
 
 /** Create a short-lived signed URL so the owner can preview or download a bill. */
 export async function getExpenseBillUrl(path: string): Promise<string> {
-  const { data, error } = await supabase.storage
-    .from(EXPENSE_BILLS_BUCKET)
-    .createSignedUrl(path, 300);
-  if (error || !data?.signedUrl)
-    throw new Error(error?.message || "Could not open the attached file.");
-  return data.signedUrl;
+  const response = await apiFetch(
+    `/api/expenses/attachments/${encodeURIComponent(path)}/url`,
+  );
+  if (!response.ok) throw new Error(`Request failed (${response.status}).`);
+  const data = (await response.json()) as { url?: string };
+  if (!data.url) throw new Error("Could not open the attached file.");
+  return data.url;
 }
 
 export function billKind(fileName: string): "image" | "pdf" | "other" {
@@ -41,3 +38,5 @@ export function billKind(fileName: string): "image" | "pdf" | "other" {
   if (ext === "pdf") return "pdf";
   return "other";
 }
+
+export { safeFileName };

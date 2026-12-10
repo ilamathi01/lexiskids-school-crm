@@ -1,8 +1,6 @@
-// Staff records and payslips persisted in the backend. Salary/bank fields are only
-// available to every signed-in user of the Staff module.
-import { supabase } from "@/integrations/supabase/client";
-import type { Json } from "@/integrations/supabase/types";
+// Staff records, attendance, payslips and private files persisted by Spring Boot.
 import { workingDays, type Staff } from "@/data/staff";
+import { apiFetch, getSessionOwner, AUTH_CHANGED_EVENT } from "@/lib/session";
 
 export type StaffDoc = { name: string; path: string };
 export type StaffRecord = Staff & {
@@ -63,8 +61,78 @@ export type Payslip = {
   created_at: string;
 };
 
-const n = (v: unknown) => (typeof v === "number" && isFinite(v) ? v : 0);
-const s = (v: unknown) => (typeof v === "string" ? v : "");
+type BackendStaff = {
+  id?: number | string;
+  staffCode?: string | null;
+  name?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  role?: string | null;
+  designation?: string | null;
+  department?: string | null;
+  address?: string | null;
+  emergencyContact?: string | null;
+  dateOfBirth?: string | null;
+  joinDate?: string | null;
+  gender?: string | null;
+  qualification?: string | null;
+  photoPath?: string | null;
+  documentsJson?: string | null;
+  allowances?: number | string | null;
+  bonus?: number | string | null;
+  advance?: number | string | null;
+  leaveDeduction?: number | string | null;
+  otherDeduction?: number | string | null;
+  bankName?: string | null;
+  bankAccount?: string | null;
+  ifsc?: string | null;
+  notes?: string | null;
+  monthlySalary?: number | string | null;
+  active?: number | null;
+};
+
+type BackendPayslip = {
+  id?: string;
+  staff_id?: number | string;
+  month?: string;
+  revision?: number;
+  snapshot?: PayslipSnapshot;
+  correction_reason?: string | null;
+  created_at?: string;
+};
+
+const n = (value: unknown) => (typeof value === "number" && isFinite(value) ? value : Number(value) || 0);
+const s = (value: unknown) => (typeof value === "string" ? value : "");
+
+function toIsoDate(value: string): string | null {
+  const trimmed = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const parts = trimmed.split("/");
+  if (parts.length === 3 && parts[0] && parts[1] && parts[2]) {
+    return `${parts[2].padStart(4, "0")}-${parts[1].padStart(2, "0")}-${parts[0].padStart(2, "0")}`;
+  }
+  return null;
+}
+
+function toDisplayDate(value: string): string {
+  const iso = toIsoDate(value);
+  if (!iso) return value;
+  const [year, month, day] = iso.split("-");
+  return `${day}/${month}/${year}`;
+}
+
+function parseDocuments(value: string | null | undefined): StaffDoc[] {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is StaffDoc => !!item && typeof item === "object" && "path" in item)
+      .map((item) => ({ name: s(item.name), path: s(item.path) }));
+  } catch {
+    return [];
+  }
+}
 
 export function normalizeStaff(id: string, raw: Record<string, unknown>): StaffRecord {
   const d = raw as { [K in keyof StaffRecord]?: unknown };
@@ -124,47 +192,91 @@ export function defaultSalaryParts(st: StaffRecord): SalaryParts {
   };
 }
 
-export async function loadStaff(): Promise<{ staff: StaffRecord[]; canManage: boolean }> {
-  const { data: canManage, error: e1 } = await supabase.rpc("can_manage_staff");
-  if (e1) throw new Error(e1.message);
-  if (canManage) {
-    const { data, error } = await supabase.from("staff_records").select("id, details").order("id");
-    if (error) throw new Error(error.message);
-    return {
-      staff: (data ?? []).map((r) => normalizeStaff(r.id, r.details as Record<string, unknown>)),
-      canManage: true,
-    };
-  }
-  const { data, error } = await supabase.rpc("staff_directory");
-  if (error) throw new Error(error.message);
+function fromBackend(row: BackendStaff): StaffRecord {
+  return normalizeStaff(String(row.id ?? ""), {
+    name: row.name,
+    role: row.role || row.designation,
+    phone: row.phone,
+    joined: toDisplayDate(s(row.joinDate)),
+    status: row.active === 0 ? "Inactive" : "Active",
+    basic: row.monthlySalary,
+    allowances: row.allowances,
+    bonus: row.bonus,
+    advance: row.advance,
+    leaveDeduction: row.leaveDeduction,
+    otherDeduction: row.otherDeduction,
+    email: row.email,
+    address: row.address,
+    dob: toDisplayDate(s(row.dateOfBirth)),
+    gender: row.gender,
+    department: row.department,
+    qualification: row.qualification,
+    emergencyContact: row.emergencyContact,
+    bankName: row.bankName,
+    bankAccount: row.bankAccount,
+    ifsc: row.ifsc,
+    notes: row.notes,
+    photoPath: row.photoPath,
+    documents: parseDocuments(row.documentsJson),
+    employeeId: row.staffCode || String(row.id ?? ""),
+  });
+}
+
+function toBackend(st: StaffRecord) {
   return {
-    staff: ((data ?? []) as { id: string; details: Json }[]).map((r) =>
-      normalizeStaff(r.id, r.details as Record<string, unknown>),
-    ),
-    canManage: false,
+    staffCode: st.employeeId || st.id,
+    name: st.name,
+    email: st.email || null,
+    phone: st.phone,
+    role: st.role,
+    designation: st.role,
+    department: st.department || null,
+    address: st.address || null,
+    emergencyContact: st.emergencyContact || null,
+    dateOfBirth: toIsoDate(st.dob),
+    joinDate: toIsoDate(st.joined),
+    gender: st.gender || null,
+    qualification: st.qualification || null,
+    photoPath: st.photoPath || null,
+    documentsJson: JSON.stringify(st.documents ?? []),
+    allowances: st.allowances,
+    bonus: st.bonus,
+    advance: st.advance,
+    leaveDeduction: st.leaveDeduction,
+    otherDeduction: st.otherDeduction,
+    bankName: st.bankName || null,
+    bankAccount: st.bankAccount || null,
+    ifsc: st.ifsc || null,
+    notes: st.notes || null,
+    monthlySalary: st.basic,
+    active: st.status === "Active" ? 1 : 0,
   };
 }
 
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await apiFetch(path, init);
+  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  return (await response.json()) as T;
+}
+
+export async function loadStaff(): Promise<{ staff: StaffRecord[]; canManage: boolean }> {
+  const response = await apiFetch("/api/staff");
+  if (response.status === 403 || response.status === 401) {
+    return { staff: [], canManage: false };
+  }
+  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  const rows = (await response.json()) as BackendStaff[];
+  return { staff: rows.map(fromBackend), canManage: true };
+}
+
 export async function saveStaff(st: StaffRecord): Promise<void> {
-  const { error, count } = await supabase
-    .from("staff_records")
-    .update(
-      { details: st as unknown as Json, updated_at: new Date().toISOString() },
-      { count: "exact" },
-    )
-    .eq("id", st.id);
-  if (error) throw new Error(error.message);
-  if (!count) throw new Error("You don't have permission to edit this staff record.");
+  const id = Number(st.id);
+  if (!Number.isFinite(id)) throw new Error("Staff record is not saved on the server yet.");
+  await request(`/api/staff/${id}`, { method: "PUT", body: JSON.stringify(toBackend(st)) });
 }
 
 export async function addStaff(st: StaffRecord): Promise<void> {
-  const { error } = await supabase
-    .from("staff_records")
-    .insert({ id: st.id, details: st as unknown as Json });
-  if (error)
-    throw new Error(
-      error.message.includes("duplicate") ? "That staff ID already exists." : error.message,
-    );
+  await request("/api/staff", { method: "POST", body: JSON.stringify(toBackend(st)) });
 }
 
 export function newStaff(existing: StaffRecord[]): StaffRecord {
@@ -179,133 +291,124 @@ export function newStaff(existing: StaffRecord[]): StaffRecord {
 
 export async function uploadStaffFile(staffId: string, file: File): Promise<string> {
   if (file.size > 10 * 1024 * 1024) throw new Error("File must be 10 MB or smaller.");
-  const { data: u } = await supabase.auth.getUser();
-  if (!u.user) throw new Error("Please sign in again.");
-  const path = `${u.user.id}/${staffId}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-  const { error } = await supabase.storage
-    .from("staff-files")
-    .upload(path, file, { upsert: false, ...(file.type ? { contentType: file.type } : {}) });
-  if (error) throw new Error(error.message);
-  return path;
+  const form = new FormData();
+  form.append("file", file);
+  const photo = file.type.startsWith("image/");
+  const data = await request<{ id?: string }>(`/api/staff/files?photo=${photo}`, {
+    method: "POST",
+    body: form,
+  });
+  if (!data.id) throw new Error("Upload failed.");
+  void staffId;
+  return data.id;
 }
 
 export async function staffFileUrl(path: string): Promise<string> {
-  const { data, error } = await supabase.storage.from("staff-files").createSignedUrl(path, 600);
-  if (error || !data) throw new Error(error?.message ?? "Could not open file.");
-  return data.signedUrl;
+  const data = await request<{ url?: string }>(
+    `/api/staff/files/${encodeURIComponent(path)}/url`,
+  );
+  if (!data.url) throw new Error("Could not open file.");
+  return data.url;
 }
 
 export async function listPayslips(staffId: string): Promise<Payslip[]> {
-  const { data, error } = await supabase
-    .from("staff_payslips")
-    .select("*")
-    .eq("staff_id", staffId)
-    .order("month", { ascending: false })
-    .order("revision", { ascending: false });
-  if (error) throw new Error(error.message);
-  return (data ?? []) as unknown as Payslip[];
+  const rows = await request<BackendPayslip[]>(
+    `/api/staff/${encodeURIComponent(staffId)}/payslips`,
+  );
+  return rows.map((row) => ({
+    id: s(row.id),
+    staff_id: String(row.staff_id ?? ""),
+    month: s(row.month),
+    revision: n(row.revision),
+    snapshot: row.snapshot as PayslipSnapshot,
+    correction_reason: s(row.correction_reason),
+    created_at: s(row.created_at),
+  }));
 }
 
-/** Creates the first payslip for a month, or a numbered correction when one already exists. */
 export async function createPayslip(
   snapshot: PayslipSnapshot,
   existingRevision: number,
   reason: string,
 ): Promise<Payslip> {
-  const { data, error } = await supabase
-    .from("staff_payslips")
-    .insert({
-      staff_id: snapshot.staff.id,
-      month: snapshot.month,
-      revision: existingRevision + 1,
-      snapshot: snapshot as unknown as Json,
-      correction_reason: reason.trim(),
-    })
-    .select()
-    .single();
-  if (error)
-    throw new Error(
-      error.message.includes("duplicate")
-        ? "A payslip already exists for this month. Use correction."
-        : error.message,
-    );
-  return data as unknown as Payslip;
+  const staffId = Number(snapshot.staff.id);
+  if (!Number.isFinite(staffId)) throw new Error("Staff record is not saved on the server yet.");
+  const row = await request<BackendPayslip>(
+    `/api/staff/${staffId}/payslips`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        snapshot,
+        existingRevision,
+        reason: reason.trim(),
+      }),
+    },
+  );
+  return {
+    id: s(row.id),
+    staff_id: String(row.staff_id ?? staffId),
+    month: s(row.month),
+    revision: n(row.revision),
+    snapshot: row.snapshot as PayslipSnapshot,
+    correction_reason: s(row.correction_reason),
+    created_at: s(row.created_at),
+  };
 }
-
-// Temporary Staff Attendance Storage.
-// Replace with Supabase integration when backend is ready.
 
 const ATTENDANCE_KEY = "lexis-staff-attendance-v1";
 
 export type AttendanceStatus = "Present" | "Absent" | "Leave" | "Late";
-
 export type AttendanceMarks = Record<string, AttendanceStatus>;
-
 type AttendanceStorage = Record<string, AttendanceMarks>;
 
 function readAttendance(): AttendanceStorage {
   const raw = localStorage.getItem(ATTENDANCE_KEY);
-
-  return raw ? JSON.parse(raw) : {};
+  return raw ? (JSON.parse(raw) as AttendanceStorage) : {};
 }
 
-// Load attendance for selected date.
+function backendStatus(status: string): AttendanceStatus | null {
+  const value = status.trim().toLowerCase();
+  const match = (["Present", "Absent", "Leave", "Late"] as const).find(
+    (item) => item.toLowerCase() === value,
+  );
+  return match ?? null;
+}
+
 export async function loadStaffAttendance(date: string): Promise<AttendanceMarks> {
-  const records = readAttendance();
+  const rows = await request<{ staffId?: number; status?: string }[]>(
+    `/api/staff/attendance-register?date=${encodeURIComponent(date)}`,
+  );
+  const marks: AttendanceMarks = {};
+  for (const row of rows) {
+    const status = backendStatus(s(row.status));
+    if (row.staffId !== undefined && status) marks[String(row.staffId)] = status;
+  }
+  if (Object.keys(marks).length) return marks;
 
-  return records[date] ?? {};
+  const local = readAttendance()[date] ?? {};
+  return local;
 }
 
-// Save or update attendance for selected date.
 export async function saveStaffAttendance(date: string, marks: AttendanceMarks): Promise<void> {
-  if (!date) {
-    throw new Error("Please select a date.");
-  }
+  if (!date) throw new Error("Please select a date.");
+  const records = Object.entries(marks)
+    .map(([id, status]) => ({ staffId: Number(id), status: String(status).toUpperCase() }))
+    .filter((row) => Number.isFinite(row.staffId) && row.staffId > 0);
+  if (!records.length) return;
+  const response = await apiFetch("/api/staff/attendance-register", {
+    method: "POST",
+    body: JSON.stringify({ date, records }),
+  });
+  if (!response.ok) throw new Error(`Request failed (${response.status})`);
 
-  const records = readAttendance();
-
-  records[date] = {
-    ...records[date],
-    ...marks,
-  };
-
-  localStorage.setItem(ATTENDANCE_KEY, JSON.stringify(records));
+  const stored = readAttendance();
+  stored[date] = { ...stored[date], ...marks };
+  localStorage.setItem(ATTENDANCE_KEY, JSON.stringify(stored));
 }
 
 export async function deleteStaff(id: string): Promise<void> {
-  const { data: allowed, error: permissionError } = await supabase.rpc("can_manage_staff");
-
-  if (permissionError || !allowed) {
-    throw new Error("Permission denied.");
-  }
-
-  // Protect existing payslip history.
-  const { count: payslipCount, error: payslipError } = await supabase
-    .from("staff_payslips")
-    .select("id", {
-      count: "exact",
-      head: true,
-    })
-    .eq("staff_id", id);
-
-  if (payslipError) {
-    throw new Error(payslipError.message);
-  }
-
-  if ((payslipCount ?? 0) > 0) {
-    throw new Error("This staff has payslip history. Set the staff status to Inactive instead.");
-  }
-
-  const { error, count } = await supabase
-    .from("staff_records")
-    .delete({ count: "exact" })
-    .eq("id", id);
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  if (!count) {
-    throw new Error("Staff not found or delete permission denied.");
-  }
+  const response = await apiFetch(`/api/staff/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (!response.ok) throw new Error(`Request failed (${response.status})`);
 }
+
+export { getSessionOwner, AUTH_CHANGED_EVENT };

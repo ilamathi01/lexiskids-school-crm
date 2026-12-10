@@ -10,8 +10,7 @@ import {
 } from "@/lib/local-demo";
 import { Field, inputCls, PrimaryButton } from "@/components/shell/ui";
 import logoAsset from "@/assets/logo-asset";
-
-const TOKEN_KEY = "lexiskids_jwt";
+import { getStoredToken, setStoredToken } from "@/lib/session";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -29,21 +28,6 @@ export const Route = createFileRoute("/auth")({
   }),
   component: Login,
 });
-
-function getStoredToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem(TOKEN_KEY);
-}
-
-function setStoredToken(token: string) {
-  if (typeof window === "undefined") return;
-  localStorage.setItem(TOKEN_KEY, token);
-}
-
-function clearStoredToken() {
-  if (typeof window === "undefined") return;
-  localStorage.removeItem(TOKEN_KEY);
-}
 
 function Login() {
   const navigate = useNavigate();

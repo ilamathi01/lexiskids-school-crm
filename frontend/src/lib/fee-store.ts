@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
 import {
   feeStructure,
   dueDates,
@@ -9,10 +8,13 @@ import {
   type ActivityPayment,
 } from "@/data/fees";
 import { reportToday, validDate } from "@/lib/report-period";
+import { apiFetch, getSessionOwner, AUTH_CHANGED_EVENT } from "@/lib/session";
+
 export type SavedActivity = ActivityPayment & { teacherShare: number; paidDate: string };
 export type FeeLedger = { school: Payment[]; activities: SavedActivity[] };
 export const feeEvent = "lexis-fees-updated";
 const key = (owner: string) => `lexis-fee-ledger-v1:${owner}`;
+
 export function readLedger(owner: string): FeeLedger {
   const raw = localStorage.getItem(key(owner));
   if (!raw) return { school: [], activities: [] };
@@ -21,6 +23,7 @@ export function readLedger(owner: string): FeeLedger {
     throw new Error("Invalid fee ledger");
   return data;
 }
+
 export function appendPayment(
   owner: string,
   payment: Payment | SavedActivity,
@@ -56,19 +59,29 @@ export function appendPayment(
   localStorage.setItem(key(owner), JSON.stringify(ledger));
   window.dispatchEvent(new Event(feeEvent));
 }
+
 export type FeeStudent = { id: string; name: string; className: string };
+
+type BackendStudent = {
+  id?: number | string;
+  studentName?: string | null;
+  className?: string | null;
+  status?: string | null;
+};
+
 export async function loadFeeStudents(signal: AbortSignal): Promise<FeeStudent[]> {
-  const { data, error } = await supabase
-    .from("student_profiles")
-    .select("student_id,details")
-    .eq("details->>status", "Active")
-    .abortSignal(signal);
-  if (error) throw error;
-  return (data ?? []).map((r) => {
-    const d = r.details as unknown as { name: string; className: string };
-    return { id: r.student_id, name: d.name, className: d.className };
-  });
+  const response = await apiFetch("/api/students", { signal });
+  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  const rows = (await response.json()) as BackendStudent[];
+  return rows
+    .filter((row) => row.status === "Active")
+    .map((row) => ({
+      id: String(row.id ?? ""),
+      name: row.studentName ?? "",
+      className: row.className ?? "Play Group",
+    }));
 }
+
 export function buildFees(students: FeeStudent[], payments: Payment[]): FeeRecord[] {
   return students.flatMap((s) =>
     feeStructure
@@ -116,17 +129,20 @@ export function pendingSchool(students: FeeStudent[], payments: Payment[]): numb
 
 export const schoolShare = (p: SavedActivity) =>
   Math.round(p.amount * (100 - p.teacherShare)) / 100;
+
 export function useFeeLedger() {
-  const auth = useQuery({
-    queryKey: ["fee-auth"],
-    queryFn: async () => {
-      const { data, error } = await supabase.auth.getUser();
-      if (error) throw error;
-      return data.user?.id ?? null;
-    },
-    refetchOnMount: "always",
-  });
-  const owner = auth.data;
+  const [owner, setOwner] = useState<string | null>(() => getSessionOwner());
+  useEffect(() => {
+    const sync = () => setOwner(getSessionOwner());
+    sync();
+    window.addEventListener("storage", sync);
+    window.addEventListener(AUTH_CHANGED_EVENT, sync);
+    return () => {
+      window.removeEventListener("storage", sync);
+      window.removeEventListener(AUTH_CHANGED_EVENT, sync);
+    };
+  }, []);
+
   const students = useQuery({
     queryKey: ["fee-students", owner],
     enabled: !!owner,
@@ -139,15 +155,17 @@ export function useFeeLedger() {
     const sync = () => setRevision((n) => n + 1);
     window.addEventListener(feeEvent, sync);
     window.addEventListener("storage", sync);
+    window.addEventListener(AUTH_CHANGED_EVENT, sync);
     return () => {
       window.removeEventListener(feeEvent, sync);
       window.removeEventListener("storage", sync);
+      window.removeEventListener(AUTH_CHANGED_EVENT, sync);
     };
   }, []);
   const ledger = useQuery({
     queryKey: ["fee-ledger", owner, revision],
     enabled: !!owner,
-    queryFn: () => readLedger(owner!),
+    queryFn: () => readLedger(owner ?? ""),
     refetchOnMount: "always",
   });
   return {
@@ -157,6 +175,7 @@ export function useFeeLedger() {
     ready: !!owner && students.isSuccess && ledger.isSuccess,
   };
 }
+
 export function activityMonths() {
   const today = reportToday();
   const year = Number(today.slice(0, 4));

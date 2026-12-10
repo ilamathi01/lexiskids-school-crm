@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { clearStoredToken } from "@/lib/session";
 import { clearLocalDemo, hasLocalDemoSession } from "@/lib/local-demo";
 
 export function useLogout() {
@@ -15,22 +15,11 @@ export function useLogout() {
     setPending(true);
     await queryClient.cancelQueries();
     queryClient.clear();
-    if (hasLocalDemoSession()) {
-      clearLocalDemo();
-      await navigate({ to: "/auth", replace: true });
-      router.clearCache();
-      await router.invalidate();
-      toast.success("Logged out successfully");
-      setPending(false);
-      return;
-    }
-    const { error } = await supabase.auth.signOut();
-    if (error) {
-      toast.error("Unable to log out. Please try again.");
-      setPending(false);
-      return;
-    }
+    if (hasLocalDemoSession()) clearLocalDemo();
+    else clearStoredToken();
     await navigate({ to: "/auth", replace: true });
+    router.clearCache();
+    await router.invalidate();
     toast.success("Logged out successfully");
     setPending(false);
   }
