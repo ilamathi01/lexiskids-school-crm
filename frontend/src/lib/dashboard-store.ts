@@ -74,7 +74,13 @@ import { loadAttendance, type AttendanceRecord } from "@/lib/attendance-store";
 import { careTotals, loadCareData } from "@/lib/daycare-store";
 import { loadEnquiries } from "@/lib/enquiry-store";
 import { loadExpenses } from "@/lib/expense-store";
-import { buildFees, readLedger, schoolShare, demoLedgerOwner, type FeeLedger } from "@/lib/fee-store";
+import {
+  buildFees,
+  readLedger,
+  schoolShare,
+  demoLedgerOwner,
+  type FeeLedger,
+} from "@/lib/fee-store";
 import { loadStudents } from "@/lib/student-store";
 
 function safeLedger(owner: string): FeeLedger {

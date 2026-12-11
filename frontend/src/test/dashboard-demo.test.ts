@@ -5,7 +5,13 @@ import { fetchDemoSummary, fetchDemoStudents } from "@/lib/dashboard-store";
 import { saveClassAttendance } from "@/lib/attendance-store";
 import { saveExpenses } from "@/lib/expense-store";
 import { saveEnquiry } from "@/lib/enquiry-store";
-import { saveCareData, emptyCareData, checkInCare, completeCare, payCare } from "@/lib/daycare-store";
+import {
+  saveCareData,
+  emptyCareData,
+  checkInCare,
+  completeCare,
+  payCare,
+} from "@/lib/daycare-store";
 import { saveStudents, loadStudents } from "@/lib/student-store";
 import type { Enquiry } from "@/data/enquiries";
 import type { Expense } from "@/data/staff";
@@ -93,7 +99,11 @@ describe("demo dashboard summary", () => {
     await saveEnquiry(enquiry("E2", { stage: "Admission", followUpDone: true }));
     saveExpenses([expense("X1", 300), expense("X2", 200)]);
 
-    let care = checkInCare(emptyCareData(), { id: student.id, name: student.name }, new Date("2026-12-10T03:00:00Z"));
+    let care = checkInCare(
+      emptyCareData(),
+      { id: student.id, name: student.name },
+      new Date("2026-12-10T03:00:00Z"),
+    );
     const visitId = care.visits[0]?.id;
     if (!visitId) throw new Error("Missing care visit");
     care = completeCare(care, visitId, "2026-12-10T05:00:00Z");
