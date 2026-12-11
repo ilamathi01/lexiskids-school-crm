@@ -8,7 +8,12 @@ async function json<T>(path: string, signal: AbortSignal): Promise<T> {
   return (await response.json()) as T;
 }
 
-type BackendStudent = { id?: number | string; status?: string | null };
+type BackendStudent = {
+  id?: number | string;
+  status?: string | null;
+  studentName?: string | null;
+  className?: string | null;
+};
 type BackendCalendarEvent = {
   id?: number | string;
   title?: string | null;
@@ -62,91 +67,111 @@ export async function fetchUpcomingEvents(
     .slice(0, 2);
 }
 
-// Dashboard-only adapter. Live totals come from Spring Boot; locally saved
-// records supplement details the backend does not expose yet.
-import type { Enquiry } from "@/data/enquiries";
-import type { Expense } from "@/data/staff";
-import type { AttendanceRecord } from "@/lib/attendance-store";
-import { careTotals, carePayments, type CareData } from "@/lib/daycare-store";
+// Every figure is derived from the same sources the individual modules use,
+// so the dashboard cannot disagree with the records shown on those screens.
+import { balanceOf } from "@/data/fees";
+import { loadAttendance, type AttendanceRecord } from "@/lib/attendance-store";
+import { careTotals, loadCareData } from "@/lib/daycare-store";
+import { loadEnquiries } from "@/lib/enquiry-store";
+import { loadExpenses } from "@/lib/expense-store";
+import { buildFees, readLedger, schoolShare, type FeeLedger } from "@/lib/fee-store";
 
-function readSaved<T>(key: string): T | null {
-  if (typeof window === "undefined") return null;
+function safeLedger(owner: string): FeeLedger {
   try {
-    const raw = window.localStorage.getItem(key);
-    return raw === null ? null : (JSON.parse(raw) as T);
+    return readLedger(owner);
   } catch {
-    return null;
+    return { school: [], activities: [] };
   }
 }
-function rows<T>(key: string): T[] | null {
-  const value = readSaved<T[]>(key);
-  return Array.isArray(value) ? value : null;
-}
-import { reportToday } from "@/lib/report-period";
 
-const numberOr = (value: number | string | null | undefined) => {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
-};
-
-export async function fetchModuleSummary(today: string, signal: AbortSignal, _owner: string) {
+export async function fetchModuleSummary(today: string, signal: AbortSignal, owner: string) {
+  // Backend summary is the source of truth for figures it provides;
+  // local stores supplement fields the backend does not track.
   const [summary, students] = await Promise.all([
     json<BackendSummary>("/api/dashboard/summary", signal),
     json<BackendStudent[]>("/api/students", signal),
   ]);
-  const enquiries = rows<Enquiry>("lexis-enquiries-v1");
-  const expenses = rows<Expense>("lexis-expenses-v1");
-  const attendance = rows<AttendanceRecord>("playschool-attendance-records");
-  const care = readSaved<CareData>("playschool-daycare-register");
+  const expenses = loadExpenses();
+  const attendance = loadAttendance();
+  const care = loadCareData();
+  const ledger = safeLedger(owner);
+
+  const activeStudents = students.filter((student) => student.status === "Active");
+  const activeIds = new Set(activeStudents.map((student) => String(student.id)));
+  const feeStudents = activeStudents.map((student) => ({
+    id: String(student.id),
+    name: student.studentName ?? "",
+    className: student.className ?? "Play Group",
+  }));
+  const fees = buildFees(feeStudents, ledger.school);
+
   const month = today.slice(0, 7);
-  const activeIds = new Set(
-    students.filter((student) => student.status === "Active").map((student) => String(student.id)),
-  );
+  const monthLabel = new Date(today + "T00:00:00").toLocaleDateString("en-GB", {
+    month: "short",
+    year: "numeric",
+  });
+
   const marks = new Map<string, AttendanceRecord>();
-  for (const row of attendance ?? []) {
+  for (const row of attendance) {
     if (row.date === today && activeIds.has(row.studentId)) marks.set(row.studentId, row);
   }
-  const due = enquiries?.filter(
+
+  const allEnquiries = await loadEnquiries();
+  const due = allEnquiries.filter(
     (e) => e.stage !== "Lost" && !e.followUpDone && !!e.nextFollowUp && e.nextFollowUp <= today,
   );
-  const validExpenses = expenses?.every(
-    (e) => Number.isFinite(e.amount) && typeof e.date === "string",
-  );
-  const totals = care && Array.isArray(care.visits) ? careTotals(care.visits) : null;
-  const feesCollected = numberOr(summary.monthlyFeeCollections);
-  const pendingFees = numberOr(summary.totalPendingFees);
-  const monthlyExpenses = numberOr(summary.monthlyExpenses);
-  const careRows = care?.visits
-    ?.flatMap(carePayments)
-    .filter((p) => reportToday(new Date(p.paidAt)) <= today);
-  const daycare = careRows?.reduce((n, p) => n + p.amount, 0);
-  const monthExpenses = expenses?.filter((e) => e.date.startsWith(month) && e.date <= today)
-    .reduce((sum, e) => sum + e.amount, 0);
+
+  const schoolPending =
+    fees.filter((f) => f.feeType !== "Annual").reduce((n, f) => n + balanceOf(f), 0);
+  const daycarePending = careTotals(care.visits).pending;
+  const extraCollected = ledger.activities
+    .filter((p) => p.month === monthLabel)
+    .reduce((n, p) => n + schoolShare(p), 0);
+  const daycareCollected = careTotals(care.visits).collected;
+  const totalExpenses = expenses.reduce((n, e) => n + e.amount, 0);
+  const monthExpenses = expenses
+    .filter((e) => e.date.startsWith(month) && e.date <= today)
+    .reduce((n, e) => n + e.amount, 0);
+
+  // Prefer backend-computed values; fall back to local calculation only for
+  // fields the backend does not track (daycare, follow-ups, attendance).
+  const canSeeStudents = "totalStudents" in summary;
+  const canSeeEnquiries = "totalEnquiries" in summary;
+  const canSeeFees = "monthlyFeeCollections" in summary;
+  const canSeeExpenses = "monthlyExpenses" in summary;
+
+  const backendPendingFees = canSeeFees ? Number(summary.totalPendingFees ?? 0) : null;
+  const backendMonthlyCollections = canSeeFees ? Number(summary.monthlyFeeCollections ?? 0) : null;
+  const backendMonthExpenses = canSeeExpenses ? Number(summary.monthlyExpenses ?? 0) : null;
+  const backendMonthlyBalance = canSeeFees && canSeeExpenses
+    ? Number(summary.monthlyBalance ?? 0)
+    : null;
 
   return {
     finance: {
-      feesCollected,
-      extraCollected: 0,
-      pendingFees,
-      monthIncome: feesCollected,
-      netIncome:
-        feesCollected == null || daycare == null || !validExpenses
-          ? null
-          : feesCollected + daycare - expenses!.filter((e) => e.date <= today).reduce((n, e) => n + e.amount, 0),
-      monthNet:
-        feesCollected == null || !validExpenses
-          ? null
-          : feesCollected - (monthExpenses ?? 0),
+      feesCollected: canSeeFees ? (backendMonthlyCollections ?? 0) : null,
+      extraCollected: canSeeFees ? extraCollected : null,
+      pendingFees: canSeeFees ? (backendPendingFees ?? schoolPending) : null,
+      daycarePending: canSeeFees ? daycarePending : null,
+      monthIncome: canSeeFees
+        ? (backendMonthlyCollections ?? 0) + extraCollected + daycareCollected
+        : null,
+      netIncome: canSeeFees
+        ? (backendMonthlyBalance ?? 0) + extraCollected + daycareCollected
+        : null,
+      monthNet: canSeeFees
+        ? (backendMonthlyBalance ?? 0) + extraCollected
+        : null,
     },
-    newEnquiries: numberOr(summary.totalEnquiries),
-    admissions: enquiries?.filter((e) => e.stage === "Admission").length ?? null,
-    followUps: due?.length ?? null,
-    expenses: validExpenses ? expenses!.reduce((sum, e) => sum + e.amount, 0) : monthlyExpenses,
-    monthExpenses: validExpenses ? (monthExpenses ?? null) : monthlyExpenses,
+    newEnquiries: canSeeEnquiries ? Number(summary.totalEnquiries ?? 0) : null,
+    admissions: canSeeEnquiries ? allEnquiries.filter((e) => e.stage === "Admission").length : null,
+    followUps: canSeeEnquiries ? due.length : null,
+    expenses: canSeeExpenses ? (backendMonthExpenses ?? totalExpenses) : null,
+    monthExpenses: canSeeExpenses ? (backendMonthExpenses ?? monthExpenses) : null,
     present:
-      attendance && activeIds.size
+      canSeeStudents && activeIds.size > 0
         ? [...marks.values()].filter((r) => r.status === "Present" || r.status === "Late").length
         : null,
-    daycareCollected: totals?.collected ?? daycare ?? null,
+    daycareCollected: canSeeFees ? daycareCollected : null,
   };
 }
