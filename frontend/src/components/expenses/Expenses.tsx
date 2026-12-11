@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download, Paperclip, Upload } from "lucide-react";
+import { Download, Paperclip, Trash2, Upload } from "lucide-react";
 import {
   Card,
   Chip,
@@ -19,6 +19,7 @@ export function ExpensesModule() {
   const [list, setList] = useState<Expense[]>(loadExpenses);
   const [adding, setAdding] = useState(false);
   const [viewing, setViewing] = useState<Expense | null>(null);
+  const [deleting, setDeleting] = useState<Expense | null>(null);
   const [cat, setCat] = useState("All");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -35,6 +36,14 @@ export function ExpensesModule() {
     setList(next);
     saveExpenses(next);
     setAdding(false);
+  };
+
+  const removeExpense = (e: Expense) => {
+    const next = list.filter((item) => item.id !== e.id);
+    setList(next);
+    saveExpenses(next);
+    setDeleting(null);
+    if (viewing?.id === e.id) setViewing(null);
   };
 
   return (
@@ -100,16 +109,26 @@ export function ExpensesModule() {
               </div>
               <div className="shrink-0 text-right">
                 <p className="text-[13px] font-bold text-ink">{inr(e.amount)}</p>
-                {e.billPath && (
+                <div className="ml-auto mt-0.5 flex justify-end gap-1">
+                  {e.billPath && (
+                    <button
+                      type="button"
+                      onClick={() => setViewing(e)}
+                      aria-label={`Open attached bill for ${e.description || e.category}`}
+                      className="grid h-7 w-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-primary-soft hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
+                    >
+                      <Paperclip className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => setViewing(e)}
-                    aria-label={`Open attached bill for ${e.description || e.category}`}
-                    className="ml-auto mt-0.5 grid h-7 w-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-primary-soft hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
+                    onClick={() => setDeleting(e)}
+                    aria-label={`Delete expense ${e.description || e.category}`}
+                    className="grid h-7 w-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-expense-soft hover:text-expense focus-visible:outline-2 focus-visible:outline-expense"
                   >
-                    <Paperclip className="h-3.5 w-3.5" />
+                    <Trash2 className="h-3.5 w-3.5" />
                   </button>
-                )}
+                </div>
               </div>
             </Card>
           ))}
@@ -122,6 +141,27 @@ export function ExpensesModule() {
       </div>
       {adding && <ExpenseForm onClose={() => setAdding(false)} onSave={addExpense} />}
       {viewing && <BillPreview expense={viewing} onClose={() => setViewing(null)} />}
+      {deleting && (
+        <Sheet title="Delete expense?" onClose={() => setDeleting(null)}>
+          <p className="text-[13px] text-ink">
+            Delete <strong>{deleting.description || deleting.category}</strong>? This removes the
+            expense and its bill reference from the saved list. The uploaded bill file itself is not
+            deleted from storage.
+          </p>
+          <div className="flex gap-2">
+            <PrimaryButton variant="ghost" className="flex-1" onClick={() => setDeleting(null)}>
+              Cancel
+            </PrimaryButton>
+            <button
+              type="button"
+              onClick={() => removeExpense(deleting)}
+              className="h-11 flex-1 rounded-[12px] bg-expense text-[13px] font-bold text-white"
+            >
+              Delete
+            </button>
+          </div>
+        </Sheet>
+      )}
     </>
   );
 }
