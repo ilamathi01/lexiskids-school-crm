@@ -2,15 +2,25 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { loadStudents, saveStudents } from "@/lib/student-store";
 import { Search, Phone, MessageCircle, FileText, Pencil, Trash2 } from "lucide-react";
 import { classes, type ClassName, type Student } from "@/data/students";
-import { Avatar, Card, Chip, PageHeader, PrimaryButton, StatusPill } from "@/components/shell/ui";
+import {
+  Avatar,
+  Card,
+  Chip,
+  PageHeader,
+  PrimaryButton,
+  Sheet,
+  StatusPill,
+} from "@/components/shell/ui";
 import { StudentForm } from "./StudentForm";
 import { StudentDocuments } from "./StudentDocuments";
 import {
   loadStudentProfiles,
   saveStudentProfile,
   deleteStudentProfile,
+  archiveStudentProfile,
 } from "@/lib/student-profile";
 import { hasLocalDemoSession } from "@/lib/local-demo";
+import { hasSessionRole } from "@/lib/session";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -18,9 +28,11 @@ export function StudentsModule() {
   const [students, setStudents] = useState<Student[]>([]);
   const queryClient = useQueryClient();
   const [deleting, setDeleting] = useState(false);
+  const [archiving, setArchiving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [demo, setDemo] = useState(false);
+  const isAdmin = hasSessionRole("ADMIN");
   useEffect(() => {
     let active = true;
     const local = loadStudents();
@@ -124,15 +136,51 @@ export function StudentsModule() {
       setDeleting(false);
     }
   };
+  const archive = async (student: Student) => {
+    if (archiving || loading || error) return;
+    setArchiving(true);
+    try {
+      if (demo) {
+        const next = students.map((s) =>
+          s.id === student.id ? { ...s, status: "Left" as const } : s,
+        );
+        saveStudents(next);
+        setStudents(next);
+        setSelected(null);
+        setStatus("Left");
+        toast.info("Marked as Left in the local demo (not the school database).");
+        return;
+      }
+      const saved = await archiveStudentProfile(student.id);
+      const next = students.map((s) => (s.id === student.id ? saved : s));
+      saveStudents(next);
+      setStudents(next);
+      setSelected(null);
+      setStatus("Left");
+      void queryClient.invalidateQueries({ queryKey: ["dashboard", "active-student-count"] });
+      toast.success("Student marked as Left. Records have been kept.");
+    } catch (err) {
+      toast.error(
+        err && typeof err === "object" && "message" in err
+          ? String(err.message)
+          : "Could not mark student as Left.",
+      );
+    } finally {
+      setArchiving(false);
+    }
+  };
   if (selected)
     return (
       <StudentProfile
         s={selected}
         onBack={() => setSelected(null)}
         onSave={persist}
+        onArchive={() => archive(selected)}
         onDelete={() => remove(selected)}
         deleting={deleting}
+        archiving={archiving}
         demo={demo}
+        isAdmin={isAdmin}
       />
     );
 
@@ -240,18 +288,25 @@ function StudentProfile({
   s,
   onBack,
   onSave,
+  onArchive,
   onDelete,
   deleting,
+  archiving,
   demo,
+  isAdmin,
 }: {
   s: Student;
   onBack: () => void;
   onSave: (s: Student) => Promise<void>;
+  onArchive: () => Promise<void>;
   onDelete: () => Promise<void>;
   deleting: boolean;
+  archiving: boolean;
   demo: boolean;
+  isAdmin: boolean;
 }) {
   const [editing, setEditing] = useState(false);
+  const [confirmArchive, setConfirmArchive] = useState(false);
   const tel = s.phone.replace(/\D/g, "");
   return (
     <>
@@ -263,16 +318,26 @@ function StudentProfile({
         action={
           <div className="flex flex-wrap items-center gap-2">
             <PrimaryButton
-              disabled={demo || deleting}
+              disabled={demo || deleting || archiving}
               onClick={() => setEditing(true)}
               className="flex items-center gap-2"
             >
               <Pencil className="h-4 w-4" />
               Edit
             </PrimaryButton>
+            {isAdmin && s.status === "Active" && (
+              <button
+                type="button"
+                disabled={demo || deleting || archiving || editing}
+                onClick={() => setConfirmArchive(true)}
+                className="flex h-11 items-center gap-2 rounded-[12px] border border-border px-3 text-[13px] font-bold text-ink disabled:opacity-50"
+              >
+                Mark as Left
+              </button>
+            )}
             <button
               type="button"
-              disabled={demo || deleting || editing}
+              disabled={demo || deleting || archiving || editing}
               onClick={() => void onDelete()}
               className="flex h-11 items-center gap-2 rounded-[12px] bg-expense-soft px-3 text-[13px] font-bold text-expense disabled:opacity-50"
             >
@@ -369,6 +434,36 @@ function StudentProfile({
           </Section>
         </div>
       </div>
+      {confirmArchive && (
+        <Sheet title="Mark student as Left?" onClose={() => !archiving && setConfirmArchive(false)}>
+          <p className="text-[13px] text-ink">
+            Mark <strong>{s.name}</strong> as Left? They will be removed from active lists, but
+            their profile, parent details and all records will be kept. Find them later using the
+            Left filter.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={archiving}
+              onClick={() => setConfirmArchive(false)}
+              className="h-11 flex-1 rounded-[12px] border border-border text-[13px] font-bold text-ink disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={archiving}
+              onClick={async () => {
+                await onArchive();
+                setConfirmArchive(false);
+              }}
+              className="h-11 flex-1 rounded-[12px] bg-primary text-[13px] font-bold text-primary-foreground disabled:opacity-50"
+            >
+              {archiving ? "Marking…" : "Mark as Left"}
+            </button>
+          </div>
+        </Sheet>
+      )}
       {editing && (
         <StudentForm
           student={s}

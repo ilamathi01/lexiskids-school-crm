@@ -149,6 +149,14 @@ export async function deleteStudentProfile(studentId: string): Promise<void> {
   if (!response.ok) throw new Error(`Request failed (${response.status})`);
 }
 
+export async function archiveStudentProfile(studentId: string): Promise<Student> {
+  const response = await apiFetch(`/api/students/${encodeURIComponent(studentId)}/archive`, {
+    method: "PATCH",
+  });
+  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  return fromBackend((await response.json()) as BackendStudent);
+}
+
 export async function saveStudentProfile(student: Student): Promise<void> {
   const numericId = /^\d+$/.test(student.id);
   const path = numericId ? `/api/students/${student.id}` : "/api/students";

@@ -1,6 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { initialStudents } from "@/data/students";
-import { mergeStudentProfiles, validateStudentFile } from "@/lib/student-profile";
+import {
+  archiveStudentProfile,
+  mergeStudentProfiles,
+  validateStudentFile,
+} from "@/lib/student-profile";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.localStorage.clear();
+});
 
 describe("student documents", () => {
   it("allows PDF, JPG, JPEG and PNG individually", () => {
@@ -31,5 +40,45 @@ describe("student documents", () => {
     expect(result).toHaveLength(initialStudents.length);
     expect(result.find((s) => s.id === original.id)).toEqual(updated);
     expect(result.slice(1)).toEqual(initialStudents.slice(1));
+  });
+});
+
+describe("marking a student as Left", () => {
+  it("calls the backend archive endpoint and normalizes the response", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        id: 24,
+        studentName: "Riya Sharma",
+        className: "LKG",
+        status: "Left",
+        dateOfBirth: "2020-01-01",
+        joiningDate: "2024-06-01",
+        parentName: "Asha Sharma",
+        phone: "9876543210",
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    window.localStorage.setItem("lexiskids_jwt", "test-token");
+
+    const saved = await archiveStudentProfile("24");
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/students/24/archive", {
+      method: "PATCH",
+      headers: expect.any(Headers),
+    });
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect((init.headers as Headers).get("Authorization")).toBe("Bearer test-token");
+    expect(saved.status).toBe("Left");
+    expect(saved.name).toBe("Riya Sharma");
+    expect(saved.dob).toBe("01/01/2020");
+  });
+
+  it("surfaces archive failures", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: false, status: 403, json: async () => ({}) }),
+    );
+    await expect(archiveStudentProfile("24")).rejects.toThrow("Request failed (403)");
   });
 });

@@ -18,22 +18,40 @@ export function clearStoredToken(): void {
   window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
 }
 
+function decodeJwtClaims(): Record<string, unknown> | null {
+  const token = getStoredToken();
+  if (!token || typeof window === "undefined") return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const encoded = parts[1];
+  if (!encoded) return null;
+  try {
+    const payload = encoded.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = payload.padEnd(Math.ceil(payload.length / 4) * 4, "=");
+    return JSON.parse(window.atob(padded)) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
 // JWT `sub` is a stable, compact key for browser-local data owned by the signed-in user.
 export function getSessionOwner(): string | null {
   const token = getStoredToken();
   if (!token) return null;
-  const parts = token.split(".");
-  if (parts.length !== 3 || typeof window === "undefined") return token;
-  const encoded = parts[1];
-  if (!encoded) return token;
-  try {
-    const payload = encoded.replace(/-/g, "+").replace(/_/g, "/");
-    const padded = payload.padEnd(Math.ceil(payload.length / 4) * 4, "=");
-    const claims = JSON.parse(window.atob(padded)) as Record<string, unknown>;
-    return String(claims["sub"] ?? claims["nameid"] ?? claims["username"] ?? token);
-  } catch {
-    return token;
-  }
+  const claims = decodeJwtClaims();
+  if (!claims) return token;
+  return String(claims["sub"] ?? claims["nameid"] ?? claims["username"] ?? token);
+}
+
+// The backend issues a `roles` claim and enforces permissions itself; this only
+// hides actions the current user cannot perform.
+export function getSessionRoles(): string[] {
+  const roles = decodeJwtClaims()?.["roles"];
+  return Array.isArray(roles) ? roles.map(String) : [];
+}
+
+export function hasSessionRole(role: string): boolean {
+  return getSessionRoles().includes(role);
 }
 
 export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
