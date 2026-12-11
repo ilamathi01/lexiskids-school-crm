@@ -74,7 +74,8 @@ import { loadAttendance, type AttendanceRecord } from "@/lib/attendance-store";
 import { careTotals, loadCareData } from "@/lib/daycare-store";
 import { loadEnquiries } from "@/lib/enquiry-store";
 import { loadExpenses } from "@/lib/expense-store";
-import { buildFees, readLedger, schoolShare, type FeeLedger } from "@/lib/fee-store";
+import { buildFees, readLedger, schoolShare, demoLedgerOwner, type FeeLedger } from "@/lib/fee-store";
+import { loadStudents } from "@/lib/student-store";
 
 function safeLedger(owner: string): FeeLedger {
   try {
@@ -82,6 +83,100 @@ function safeLedger(owner: string): FeeLedger {
   } catch {
     return { school: [], activities: [] };
   }
+}
+
+type ModuleSummary = Omit<Awaited<ReturnType<typeof fetchModuleSummary>>, "finance"> & {
+  finance: Awaited<ReturnType<typeof fetchModuleSummary>>["finance"] | null;
+  daycarePending?: number;
+};
+
+// Demo mode: derive every figure from the browser-local stores the modules
+// themselves read, so the dashboard always agrees with those screens.
+export async function fetchDemoStudents(_signal: AbortSignal): Promise<number> {
+  return loadStudents().filter((s) => s.status === "Active").length;
+}
+
+// Demo sessions have no JWT, so the fee ledger is read under the same fixed
+// demo owner key the Fees module writes to.
+
+function demoFinance(today: string, monthExpenses: number) {
+  const month = today.slice(0, 7);
+  const monthLabel = new Date(today + "T00:00:00").toLocaleDateString("en-GB", {
+    month: "short",
+    year: "numeric",
+  });
+  const ledger = safeLedger(demoLedgerOwner);
+  const feeStudents = loadStudents()
+    .filter((s) => s.status === "Active")
+    .map((s) => ({ id: String(s.id), name: s.name, className: s.className }));
+  const fees = buildFees(feeStudents, ledger.school);
+
+  const feesCollected = ledger.school
+    .filter((p) => p.date.startsWith(month) && p.date <= today)
+    .reduce((n, p) => n + p.amount, 0);
+  const pendingFees = fees
+    .filter((f) => f.feeType !== "Annual")
+    .reduce((n, f) => n + balanceOf(f), 0);
+  const extraCollected = ledger.activities
+    .filter((p) => p.month === monthLabel)
+    .reduce((n, p) => n + schoolShare(p), 0);
+  const daycareCollected = careTotals(loadCareData().visits).collected;
+
+  return {
+    feesCollected,
+    extraCollected,
+    pendingFees,
+    daycarePending: careTotals(loadCareData().visits).pending,
+    monthIncome: feesCollected + extraCollected + daycareCollected,
+    netIncome: feesCollected + extraCollected + daycareCollected - monthExpenses,
+    monthNet: feesCollected + extraCollected - monthExpenses,
+  };
+}
+
+export async function fetchDemoSummary(
+  today: string,
+  _signal: AbortSignal,
+): Promise<ModuleSummary> {
+  const students = loadStudents();
+  const activeStudents = students.filter((s) => s.status === "Active");
+  const expenses = loadExpenses();
+  const attendance = loadAttendance();
+  const care = loadCareData();
+  const enquiries = await loadEnquiries();
+
+  const month = today.slice(0, 7);
+
+  const activeIds = new Set(activeStudents.map((s) => String(s.id)));
+  const marks = new Map<string, AttendanceRecord>();
+  for (const row of attendance) {
+    if (row.date === today && activeIds.has(row.studentId)) marks.set(row.studentId, row);
+  }
+
+  const due = enquiries.filter(
+    (e) => e.stage !== "Lost" && !e.followUpDone && !!e.nextFollowUp && e.nextFollowUp <= today,
+  );
+
+  const daycareCollected = careTotals(care.visits).collected;
+  const daycarePending = careTotals(care.visits).pending;
+  const totalExpenses = expenses.reduce((n, e) => n + e.amount, 0);
+  const monthExpenses = expenses
+    .filter((e) => e.date.startsWith(month) && e.date <= today)
+    .reduce((n, e) => n + e.amount, 0);
+
+  return {
+    finance: demoFinance(today, monthExpenses),
+    daycareCollected,
+    newEnquiries: enquiries.length,
+    admissions: enquiries.filter((e) => e.stage === "Admission").length,
+    followUps: due.length,
+    expenses: totalExpenses,
+    monthExpenses,
+    daycarePending,
+    present:
+      activeIds.size > 0
+        ? [...marks.values()].filter((r) => r.status === "Present" || r.status === "Late").length
+        : null,
+  };
 }
 
 export async function fetchModuleSummary(today: string, signal: AbortSignal, owner: string) {
@@ -121,8 +216,9 @@ export async function fetchModuleSummary(today: string, signal: AbortSignal, own
     (e) => e.stage !== "Lost" && !e.followUpDone && !!e.nextFollowUp && e.nextFollowUp <= today,
   );
 
-  const schoolPending =
-    fees.filter((f) => f.feeType !== "Annual").reduce((n, f) => n + balanceOf(f), 0);
+  const schoolPending = fees
+    .filter((f) => f.feeType !== "Annual")
+    .reduce((n, f) => n + balanceOf(f), 0);
   const daycarePending = careTotals(care.visits).pending;
   const extraCollected = ledger.activities
     .filter((p) => p.month === monthLabel)
@@ -143,9 +239,8 @@ export async function fetchModuleSummary(today: string, signal: AbortSignal, own
   const backendPendingFees = canSeeFees ? Number(summary.totalPendingFees ?? 0) : null;
   const backendMonthlyCollections = canSeeFees ? Number(summary.monthlyFeeCollections ?? 0) : null;
   const backendMonthExpenses = canSeeExpenses ? Number(summary.monthlyExpenses ?? 0) : null;
-  const backendMonthlyBalance = canSeeFees && canSeeExpenses
-    ? Number(summary.monthlyBalance ?? 0)
-    : null;
+  const backendMonthlyBalance =
+    canSeeFees && canSeeExpenses ? Number(summary.monthlyBalance ?? 0) : null;
 
   return {
     finance: {
@@ -159,9 +254,7 @@ export async function fetchModuleSummary(today: string, signal: AbortSignal, own
       netIncome: canSeeFees
         ? (backendMonthlyBalance ?? 0) + extraCollected + daycareCollected
         : null,
-      monthNet: canSeeFees
-        ? (backendMonthlyBalance ?? 0) + extraCollected
-        : null,
+      monthNet: canSeeFees ? (backendMonthlyBalance ?? 0) + extraCollected : null,
     },
     newEnquiries: canSeeEnquiries ? Number(summary.totalEnquiries ?? 0) : null,
     admissions: canSeeEnquiries ? allEnquiries.filter((e) => e.stage === "Admission").length : null,

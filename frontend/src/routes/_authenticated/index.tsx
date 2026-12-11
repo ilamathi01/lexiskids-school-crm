@@ -74,6 +74,7 @@ export function CrmScreen({ m, tab }: { m?: string | undefined; tab?: string | u
   const navigate = useNavigate();
   const location = useLocation();
   const active = (m && moduleIds.includes(m) ? m : "dashboard") as ModuleId;
+  const demo = location.pathname === "/demo";
   return (
     <AppShell
       active={active}
@@ -83,13 +84,13 @@ export function CrmScreen({ m, tab }: { m?: string | undefined; tab?: string | u
           search: id === "dashboard" ? {} : { m: id },
         })
       }
-      render={(id) => renderModule(id, tab)}
+      render={(id) => renderModule(id, tab, demo)}
     />
   );
 }
 
-function renderModule(id: ModuleId, tab?: string) {
-  if (id === "dashboard") return <DashboardView />;
+function renderModule(id: ModuleId, tab?: string, demo = false) {
+  if (id === "dashboard") return <DashboardView demo={demo} />;
   if (id === "students") return <StudentsModule />;
   if (id === "attendance") return <AttendanceModule />;
   if (id === "fees") return <FeesModule key={tab} initialTab={tab} />;
@@ -102,20 +103,22 @@ function renderModule(id: ModuleId, tab?: string) {
   return <ModulePlaceholder id={id} />;
 }
 
-function DashboardView() {
+function DashboardView({ demo = false }: { demo?: boolean }) {
   const location = useLocation();
-  const { students, events, moduleSummary, today, available } = useDashboard(
-    location.pathname !== "/demo",
-  );
-  const studentCount =
-    available && !students.isError && students.data !== undefined ? String(students.data) : "—";
+  const { students, events, moduleSummary, demoStudents, demoSummary, today, available } =
+    useDashboard(location.pathname !== "/demo", demo);
+  const liveStudents = available && !students.isError ? students.data : undefined;
+  const studentCount = String(demo ? (demoStudents.data ?? "—") : (liveStudents ?? "—"));
   const upcomingEvents: CalendarEvent[] = available && !events.isError ? (events.data ?? []) : [];
+  const saved = demo
+    ? demoSummary.data
+    : available && !moduleSummary.isError
+      ? moduleSummary.data
+      : undefined;
   const monthLabel = new Date(today + "T00:00:00").toLocaleDateString("en-GB", {
     month: "short",
     year: "numeric",
   });
-
-  const saved = available && !moduleSummary.isError ? moduleSummary.data : undefined;
   const count = (n: number | null | undefined) => (n == null ? "—" : String(n));
   const money = (n: number | null | undefined) =>
     n == null ? "—" : "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
@@ -165,7 +168,11 @@ function DashboardView() {
               to={{ m: "admissions", tab: "Follow-ups" }}
               title="Follow-ups due"
               subtitle={
-                saved?.followUps == null ? "Saved data unavailable" : "Due today or overdue"
+                saved?.followUps == null
+                  ? demo
+                    ? "Cloud enquiries unavailable in demo"
+                    : "Saved data unavailable"
+                  : "Due today or overdue"
               }
             />
 
@@ -175,11 +182,13 @@ function DashboardView() {
                 to={{ m: "calendar" }}
                 title="Upcoming events"
                 subtitle={
-                  !available || events.isError
-                    ? "Backend data unavailable"
-                    : events.isPending
-                      ? "Loading events…"
-                      : "No upcoming events"
+                  demo
+                    ? "Calendar events sync with Cloud and are unavailable in demo"
+                    : !available || events.isError
+                      ? "Backend data unavailable"
+                      : events.isPending
+                        ? "Loading events…"
+                        : "No upcoming events"
                 }
               />
             )}

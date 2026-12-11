@@ -9,11 +9,19 @@ import {
 } from "@/data/fees";
 import { reportToday, validDate } from "@/lib/report-period";
 import { apiFetch, getSessionOwner, AUTH_CHANGED_EVENT } from "@/lib/session";
+import { hasLocalDemoSession } from "@/lib/local-demo";
 
 export type SavedActivity = ActivityPayment & { teacherShare: number; paidDate: string };
 export type FeeLedger = { school: Payment[]; activities: SavedActivity[] };
 export const feeEvent = "lexis-fees-updated";
 const key = (owner: string) => `lexis-fee-ledger-v1:${owner}`;
+
+// Demo sessions have no JWT, so every demo feature shares one fixed ledger
+// owner; the dashboard reads the same key the Fees module writes.
+export const demoLedgerOwner = "local-demo";
+export function feeLedgerOwner(): string | null {
+  return getSessionOwner() ?? (hasLocalDemoSession() ? demoLedgerOwner : null);
+}
 
 export function readLedger(owner: string): FeeLedger {
   const raw = localStorage.getItem(key(owner));
@@ -131,9 +139,9 @@ export const schoolShare = (p: SavedActivity) =>
   Math.round(p.amount * (100 - p.teacherShare)) / 100;
 
 export function useFeeLedger() {
-  const [owner, setOwner] = useState<string | null>(() => getSessionOwner());
+  const [owner, setOwner] = useState<string | null>(() => feeLedgerOwner());
   useEffect(() => {
-    const sync = () => setOwner(getSessionOwner());
+    const sync = () => setOwner(feeLedgerOwner());
     sync();
     window.addEventListener("storage", sync);
     window.addEventListener(AUTH_CHANGED_EVENT, sync);
