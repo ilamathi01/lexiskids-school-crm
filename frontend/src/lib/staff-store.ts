@@ -101,7 +101,8 @@ type BackendPayslip = {
   created_at?: string;
 };
 
-const n = (value: unknown) => (typeof value === "number" && isFinite(value) ? value : Number(value) || 0);
+const n = (value: unknown) =>
+  typeof value === "number" && isFinite(value) ? value : Number(value) || 0;
 const s = (value: unknown) => (typeof value === "string" ? value : "");
 
 function toIsoDate(value: string): string | null {
@@ -304,9 +305,7 @@ export async function uploadStaffFile(staffId: string, file: File): Promise<stri
 }
 
 export async function staffFileUrl(path: string): Promise<string> {
-  const data = await request<{ url?: string }>(
-    `/api/staff/files/${encodeURIComponent(path)}/url`,
-  );
+  const data = await request<{ url?: string }>(`/api/staff/files/${encodeURIComponent(path)}/url`);
   if (!data.url) throw new Error("Could not open file.");
   return data.url;
 }
@@ -333,17 +332,14 @@ export async function createPayslip(
 ): Promise<Payslip> {
   const staffId = Number(snapshot.staff.id);
   if (!Number.isFinite(staffId)) throw new Error("Staff record is not saved on the server yet.");
-  const row = await request<BackendPayslip>(
-    `/api/staff/${staffId}/payslips`,
-    {
-      method: "POST",
-      body: JSON.stringify({
-        snapshot,
-        existingRevision,
-        reason: reason.trim(),
-      }),
-    },
-  );
+  const row = await request<BackendPayslip>(`/api/staff/${staffId}/payslips`, {
+    method: "POST",
+    body: JSON.stringify({
+      snapshot,
+      existingRevision,
+      reason: reason.trim(),
+    }),
+  });
   return {
     id: s(row.id),
     staff_id: String(row.staff_id ?? staffId),

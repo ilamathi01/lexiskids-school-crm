@@ -23,9 +23,7 @@ export async function uploadExpenseBill(_expenseId: string, file: File): Promise
 
 /** Create a short-lived signed URL so the owner can preview or download a bill. */
 export async function getExpenseBillUrl(path: string): Promise<string> {
-  const response = await apiFetch(
-    `/api/expenses/attachments/${encodeURIComponent(path)}/url`,
-  );
+  const response = await apiFetch(`/api/expenses/attachments/${encodeURIComponent(path)}/url`);
   if (!response.ok) throw new Error(`Request failed (${response.status}).`);
   const data = (await response.json()) as { url?: string };
   if (!data.url) throw new Error("Could not open the attached file.");
