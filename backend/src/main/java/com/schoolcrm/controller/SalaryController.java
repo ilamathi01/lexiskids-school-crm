@@ -3,6 +3,7 @@ package com.schoolcrm.controller;
 
 import com.schoolcrm.entity.Salary;
 import com.schoolcrm.service.SalaryService;
+import com.schoolcrm.service.ReportEventPublisher;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
@@ -15,9 +16,11 @@ import java.util.List;
 public class SalaryController {
 
     private final SalaryService salaryService;
+    private final ReportEventPublisher events;
 
-    public SalaryController(SalaryService salaryService) {
+    public SalaryController(SalaryService salaryService, ReportEventPublisher events) {
         this.salaryService = salaryService;
+        this.events = events;
     }
 
     @GetMapping
@@ -60,7 +63,9 @@ public class SalaryController {
 
     @PostMapping
     public Salary createSalary(@RequestBody Salary salary) {
-        return salaryService.createSalary(salary);
+        Salary saved = salaryService.createSalary(salary);
+        events.publish();
+        return saved;
     }
 
     @PutMapping("/{id}")
@@ -68,7 +73,9 @@ public class SalaryController {
         @PathVariable Long id,
         @RequestBody Salary salary
     ) {
-        return salaryService.updateSalary(id, salary);
+        Salary saved = salaryService.updateSalary(id, salary);
+        events.publish();
+        return saved;
     }
 
     @PatchMapping("/{id}/pay")
@@ -78,16 +85,21 @@ public class SalaryController {
         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
         LocalDate paymentDate
     ) {
-        return salaryService.markAsPaid(id, paymentDate);
+        Salary saved = salaryService.markAsPaid(id, paymentDate);
+        events.publish();
+        return saved;
     }
 
     @PatchMapping("/{id}/pending")
     public Salary markAsPending(@PathVariable Long id) {
-        return salaryService.markAsPending(id);
+        Salary saved = salaryService.markAsPending(id);
+        events.publish();
+        return saved;
     }
 
     @DeleteMapping("/{id}")
     public void deleteSalary(@PathVariable Long id) {
         salaryService.deleteSalary(id);
+        events.publish();
     }
 }
