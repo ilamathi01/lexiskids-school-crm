@@ -1,0 +1,17 @@
+
+package com.schoolcrm.dto;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+public record DashboardSummaryDTO(
+    LocalDate date,
+    Long totalStudents,
+    Long totalStaff,
+    Long totalEnquiries,
+    Long totalFeeRecords,
+    BigDecimal totalPendingFees,
+    BigDecimal monthlyFeeCollections,
+    BigDecimal monthlyExpenses,
+    BigDecimal monthlyBalance
+) {}
