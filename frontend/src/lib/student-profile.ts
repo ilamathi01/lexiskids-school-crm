@@ -56,6 +56,7 @@ const parseDate = (value: unknown): string => {
 
 type BackendStudent = {
   id?: number | string;
+  parentId?: number | null;
   studentName?: string | null;
   className?: string | null;
   gender?: string | null;
@@ -80,6 +81,7 @@ function fromBackend(row: BackendStudent): Student {
   const className = row.className ?? "Play Group";
   return {
     id: String(row.id ?? ""),
+    ...(row.parentId != null ? { parentId: row.parentId } : {}),
     name: row.studentName ?? "",
     className: ["Play Group", "Pre-KG", "LKG", "UKG"].includes(className)
       ? (className as Student["className"])
@@ -137,8 +139,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
-export async function loadStudentProfiles(_local: Student[]): Promise<Student[]> {
+export async function loadStudentProfiles(): Promise<Student[]> {
   const rows = await request<BackendStudent[]>("/api/students");
+  if (!Array.isArray(rows)) throw new Error("Invalid students API response.");
   return rows.map(fromBackend);
 }
 
@@ -157,7 +160,7 @@ export async function archiveStudentProfile(studentId: string): Promise<Student>
   return fromBackend((await response.json()) as BackendStudent);
 }
 
-export async function saveStudentProfile(student: Student): Promise<void> {
+export async function saveStudentProfile(student: Student): Promise<Student> {
   const numericId = /^\d+$/.test(student.id);
   const path = numericId ? `/api/students/${student.id}` : "/api/students";
   const response = await apiFetch(path, {
@@ -165,6 +168,7 @@ export async function saveStudentProfile(student: Student): Promise<void> {
     body: JSON.stringify(toBackend(student)),
   });
   if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  return fromBackend((await response.json()) as BackendStudent);
 }
 
 export async function loadStudentDocuments(studentId: string): Promise<StudentDocument[]> {
