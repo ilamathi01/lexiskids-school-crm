@@ -1,5 +1,10 @@
 
-import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  useLocation,
+  useNavigate,
+} from "@tanstack/react-router";
+
 import {
   CountBadge,
   DashboardHeader,
@@ -11,7 +16,14 @@ import {
   type Tone,
   type DashLink,
 } from "@/components/dashboard/Dashboard";
-import { AppShell, ModulePlaceholder, modules, type ModuleId } from "@/components/shell/AppShell";
+
+import {
+  AppShell,
+  ModulePlaceholder,
+  modules,
+  type ModuleId,
+} from "@/components/shell/AppShell";
+
 import { StudentsModule } from "@/components/students/Students";
 import { AdmissionsModule } from "@/components/admissions/Admissions";
 import { ExpensesModule } from "@/components/expenses/Expenses";
@@ -23,58 +35,168 @@ import { FeesModule } from "@/components/fees/Fees";
 import { AttendanceModule } from "@/components/attendance/Attendance";
 
 import type { CalendarEvent } from "@/lib/calendar-events";
+
 import { useDashboard } from "@/hooks/use-dashboard";
+
+// --------------------------------------------------
+// ROUTE CONFIGURATION
+// --------------------------------------------------
 
 export const Route = createFileRoute("/_authenticated/")({
   head: () => ({
     meta: [
-      { title: "Dashboard · lexiskidsplayschool CRM" },
+      {
+        title: "Dashboard · lexiskidsplayschool CRM",
+      },
       {
         name: "description",
         content:
           "School & daycare dashboard: fees, attendance, admissions and follow-ups at a glance.",
       },
-      { property: "og:title", content: "Dashboard · lexiskidsplayschool CRM" },
+      {
+        property: "og:title",
+        content: "Dashboard · lexiskidsplayschool CRM",
+      },
       {
         property: "og:description",
-        content: "Fees, attendance, admissions and follow-ups at a glance.",
+        content:
+          "Fees, attendance, admissions and follow-ups at a glance.",
       },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
+      {
+        property: "og:type",
+        content: "website",
+      },
+      {
+        name: "twitter:card",
+        content: "summary",
+      },
     ],
   }),
+
   validateSearch: (
-    s: Record<string, unknown>,
-  ): { m?: string | undefined; tab?: string | undefined } => ({
-    m: typeof s["m"] === "string" ? s["m"] : undefined,
-    tab: typeof s["tab"] === "string" ? s["tab"] : undefined,
+    search: Record<string, unknown>,
+  ): {
+    m?: string;
+    tab?: string;
+  } => ({
+    m:
+      typeof search["m"] === "string"
+        ? search["m"]
+        : undefined,
+
+    tab:
+      typeof search["tab"] === "string"
+        ? search["tab"]
+        : undefined,
   }),
+
   component: Index,
 });
 
-const summary: { label: string; value: string; tone: Tone; to: DashLink }[] = [
-  { label: "Total students", value: "—", tone: "primary", to: { m: "students" } },
-  { label: "New enquiries", value: "—", tone: "expense", to: { m: "admissions", tab: "Pipeline" } },
-  { label: "Admissions", value: "—", tone: "income", to: { m: "admissions" } },
-  { label: "Fees collected", value: "—", tone: "income", to: { m: "fees", tab: "School" } },
-  { label: "Pending fees", value: "—", tone: "pending", to: { m: "fees", tab: "School" } },
-  { label: "Daycare collection", value: "—", tone: "daycare", to: { m: "fees", tab: "Daycare" } },
-  { label: "Extra-curricular", value: "—", tone: "activity", to: { m: "fees", tab: "Extra" } },
-  { label: "Expenses", value: "—", tone: "pending", to: { m: "expenses" } },
-  { label: "Net income", value: "—", tone: "income", to: { m: "reports" } },
-  { label: "Today's attendance", value: "—", tone: "primary", to: { m: "attendance" } },
+// --------------------------------------------------
+// DASHBOARD SUMMARY CONFIGURATION
+// --------------------------------------------------
+
+const summary: {
+  label: string;
+  value: string;
+  tone: Tone;
+  to: DashLink;
+}[] = [
+  {
+    label: "Total students",
+    value: "—",
+    tone: "primary",
+    to: { m: "students" },
+  },
+  {
+    label: "New enquiries",
+    value: "—",
+    tone: "expense",
+    to: { m: "admissions", tab: "Pipeline" },
+  },
+  {
+    label: "Admissions",
+    value: "—",
+    tone: "income",
+    to: { m: "admissions" },
+  },
+  {
+    label: "Fees collected",
+    value: "—",
+    tone: "income",
+    to: { m: "fees", tab: "School" },
+  },
+  {
+    label: "Pending fees",
+    value: "—",
+    tone: "pending",
+    to: { m: "fees", tab: "School" },
+  },
+  {
+    label: "Daycare collection",
+    value: "—",
+    tone: "daycare",
+    to: { m: "fees", tab: "Daycare" },
+  },
+  {
+    label: "Extra-curricular",
+    value: "—",
+    tone: "activity",
+    to: { m: "fees", tab: "Extra" },
+  },
+  {
+    label: "Expenses",
+    value: "—",
+    tone: "pending",
+    to: { m: "expenses" },
+  },
+  {
+    label: "Net income",
+    value: "—",
+    tone: "income",
+    to: { m: "reports" },
+  },
+  {
+    label: "Today's attendance",
+    value: "—",
+    tone: "primary",
+    to: { m: "attendance" },
+  },
 ];
 
-const moduleIds = modules.map((m) => m.id as string);
+const moduleIds = modules.map(
+  (module) => module.id as string,
+);
+
+// --------------------------------------------------
+// MAIN ROUTE
+// --------------------------------------------------
 
 function Index() {
   return <CrmScreen {...Route.useSearch()} />;
 }
 
-export function CrmScreen({ m, tab }: { m?: string | undefined; tab?: string | undefined }) {
+// --------------------------------------------------
+// CRM SCREEN
+// --------------------------------------------------
+
+export function CrmScreen({
+  m,
+  tab,
+}: {
+  m?: string;
+  tab?: string;
+}) {
   const navigate = useNavigate();
   const location = useLocation();
-  const active = (m && moduleIds.includes(m) ? m : "dashboard") as ModuleId;
+
+  const active = (
+    m && moduleIds.includes(m)
+      ? m
+      : "dashboard"
+  ) as ModuleId;
+
   const demo = location.pathname === "/demo";
 
   return (
@@ -82,37 +204,197 @@ export function CrmScreen({ m, tab }: { m?: string | undefined; tab?: string | u
       active={active}
       onSelect={(id) =>
         navigate({
-          to: location.pathname === "/demo" ? "/demo" : "/",
-          search: id === "dashboard" ? {} : { m: id },
+          to: demo ? "/demo" : "/",
+          search:
+            id === "dashboard"
+              ? {}
+              : { m: id },
         })
       }
-      render={(id) => renderModule(id, tab, demo)}
+      render={(id) =>
+        renderModule(id, tab, demo)
+      }
     />
   );
 }
 
-function renderModule(id: ModuleId, tab?: string, demo = false) {
-  if (id === "dashboard") return <DashboardView demo={demo} />;
-  if (id === "students") return <StudentsModule />;
-  if (id === "attendance") return <AttendanceModule />;
-  if (id === "fees") return <FeesModule key={tab} initialTab={tab} />;
-  if (id === "admissions") return <AdmissionsModule key={tab} initialTab={tab} />;
-  if (id === "expenses") return <ExpensesModule demo={demo} />;
-  if (id === "staff") return <StaffModule />;
-  if (id === "calendar") return <CalendarModule />;
-  if (id === "reports") return <ReportsModule />;
-  if (id === "messages") return <CommunicationModule />;
+// --------------------------------------------------
+// MODULE RENDERER
+// --------------------------------------------------
+
+function renderModule(
+  id: ModuleId,
+  tab?: string,
+  demo = false,
+) {
+  if (id === "dashboard") {
+    return <DashboardView demo={demo} />;
+  }
+
+  if (id === "students") {
+    return <StudentsModule />;
+  }
+
+  if (id === "attendance") {
+    return <AttendanceModule />;
+  }
+
+  if (id === "fees") {
+    return (
+      <FeesModule
+        key={tab}
+        initialTab={tab}
+      />
+    );
+  }
+
+  if (id === "admissions") {
+    return (
+      <AdmissionsModule
+        key={tab}
+        initialTab={tab}
+      />
+    );
+  }
+
+  if (id === "expenses") {
+    return <ExpensesModule demo={demo} />;
+  }
+
+  if (id === "staff") {
+    return <StaffModule />;
+  }
+
+  if (id === "calendar") {
+    return <CalendarModule />;
+  }
+
+  if (id === "reports") {
+    return <ReportsModule />;
+  }
+
+  if (id === "messages") {
+    return <CommunicationModule />;
+  }
+
   return <ModulePlaceholder id={id} />;
 }
 
-function DashboardView({ demo = false }: { demo?: boolean }) {
-  const location = useLocation();
-  const { students, events, moduleSummary, demoStudents, demoSummary, today, available } =
-    useDashboard(location.pathname !== "/demo", demo);
+// --------------------------------------------------
+// FORMAT HELPERS
+// --------------------------------------------------
 
-  const liveStudents = available && !students.isError ? students.data : undefined;
-  const studentCount = String(demo ? (demoStudents.data ?? "—") : (liveStudents ?? "—"));
-  const upcomingEvents: CalendarEvent[] = available && !events.isError ? (events.data ?? []) : [];
+function formatCount(
+  value: number | null | undefined,
+): string {
+  if (
+    value == null ||
+    !Number.isFinite(value)
+  ) {
+    return "—";
+  }
+
+  return value.toLocaleString("en-IN");
+}
+
+function formatMoney(
+  value: number | null | undefined,
+): string {
+  if (
+    value == null ||
+    !Number.isFinite(value)
+  ) {
+    return "—";
+  }
+
+  return (
+    "₹" +
+    value.toLocaleString("en-IN", {
+      maximumFractionDigits: 2,
+    })
+  );
+}
+
+function formatMonth(today: string): string {
+  const date = new Date(
+    `${today}T00:00:00`,
+  );
+
+  if (Number.isNaN(date.getTime())) {
+    return "Current month";
+  }
+
+  return date.toLocaleDateString("en-GB", {
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function formatEventDate(dateValue: string): string {
+  const date = new Date(
+    `${dateValue}T00:00:00`,
+  );
+
+  if (Number.isNaN(date.getTime())) {
+    return dateValue;
+  }
+
+  return date.toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+}
+
+// --------------------------------------------------
+// DASHBOARD VIEW
+// --------------------------------------------------
+
+function DashboardView({
+  demo = false,
+}: {
+  demo?: boolean;
+}) {
+  // IMPORTANT:
+  // Enable the hook in both modes.
+  // The hook itself separates demo and live queries.
+
+  const {
+    students,
+    events,
+    moduleSummary,
+    demoStudents,
+    demoSummary,
+    today,
+    available,
+  } = useDashboard(true, demo);
+
+  // --------------------------------------------------
+  // STUDENT DATA
+  // --------------------------------------------------
+
+  const studentQuery = demo
+    ? demoStudents
+    : students;
+
+  const studentCount =
+    studentQuery.data ?? null;
+
+  const studentValue =
+    formatCount(studentCount);
+
+  // --------------------------------------------------
+  // UPCOMING EVENTS
+  // --------------------------------------------------
+
+  const upcomingEvents: CalendarEvent[] =
+    !demo && available && !events.isError
+      ? events.data ?? []
+      : [];
+
+  // --------------------------------------------------
+  // SUMMARY DATA
+  // --------------------------------------------------
 
   const saved = demo
     ? demoSummary.data
@@ -120,87 +402,233 @@ function DashboardView({ demo = false }: { demo?: boolean }) {
       ? moduleSummary.data
       : undefined;
 
-  const monthLabel = new Date(today + "T00:00:00").toLocaleDateString("en-GB", {
-    month: "short",
-    year: "numeric",
-  });
+  const monthLabel = formatMonth(today);
 
-  const count = (n: number | null | undefined) => (n == null ? "—" : String(n));
-
-  const money = (n: number | null | undefined) =>
-    n == null ? "—" : "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  // --------------------------------------------------
+  // FINANCIAL AND SUMMARY VALUES
+  // --------------------------------------------------
 
   const values: Record<string, string> = {
-    "Total students": studentCount,
-    "New enquiries": count(saved?.newEnquiries),
-    Admissions: count(saved?.admissions),
-    "Fees collected": money(saved?.finance?.feesCollected),
-    "Pending fees": money(saved?.finance?.pendingFees),
-    "Extra-curricular": money(saved?.finance?.extraCollected),
-    "Net income": money(saved?.finance?.netIncome),
-    Expenses: money(saved?.expenses),
-    "Daycare collection": money(saved?.daycareCollected),
-    "Today's attendance": `${count(saved?.present)} / ${studentCount}`,
+    "Total students": studentValue,
+
+    "New enquiries": formatCount(
+      saved?.newEnquiries,
+    ),
+
+    Admissions: formatCount(
+      saved?.admissions,
+    ),
+
+    "Fees collected": formatMoney(
+      saved?.finance?.feesCollected,
+    ),
+
+    "Pending fees": formatMoney(
+      saved?.finance?.pendingFees,
+    ),
+
+    "Daycare collection": formatMoney(
+      saved?.daycareCollected,
+    ),
+
+    "Extra-curricular": formatMoney(
+      saved?.finance?.extraCollected,
+    ),
+
+    Expenses: formatMoney(
+      saved?.monthExpenses,
+    ),
+
+    "Net income": formatMoney(
+      saved?.finance?.netIncome,
+    ),
+
+    "Today's attendance": formatCount(
+      saved?.present,
+    ),
   };
+
+  // --------------------------------------------------
+  // LOADING AND ERROR STATES
+  // --------------------------------------------------
+
+  const isStudentLoading =
+    studentQuery.isPending;
+
+  const isSummaryLoading = demo
+    ? demoSummary.isPending
+    : available && moduleSummary.isPending;
+
+  const hasStudentError =
+    studentQuery.isError;
+
+  const hasSummaryError =
+    !demo &&
+    available &&
+    moduleSummary.isError;
+
+  const hasAuthenticationError =
+    !demo && !available;
+
+  // --------------------------------------------------
+  // HEADER
+  // --------------------------------------------------
 
   return (
     <>
       <DashboardHeader
         greeting="Good morning, Admin"
         school="lexiskidsplayschool"
-        present={count(saved?.present)}
-        total={studentCount}
+        present={formatCount(
+          saved?.present,
+        )}
+        total={studentValue}
         initials="AD"
       />
+
+      {/* ------------------------------------------
+          NET INCOME
+      ------------------------------------------- */}
 
       <NetIncomeCard
         to={{ m: "reports" }}
         month={monthLabel}
-        net={money(saved?.finance?.monthNet)}
+        net={formatMoney(
+          saved?.finance?.monthNet,
+        )}
         change="—"
-        income={money(saved?.finance?.monthIncome)}
-        expenses={money(saved?.monthExpenses)}
+        income={formatMoney(
+          saved?.finance?.monthIncome,
+        )}
+        expenses={formatMoney(
+          saved?.monthExpenses,
+        )}
         trend={[]}
       />
 
       <main className="page-content space-y-3 pt-3">
+
+        {/* ----------------------------------------
+            API STATUS
+        ----------------------------------------- */}
+
+        {hasAuthenticationError && (
+          <div
+            role="alert"
+            className="rounded-xl border border-pending/30 bg-pending-soft p-3 text-sm text-pending"
+          >
+            Authentication unavailable. Please log
+            in again to load dashboard data.
+          </div>
+        )}
+
+        {(hasStudentError || hasSummaryError) && (
+          <div
+            role="alert"
+            className="rounded-xl border border-expense/30 bg-expense-soft p-3 text-sm text-expense"
+          >
+            Unable to load some dashboard data.
+            Please check your server connection
+            and try again.
+          </div>
+        )}
+
+        {isStudentLoading && (
+          <p
+            role="status"
+            className="px-1 text-xs text-muted-foreground"
+          >
+            Loading student information...
+          </p>
+        )}
+
+        {isSummaryLoading && (
+          <p
+            role="status"
+            className="px-1 text-xs text-muted-foreground"
+          >
+            Loading dashboard summary...
+          </p>
+        )}
+
+        {/* ----------------------------------------
+            SUMMARY CARDS
+        ----------------------------------------- */}
+
         <div className="stats-grid gap-3">
-          {summary.map((s) => (
-            <SummaryCard key={s.label} {...s} value={values[s.label] ?? s.value} />
+          {summary.map((item) => (
+            <SummaryCard
+              key={item.label}
+              {...item}
+              value={
+                values[item.label] ??
+                item.value
+              }
+            />
           ))}
         </div>
 
+        {/* ----------------------------------------
+            FOLLOW-UPS AND EVENTS
+        ----------------------------------------- */}
+
         <DashboardSection>
           <div className="record-grid gap-2.5">
+
             <ListRow
-              leading={<CountBadge value={count(saved?.followUps)} tone="pending" />}
-              to={{ m: "admissions", tab: "Follow-ups" }}
+              leading={
+                <CountBadge
+                  value={formatCount(
+                    saved?.followUps,
+                  )}
+                  tone="pending"
+                />
+              }
+              to={{
+                m: "admissions",
+                tab: "Follow-ups",
+              }}
               title="Follow-ups due"
               subtitle={
                 saved?.followUps == null
                   ? demo
-                    ? "Cloud enquiries unavailable in demo"
-                    : "Saved data unavailable"
+                    ? "Demo follow-up data unavailable"
+                    : "Backend data unavailable"
                   : "Due today or overdue"
               }
             />
 
+            {/* ------------------------------------
+                NO EVENTS
+            ------------------------------------- */}
+
             {upcomingEvents.length === 0 && (
               <ListRow
-                leading={<CountBadge value="—" tone="primary" />}
+                leading={
+                  <CountBadge
+                    value="—"
+                    tone="primary"
+                  />
+                }
                 to={{ m: "calendar" }}
                 title="Upcoming events"
                 subtitle={
                   demo
-                    ? "Calendar events sync with Cloud and are unavailable in demo"
-                    : !available || events.isError
-                      ? "Backend data unavailable"
-                      : events.isPending
-                        ? "Loading events…"
-                        : "No upcoming events"
+                    ? "Cloud calendar unavailable in demo"
+                    : !available
+                      ? "Login required"
+                      : events.isError
+                        ? "Unable to load events"
+                        : events.isPending
+                          ? "Loading events..."
+                          : "No upcoming events"
                 }
               />
             )}
+
+            {/* ------------------------------------
+                UPCOMING EVENTS
+            ------------------------------------- */}
 
             {upcomingEvents.map((event) => (
               <ListRow
@@ -208,27 +636,29 @@ function DashboardView({ demo = false }: { demo?: boolean }) {
                 leading={
                   <DateBadge
                     day={event.start_date.slice(8, 10)}
-                    month={new Date(event.start_date + "T00:00:00")
-                      .toLocaleDateString("en-GB", {
-                        month: "short",
-                      })
+                    month={new Date(
+                      `${event.start_date}T00:00:00`,
+                    )
+                      .toLocaleDateString(
+                        "en-GB",
+                        {
+                          month: "short",
+                        },
+                      )
                       .toUpperCase()}
                   />
                 }
                 to={{ m: "calendar" }}
                 title={event.title}
-                subtitle={`Event · ${new Date(event.start_date + "T00:00:00").toLocaleDateString(
-                  "en-GB",
-                  {
-                    weekday: "short",
-                    day: "numeric",
-                    month: "short",
-                  },
+                subtitle={`Event · ${formatEventDate(
+                  event.start_date,
                 )}`}
               />
             ))}
+
           </div>
         </DashboardSection>
+
       </main>
     </>
   );
