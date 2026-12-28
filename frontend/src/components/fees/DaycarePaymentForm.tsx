@@ -8,13 +8,14 @@ import {
   type DaycarePaymentDetails,
 } from "@/lib/daycare-payment";
 import { useCareData } from "@/lib/daycare-store";
+import { useFeeLedger } from "@/lib/fee-store";
+import { apiFetch } from "@/lib/session";
 import { reportToday } from "@/lib/report-period";
-import { loadStudents } from "@/lib/student-store";
 
 // Daycare billing method and automatic amount calculation use saved, not draft, rates.
 export function DaycarePaymentForm({ onClose }: { onClose: () => void }) {
   const { data, update } = useCareData();
-  const [students, setStudents] = useState<ReturnType<typeof loadStudents>>([]);
+  const { students, ready: studentsReady } = useFeeLedger();
   const [studentId, setStudentId] = useState("");
   const today = reportToday();
   const [details, setDetails] = useState<DaycarePaymentDetails>({
@@ -32,10 +33,8 @@ export function DaycarePaymentForm({ onClose }: { onClose: () => void }) {
   const [requestId] = useState(() => `BILL-${crypto.randomUUID()}`);
   const [saved, setSaved] = useState(false);
   useEffect(() => {
-    const records = loadStudents().filter((s) => s.status === "Active");
-    setStudents(records);
-    setStudentId(records[0]?.id ?? "");
-  }, []);
+    if (!studentId && students.length > 0) setStudentId(students[0].id);
+  }, [studentId, students]);
   let amount = 0,
     calculationError = "";
   try {
@@ -213,21 +212,26 @@ export function DaycarePaymentForm({ onClose }: { onClose: () => void }) {
         </p>
       )}
       <PrimaryButton
-        disabled={saved || Boolean(calculationError) || amount <= 0}
+        disabled={saved || !studentsReady || !studentId || Boolean(calculationError) || amount <= 0 || !Number.isFinite(actualReceived) || actualReceived <= 0 || actualReceived > amount}
         className="w-full disabled:opacity-50"
-        onClick={() => {
+        onClick={async () => {
           try {
             const student = students.find((s) => s.id === studentId);
-            if (!student) throw new Error("Select a student.");
-            update((latest) =>
-              addDaycarePayment(latest, student, details, actualReceived, method, requestId),
-            );
+            if (!student) throw new Error("Select a valid backend student.");
+            const billingDate = details.method === "Monthly" ? `${details.month}-01` : details.date;
+            // Validate the local billing rules before recording an irreversible server transaction.
+            addDaycarePayment(data, student, details, actualReceived, method, requestId);
+            const response = await apiFetch("/api/service-payments", {
+              method: "POST",
+              body: JSON.stringify({ serviceType: "DAYCARE", studentId: Number(student.id), amount: actualReceived, paymentDate: `${billingDate}T12:00:00`, paymentMethod: method, receiptNumber: requestId, description: `Daycare ${details.method} billing · ${billingDate}` }),
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(result.message || `Payment save failed (${response.status}).`);
+            update((latest) => addDaycarePayment(latest, student, details, actualReceived, method, requestId));
             setSaved(true);
-            toast.success("Daycare payment saved successfully.");
+            toast.success("Daycare payment saved to the server.");
             onClose();
-          } catch (e) {
-            setError(e instanceof Error ? e.message : "Unable to save payment.");
-          }
+          } catch (e) { setError(e instanceof Error ? e.message : "Unable to save payment."); }
         }}
       >
         Save Payment
