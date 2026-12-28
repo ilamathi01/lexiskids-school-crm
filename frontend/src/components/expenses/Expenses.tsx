@@ -1,6 +1,6 @@
 
 import { useEffect, useState } from "react";
-import { Download, Paperclip, Trash2, Upload } from "lucide-react";
+import { Download, Pencil, Paperclip, Trash2, Upload } from "lucide-react";
 import {
   Card,
   Chip,
@@ -18,12 +18,14 @@ import {
   saveExpenses,
   fetchExpenses,
   createExpense,
+  updateExpense,
   deleteExpense,
 } from "@/lib/expense-store";
 import {
   billKind,
   getExpenseBillUrl,
   uploadExpenseBill,
+  deleteExpenseBill,
 } from "@/lib/expense-attachments";
 
 const EXPENSES_UPDATED_EVENT = "lexis-expenses-updated";
@@ -36,6 +38,7 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<Expense | null>(null);
   const [viewing, setViewing] = useState<Expense | null>(null);
   const [deleting, setDeleting] = useState<Expense | null>(null);
   const [cat, setCat] = useState("All");
@@ -101,24 +104,28 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
 
     try {
       if (demo) {
-        const next = [expense, ...list];
-
+        const next = expense.id.startsWith("demo-") && list.some((item) => item.id === expense.id)
+          ? list.map((item) => item.id === expense.id ? expense : item)
+          : [expense, ...list];
         saveExpenses(next);
         setList(next);
       } else {
-        const saved = await createExpense(expense);
-
-        setList((current) => [saved, ...current]);
+        const saved = expense.id ? await updateExpense(expense) : await createExpense(expense);
+        setList((current) => expense.id
+          ? current.map((item) => item.id === saved.id ? saved : item)
+          : [saved, ...current]);
       }
 
       window.dispatchEvent(new Event(EXPENSES_UPDATED_EVENT));
       setAdding(false);
+      setEditing(null);
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
           : "Could not save expense.",
       );
+      throw err;
     } finally {
       setSaving(false);
     }
@@ -286,6 +293,16 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
 
                     <button
                       type="button"
+                      onClick={() => setEditing(expense)}
+                      disabled={saving}
+                      aria-label={`Edit expense ${expense.description || expense.category}`}
+                      className="grid h-7 w-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-primary-soft hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => setDeleting(expense)}
                       disabled={saving}
                       aria-label={`Delete expense ${expense.description || expense.category}`}
@@ -315,6 +332,16 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
         />
       )}
 
+      {editing && (
+        <ExpenseForm
+          demo={demo}
+          initialExpense={editing}
+          onClose={() => setEditing(null)}
+          onSave={addExpense}
+          saving={saving}
+        />
+      )}
+
       {viewing && (
         <BillPreview
           expense={viewing}
@@ -332,9 +359,7 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
             <strong>
               {deleting.description || deleting.category}
             </strong>
-            ? This removes the expense and its bill reference from the
-            saved list. The uploaded bill file itself is not deleted
-            from storage.
+            ? This removes the expense and its attached bill from the saved list.
           </p>
 
           <div className="flex gap-2">
@@ -471,20 +496,22 @@ function ExpenseForm({
   onClose,
   onSave,
   saving,
+  initialExpense,
 }: {
   demo: boolean;
   onClose: () => void;
   onSave: (expense: Expense) => Promise<void>;
   saving: boolean;
+  initialExpense?: Expense;
 }) {
   const [f, setF] = useState({
-    date: todayIso(),
-    category: "Stationery",
-    amount: "",
-    description: "",
-    vendor: "",
-    method: "UPI",
-    notes: "",
+    date: initialExpense?.date ?? todayIso(),
+    category: initialExpense?.category ?? "Stationery",
+    amount: initialExpense ? String(initialExpense.amount) : "",
+    description: initialExpense?.description ?? "",
+    vendor: initialExpense?.vendor ?? "",
+    method: initialExpense?.method ?? "UPI",
+    notes: initialExpense?.notes ?? "",
   });
 
   const [bill, setBill] = useState<File | null>(null);
@@ -505,28 +532,33 @@ function ExpenseForm({
     if (!amt || saving) return;
 
     setError("");
+    let newlyUploadedPath = "";
 
     try {
-      let billPath = "";
-      let billName = "";
+      let billPath = initialExpense?.billPath ?? "";
+      let billName = initialExpense?.billName ?? "";
 
       if (bill && !demo) {
-        billPath = await uploadExpenseBill("pending", bill);
+        newlyUploadedPath = await uploadExpenseBill("pending", bill);
+        billPath = newlyUploadedPath;
         billName = bill.name;
       }
 
       const expense: Expense = {
         ...f,
         amount: amt,
-        id: demo
+        id: initialExpense?.id ?? (demo
           ? `demo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-          : "",
+          : ""),
         billPath,
         billName,
       };
 
       await onSave(expense);
     } catch (err) {
+      if (newlyUploadedPath) {
+        try { await deleteExpenseBill(newlyUploadedPath); } catch { /* retain original save error */ }
+      }
       setError(
         err instanceof Error
           ? err.message
@@ -536,7 +568,7 @@ function ExpenseForm({
   };
 
   return (
-    <Sheet title="Add Expense" onClose={onClose}>
+    <Sheet title={initialExpense ? "Edit Expense" : "Add Expense"} onClose={onClose}>
       <div className="grid grid-cols-2 gap-2">
         <Field t="Amount (₹) *">
           <input
@@ -648,7 +680,7 @@ function ExpenseForm({
         disabled={!amt || saving}
         onClick={() => void save()}
       >
-        {saving ? "Saving…" : "Save Expense"}
+        {saving ? "Saving…" : initialExpense ? "Update Expense" : "Save Expense"}
       </PrimaryButton>
     </Sheet>
   );
