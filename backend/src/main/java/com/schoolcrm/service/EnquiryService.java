@@ -60,6 +60,7 @@ public class EnquiryService {
         enquiry.setFollowUpDone(done);
         Enquiry saved = repository.save(enquiry);
         if (done && !wasDone) recordFollowUpEvent(saved, "COMPLETED");
+        if (!done && wasDone) recordFollowUpEvent(saved, "REOPENED");
         return saved;
     }
 
@@ -96,7 +97,9 @@ public class EnquiryService {
         Enquiry saved = repository.save(enquiry);
         if (saved.getNextFollowUpDate() != null
                 && !saved.getNextFollowUpDate().equals(previousFollowUpDate)) {
-            recordFollowUpEvent(saved, "RESCHEDULED");
+            recordFollowUpEvent(saved, previousFollowUpDate == null ? "SCHEDULED" : "RESCHEDULED");
+        } else if (previousFollowUpDate != null && saved.getNextFollowUpDate() == null) {
+            recordFollowUpEvent(saved, "CANCELLED");
         }
         if (saved.isFollowUpDone() && !previousFollowUpDone) {
             recordFollowUpEvent(saved, "COMPLETED");
