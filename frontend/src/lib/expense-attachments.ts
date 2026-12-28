@@ -38,3 +38,10 @@ export function billKind(fileName: string): "image" | "pdf" | "other" {
 }
 
 export { safeFileName };
+
+/** Delete an uploaded bill that is no longer referenced by an expense. */
+export async function deleteExpenseBill(path: string): Promise<void> {
+  if (!path) return;
+  const response = await apiFetch(`/api/expenses/attachments/${encodeURIComponent(path)}`, { method: "DELETE" });
+  if (!response.ok && response.status !== 404) throw new Error(`Attachment cleanup failed (${response.status}).`);
+}
