@@ -32,6 +32,43 @@ type AttendanceSummary = {
   statusCounts?: Record<string, Numeric>;
 };
 
+type AdmissionStudent = {
+  id?: number | string;
+  studentName?: string | null;
+  className?: string | null;
+  joiningDate?: string | null;
+  admissionNumber?: string | null;
+  status?: string | null;
+};
+
+type AdmissionsReport = {
+  admissionCount?: Numeric;
+  classCounts?: Record<string, Numeric>;
+  statusCounts?: Record<string, Numeric>;
+  students?: AdmissionStudent[];
+};
+
+type EnquiryCountReport = {
+  enquiryCount?: Numeric;
+  sourceCounts?: Record<string, Numeric>;
+  stageCounts?: Record<string, Numeric>;
+};
+
+type FollowUpItem = {
+  id?: number | string;
+  child?: string | null;
+  parent?: string | null;
+  phone?: string | null;
+  stage?: string | null;
+  nextFollowUp?: string | null;
+  followUpDone?: boolean;
+};
+
+type FollowUpReport = {
+  pendingFollowUpCount?: Numeric;
+  followUps?: FollowUpItem[];
+};
+
 type FeePayment = {
   id?: number | string;
   amount?: Numeric;
@@ -366,6 +403,54 @@ export function ReportsModule() {
     retry: false,
   });
 
+  const admissionsQuery = useQuery({
+    queryKey: ["reports", "admissions", startDate, endDate],
+    queryFn: ({ signal }) =>
+      getJson<AdmissionsReport>(
+        `/api/reports/admissions?${rangeQuery}`,
+        signal,
+      ),
+    enabled: canViewFinancialReports,
+    staleTime: 30_000,
+    retry: false,
+  });
+
+  const enquirySourcesQuery = useQuery({
+    queryKey: ["reports", "enquiry-sources", startDate, endDate],
+    queryFn: ({ signal }) =>
+      getJson<EnquiryCountReport>(
+        `/api/reports/enquiries/sources?${rangeQuery}`,
+        signal,
+      ),
+    enabled: canViewFinancialReports,
+    staleTime: 30_000,
+    retry: false,
+  });
+
+  const enquiryStagesQuery = useQuery({
+    queryKey: ["reports", "enquiry-stages", startDate, endDate],
+    queryFn: ({ signal }) =>
+      getJson<EnquiryCountReport>(
+        `/api/reports/enquiries/stages?${rangeQuery}`,
+        signal,
+      ),
+    enabled: canViewFinancialReports,
+    staleTime: 30_000,
+    retry: false,
+  });
+
+  const followUpsQuery = useQuery({
+    queryKey: ["reports", "follow-ups", startDate, endDate],
+    queryFn: ({ signal }) =>
+      getJson<FollowUpReport>(
+        `/api/reports/enquiries/follow-ups?${rangeQuery}`,
+        signal,
+      ),
+    enabled: canViewFinancialReports,
+    staleTime: 30_000,
+    retry: false,
+  });
+
   const summaryQuery = useQuery({
     queryKey: ["reports", "summary", startDate, endDate],
     queryFn: ({ signal }) =>
@@ -560,6 +645,97 @@ export function ReportsModule() {
               </>
             )}
           </ReportCard>
+
+          {canViewFinancialReports && (
+            <>
+              <ReportCard title={`Admissions · ${periodLabel(period)}`}>
+                {admissionsQuery.isPending ? (
+                  <Loading />
+                ) : admissionsQuery.isError ? (
+                  <QueryError error={admissionsQuery.error} />
+                ) : (
+                  <>
+                    <Stats
+                      items={[
+                        ["Admissions", displayNumber(admissionsQuery.data?.admissionCount), "primary"],
+                        ["Classes", String(Object.keys(admissionsQuery.data?.classCounts ?? {}).length), "activity"],
+                      ]}
+                    />
+                    <Bars
+                      rows={Object.entries(admissionsQuery.data?.classCounts ?? {})
+                        .map(([label, count]) => [label, asNumber(count)] as [string, number])}
+                    />
+                    {(admissionsQuery.data?.students ?? []).length > 0 && (
+                      <div className="max-h-48 overflow-y-auto">
+                        {(admissionsQuery.data?.students ?? []).map((student, index) => (
+                          <div key={student.id ?? `${student.admissionNumber}-${index}`} className="border-t border-border py-2 first:border-0">
+                            <p className="text-xs font-semibold text-ink">{student.studentName || "Unnamed student"}</p>
+                            <p className="text-[11px] text-muted-foreground">
+                              {[student.admissionNumber, student.className, student.joiningDate, student.status].filter(Boolean).join(" · ")}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </ReportCard>
+
+              <ReportCard title={`Enquiry sources · ${periodLabel(period)}`}>
+                {enquirySourcesQuery.isPending ? (
+                  <Loading />
+                ) : enquirySourcesQuery.isError ? (
+                  <QueryError error={enquirySourcesQuery.error} />
+                ) : (
+                  <>
+                    <Stats items={[["Enquiries", displayNumber(enquirySourcesQuery.data?.enquiryCount), "primary"]]} />
+                    <Bars rows={Object.entries(enquirySourcesQuery.data?.sourceCounts ?? {})
+                      .map(([label, count]) => [label, asNumber(count)] as [string, number])} />
+                  </>
+                )}
+              </ReportCard>
+
+              <ReportCard title={`Enquiry pipeline · ${periodLabel(period)}`}>
+                {enquiryStagesQuery.isPending ? (
+                  <Loading />
+                ) : enquiryStagesQuery.isError ? (
+                  <QueryError error={enquiryStagesQuery.error} />
+                ) : (
+                  <>
+                    <Stats items={[["Enquiries", displayNumber(enquiryStagesQuery.data?.enquiryCount), "primary"]]} />
+                    <Bars rows={Object.entries(enquiryStagesQuery.data?.stageCounts ?? {})
+                      .map(([label, count]) => [label, asNumber(count)] as [string, number])} />
+                  </>
+                )}
+              </ReportCard>
+
+              <ReportCard title={`Scheduled follow-ups · ${periodLabel(period)}`}>
+                {followUpsQuery.isPending ? (
+                  <Loading />
+                ) : followUpsQuery.isError ? (
+                  <QueryError error={followUpsQuery.error} />
+                ) : (
+                  <>
+                    <Stats items={[["Pending follow-ups", displayNumber(followUpsQuery.data?.pendingFollowUpCount), "pending"]]} />
+                    {(followUpsQuery.data?.followUps ?? []).length === 0 ? (
+                      <Empty />
+                    ) : (
+                      <div className="max-h-64 overflow-y-auto">
+                        {(followUpsQuery.data?.followUps ?? []).map((item, index) => (
+                          <div key={item.id ?? index} className="border-t border-border py-2 first:border-0">
+                            <p className="text-xs font-semibold text-ink">{item.child || "Unnamed enquiry"}</p>
+                            <p className="text-[11px] text-muted-foreground">
+                              {[item.parent, item.phone, item.stage, item.nextFollowUp].filter(Boolean).join(" · ")}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </ReportCard>
+            </>
+          )}
 
           {canViewFinancialReports && (
             <>
@@ -789,14 +965,9 @@ export function ReportsModule() {
           )}
         </div>
 
-        <ReportCard title="Reports not currently exposed by the backend">
+        <ReportCard title="Data not available for live revenue reporting">
           <p className="text-[11px] leading-5 text-muted-foreground">
-            Student joining history, enquiry sources and stages, admission
-            pipeline, follow-up history, daycare billing, and extra-curricular
-            revenue sharing are not included here because the current
-            `/api/reports/**` endpoints do not provide those datasets. They
-            should be added as dedicated backend report endpoints before being
-            shown as live reports.
+            Daycare billing and extra-curricular revenue sharing are not shown as revenue reports because this project currently stores daycare package prices and student activity selections, but does not contain dedicated daycare or activity payment transactions. A revenue figure cannot be calculated reliably until those transactions are recorded in the database. Follow-up completion history is also unavailable; this report shows the current scheduled follow-up queue only.
           </p>
         </ReportCard>
       </div>
