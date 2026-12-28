@@ -1,7 +1,12 @@
+
 package com.schoolcrm.controller;
 
+import com.schoolcrm.dto.DashboardSummaryDTO;
 import com.schoolcrm.service.DashboardService;
+
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
+
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -15,31 +20,66 @@ public class DashboardController {
 
     private final DashboardService dashboardService;
 
-    public DashboardController(DashboardService dashboardService) {
+    public DashboardController(
+        DashboardService dashboardService
+    ) {
         this.dashboardService = dashboardService;
     }
 
     @GetMapping("/summary")
-    public Map<String, Object> getDashboardSummary(Authentication authentication) {
-        Map<String, Object> summary = dashboardService.getDashboardSummary();
-        String role = authentication.getAuthorities().stream()
-                .map(authority -> authority.getAuthority().replaceFirst("^ROLE_", ""))
-                .filter(value -> value.equals("ADMIN") || value.equals("TEACHER") || value.equals("OFFICE"))
-                .findFirst()
-                .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Role is not allowed"));
+    public Map<String, Object> getDashboardSummary(
+        Authentication authentication
+    ) {
 
-        if ("ADMIN".equals(role)) return summary;
-
-        Map<String, Object> safeSummary = new LinkedHashMap<>();
-        safeSummary.put("date", summary.get("date"));
-        if ("TEACHER".equals(role)) {
-            safeSummary.put("totalStudents", summary.get("totalStudents"));
-            return safeSummary;
+        if (authentication == null || !authentication.isAuthenticated()) {
+            throw new AccessDeniedException("Authentication required");
         }
-        safeSummary.put("totalEnquiries", summary.get("totalEnquiries"));
-        safeSummary.put("totalFeeRecords", summary.get("totalFeeRecords"));
-        safeSummary.put("totalPendingFees", summary.get("totalPendingFees"));
-        safeSummary.put("monthlyFeeCollections", summary.get("monthlyFeeCollections"));
-        return safeSummary;
+
+        String role = authentication.getAuthorities()
+            .stream()
+            .map(authority ->
+                authority.getAuthority().replaceFirst("^ROLE_", "")
+            )
+            .filter(value ->
+                value.equals("ADMIN")
+                || value.equals("TEACHER")
+                || value.equals("OFFICE")
+            )
+            .findFirst()
+            .orElseThrow(() ->
+                new AccessDeniedException("Role is not allowed")
+            );
+
+        DashboardSummaryDTO summary =
+            dashboardService.getDashboardSummary();
+
+        Map<String, Object> response = new LinkedHashMap<>();
+
+        response.put("date", summary.date());
+
+        if ("ADMIN".equals(role)) {
+
+            response.put("totalStudents", summary.totalStudents());
+            response.put("totalStaff", summary.totalStaff());
+            response.put("totalEnquiries", summary.totalEnquiries());
+            response.put("totalFeeRecords", summary.totalFeeRecords());
+            response.put("totalPendingFees", summary.totalPendingFees());
+            response.put("monthlyFeeCollections", summary.monthlyFeeCollections());
+            response.put("monthlyExpenses", summary.monthlyExpenses());
+            response.put("monthlyBalance", summary.monthlyBalance());
+
+        } else if ("TEACHER".equals(role)) {
+
+            response.put("totalStudents", summary.totalStudents());
+
+        } else if ("OFFICE".equals(role)) {
+
+            response.put("totalEnquiries", summary.totalEnquiries());
+            response.put("totalFeeRecords", summary.totalFeeRecords());
+            response.put("totalPendingFees", summary.totalPendingFees());
+            response.put("monthlyFeeCollections", summary.monthlyFeeCollections());
+        }
+
+        return response;
     }
 }
