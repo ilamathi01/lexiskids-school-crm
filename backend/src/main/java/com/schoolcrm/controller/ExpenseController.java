@@ -3,6 +3,7 @@ package com.schoolcrm.controller;
 
 import com.schoolcrm.entity.Expense;
 import com.schoolcrm.service.ExpenseService;
+import com.schoolcrm.service.ReportEventPublisher;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -16,9 +17,11 @@ import java.util.List;
 public class ExpenseController {
 
     private final ExpenseService expenseService;
+    private final ReportEventPublisher events;
 
-    public ExpenseController(ExpenseService expenseService) {
+    public ExpenseController(ExpenseService expenseService, ReportEventPublisher events) {
         this.expenseService = expenseService;
+        this.events = events;
     }
 
     @GetMapping
@@ -66,19 +69,24 @@ public class ExpenseController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Expense create(@RequestBody Expense expense) {
-        return expenseService.createExpense(expense);
+        Expense saved = expenseService.createExpense(expense);
+        events.publish();
+        return saved;
     }
 
     @PutMapping("/{id}")
     public Expense update(
             @PathVariable Long id,
             @RequestBody Expense expense) {
-        return expenseService.updateExpense(id, expense);
+        Expense saved = expenseService.updateExpense(id, expense);
+        events.publish();
+        return saved;
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {
         expenseService.deleteExpense(id);
+        events.publish();
     }
 }
