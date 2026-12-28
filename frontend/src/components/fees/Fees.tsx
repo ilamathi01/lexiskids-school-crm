@@ -171,6 +171,9 @@ function SchoolFees() {
   const [paying, setPaying] = useState<BackendFee | null>(null);
   const [newFee, setNewFee] = useState({ studentId: "", feeType: "Term 1", totalAmount: "", dueDate: "" });
   const [paymentAmount, setPaymentAmount] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<"Cash" | "UPI" | "Bank Transfer" | "Cheque" | "Card">("UPI");
+  const [paymentDate, setPaymentDate] = useState(reportToday());
+  const [receiptNumber, setReceiptNumber] = useState("");
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
   const feesQuery = useQuery({
@@ -190,6 +193,28 @@ function SchoolFees() {
       const body = await response.json().catch(() => null);
       if (!response.ok || !Array.isArray(body)) throw new Error(`Unable to load students (${response.status}).`);
       return body as BackendFeeStudent[];
+    },
+  });
+  type FeeReceipt = {
+    id: number;
+    feeId: number;
+    studentId: number;
+    amount: number;
+    paymentDate: string;
+    paymentMethod: string;
+    receiptNumber: string;
+    notes?: string | null;
+  };
+  const receiptsQuery = useQuery({
+    queryKey: ["school-fee-receipts", paying?.id],
+    enabled: Boolean(paying?.id),
+    queryFn: async ({ signal }) => {
+      const response = await apiFetch(`/api/fees/${paying!.id}/payments`, { signal });
+      const body = await response.json().catch(() => null);
+      if (!response.ok || !Array.isArray(body)) {
+        throw new Error(`Unable to load fee receipts (${response.status}).`);
+      }
+      return body as FeeReceipt[];
     },
   });
   const students = studentsQuery.data ?? [];
@@ -225,14 +250,25 @@ function SchoolFees() {
     if (!Number.isFinite(amount) || amount <= 0 || amount > due) { setFormError("Enter a payment amount within the outstanding balance."); return; }
     setBusy(true); setFormError("");
     try {
-      const paidAmount = Number(paying.paidAmount || 0) + amount;
-      const response = await apiFetch(`/api/fees/${paying.id}`, { method: "PUT", body: JSON.stringify({
-        ...paying, paidAmount, status: paidAmount + Number(paying.discount || 0) >= Number(paying.totalAmount) ? "Paid" : "Partial",
-      }) });
+      const response = await apiFetch(`/api/fees/${paying.id}/payments`, {
+        method: "POST",
+        body: JSON.stringify({
+          amount,
+          paymentMethod,
+          paymentDate: `${paymentDate}T12:00:00`,
+          receiptNumber,
+          notes: null,
+        }),
+      });
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.message || `Payment update failed (${response.status}).`);
-      setPaying(null); setPaymentAmount(""); await refresh(); toast.success("Fee balance updated in the school database.");
-    } catch (error) { setFormError(error instanceof Error ? error.message : "Unable to update fee balance."); }
+      if (!response.ok) throw new Error(body.message || `Payment save failed (${response.status}).`);
+      setPaying(null);
+      setPaymentAmount("");
+      setReceiptNumber("");
+      await refresh();
+      await queryClient.invalidateQueries({ queryKey: ["school-fee-receipts", paying.id] });
+      toast.success(`Payment saved. Receipt: ${body.receiptNumber ?? receiptNumber}`);
+    } catch (error) { setFormError(error instanceof Error ? error.message : "Unable to save payment."); }
     finally { setBusy(false); }
   };
 
@@ -256,7 +292,7 @@ function SchoolFees() {
         return <Card key={fee.id} className="flex items-center gap-3 p-3">
           <Avatar name={names.get(fee.studentId) ?? `Student ${fee.studentId}`} size={40} />
           <div className="min-w-0 flex-1"><p className="truncate text-[13px] font-bold text-ink">{names.get(fee.studentId) ?? `Student #${fee.studentId}`}</p><p className="text-[11px] text-muted-foreground">{fee.feeType} · Paid {inr(paid)} / {inr(total)} · Due {fee.dueDate || "—"}</p><p className="text-[11px] text-muted-foreground">Balance {inr(due)} · {status}</p></div>
-          <PrimaryButton disabled={due <= 0} onClick={() => { setPaying(fee); setPaymentAmount(String(due)); setFormError(""); }}>Record payment</PrimaryButton>
+          <PrimaryButton disabled={due <= 0} onClick={() => { setPaying(fee); setPaymentAmount(String(due)); setPaymentDate(reportToday()); setReceiptNumber(`FEE-${crypto.randomUUID()}`); setFormError(""); }}>Record payment</PrimaryButton>
         </Card>;
       })}
       {rows.length === 0 && <p className="py-6 text-center text-[13px] text-muted-foreground">No database fee records found. Create a fee record to begin.</p>}
@@ -273,9 +309,18 @@ function SchoolFees() {
       <p className="text-sm text-muted-foreground">{names.get(paying.studentId) ?? `Student #${paying.studentId}`} · {paying.feeType}</p>
       <p className="text-sm">Outstanding: <b>{inr(Math.max(0, Number(paying.totalAmount) - Number(paying.discount || 0) - Number(paying.paidAmount || 0)))}</b></p>
       <Label t="Amount received (₹)"><input className={field} inputMode="decimal" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} /></Label>
-      <p className="text-xs text-muted-foreground">This updates the fee's paid balance in the backend. A separate payment transaction/receipt ledger is not exposed by the current Fee API.</p>
+      <Label t="Payment method"><select className={field} value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value as typeof paymentMethod)}>{["Cash", "UPI", "Bank Transfer", "Cheque", "Card"].map((method) => <option key={method}>{method}</option>)}</select></Label>
+      <Label t="Payment date"><input className={field} type="date" max={reportToday()} value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} /></Label>
+      <p className="text-xs text-muted-foreground">Receipt: {receiptNumber || "Generating…"}. Payment and fee balance are saved together on the server.</p>
+      <div className="rounded-lg border border-border p-3">
+        <p className="mb-2 text-xs font-bold text-ink">Payment history</p>
+        {receiptsQuery.isPending ? <p className="text-xs text-muted-foreground">Loading receipts…</p>
+          : receiptsQuery.isError ? <p role="alert" className="text-xs text-destructive">{receiptsQuery.error instanceof Error ? receiptsQuery.error.message : "Unable to load receipts."}</p>
+          : (receiptsQuery.data ?? []).length === 0 ? <p className="text-xs text-muted-foreground">No payments recorded yet.</p>
+          : <div className="space-y-2">{(receiptsQuery.data ?? []).map((receipt) => <div key={receipt.id} className="flex items-center justify-between gap-3 text-xs"><div className="min-w-0"><p className="truncate font-semibold text-ink">{receipt.receiptNumber}</p><p className="text-muted-foreground">{receipt.paymentMethod} · {String(receipt.paymentDate).slice(0, 10)}</p></div><p className="shrink-0 font-bold text-ink">{inr(Number(receipt.amount))}</p></div>)}</div>}
+      </div>
       {formError && <p role="alert" className="text-xs text-destructive">{formError}</p>}
-      <PrimaryButton className="w-full" disabled={busy} onClick={() => void savePayment()}>{busy ? "Saving…" : "Save payment"}</PrimaryButton>
+      <PrimaryButton className="w-full" disabled={busy || !receiptNumber || !paymentDate || !paymentAmount} onClick={() => void savePayment()}>{busy ? "Saving…" : "Save payment"}</PrimaryButton>
     </Sheet>}
   </>;
 }
