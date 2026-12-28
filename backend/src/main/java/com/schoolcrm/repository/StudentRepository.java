@@ -54,6 +54,11 @@ public interface StudentRepository
     """)
     List<Student> searchStudents(@Param("keyword") String keyword);
 
+    // Reports: admissions within an inclusive date range.
+    List<Student> findByJoiningDateBetweenOrderByJoiningDateDesc(
+        LocalDate startDate, LocalDate endDate
+    );
+
     // Dashboard: Count students by status
     long countByStatusIgnoreCase(String status);
 
