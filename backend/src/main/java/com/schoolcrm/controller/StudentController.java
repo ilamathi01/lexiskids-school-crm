@@ -4,6 +4,7 @@ package com.schoolcrm.controller;
 import com.schoolcrm.dto.StudentRequest;
 import com.schoolcrm.dto.StudentResponse;
 import com.schoolcrm.service.StudentService;
+import com.schoolcrm.service.ReportEventPublisher;
 
 import jakarta.validation.Valid;
 
@@ -19,9 +20,11 @@ import java.util.List;
 public class StudentController {
 
     private final StudentService studentService;
+    private final ReportEventPublisher events;
 
-    public StudentController(StudentService studentService) {
+    public StudentController(StudentService studentService, ReportEventPublisher events) {
         this.studentService = studentService;
+        this.events = events;
     }
 
     @GetMapping
@@ -49,9 +52,8 @@ public class StudentController {
     public ResponseEntity<StudentResponse> createStudent(
             @Valid @RequestBody StudentRequest request
     ) {
-        StudentResponse created =
-                studentService.createStudent(request);
-
+        StudentResponse created = studentService.createStudent(request);
+        events.publish();
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
@@ -60,9 +62,9 @@ public class StudentController {
             @PathVariable Long id,
             @Valid @RequestBody StudentRequest request
     ) {
-        return ResponseEntity.ok(
-                studentService.updateStudent(id, request)
-        );
+        StudentResponse updated = studentService.updateStudent(id, request);
+        events.publish();
+        return ResponseEntity.ok(updated);
     }
 
     @DeleteMapping("/{id}")
@@ -70,11 +72,14 @@ public class StudentController {
             @PathVariable Long id
     ) {
         studentService.deleteStudent(id);
+        events.publish();
         return ResponseEntity.noContent().build();
     }
 
     @PatchMapping("/{id}/archive")
     public ResponseEntity<StudentResponse> archiveStudent(@PathVariable Long id) {
-        return ResponseEntity.ok(studentService.archiveStudent(id));
+        StudentResponse archived = studentService.archiveStudent(id);
+        events.publish();
+        return ResponseEntity.ok(archived);
     }
 }
