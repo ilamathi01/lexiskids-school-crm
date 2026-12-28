@@ -347,7 +347,7 @@ export async function fetchDemoSummary(
   );
 
   const expenses = loadExpenses();
-  const attendance = loadAttendance();
+  const attendance = await loadAttendance();
   const care = loadCareData();
   const enquiries = await loadEnquiries();
 
