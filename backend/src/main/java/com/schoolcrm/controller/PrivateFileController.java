@@ -6,6 +6,9 @@ import java.util.Map;
 import com.schoolcrm.service.PrivateFileService;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -38,6 +41,12 @@ public class PrivateFileController {
     public Map<String, String> uploadExpense(Authentication authentication, @RequestPart("file") MultipartFile file)
             throws IOException {
         return Map.of("id", service.upload(authentication.getName(), "expense", false, file));
+    }
+
+    @DeleteMapping("/api/expenses/attachments/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteExpense(Authentication authentication, @PathVariable String id) {
+        service.deleteOwned(authentication.getName(), "expense", id);
     }
 
     @GetMapping("/api/expenses/attachments/{id}/url")
