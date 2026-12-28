@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   appendPayment,
   buildFees,
   useFeeLedger,
+  type FeeStudent,
   schoolShare,
   activityMonths,
   type SavedActivity,
 } from "@/lib/fee-store";
 import { reportToday } from "@/lib/report-period";
+import { apiFetch } from "@/lib/session";
 import { toast } from "sonner";
 import { ChevronRight, X, Receipt } from "lucide-react";
 import { Avatar, Card, Chip, PageHeader, PrimaryButton } from "@/components/shell/ui";
@@ -818,137 +821,74 @@ function DaycareBilling() {
 ===================================================== */
 
 function ExtraCurricular() {
-  const { owner, students, ledger, ready } = useFeeLedger();
-  const payments = ledger?.activities ?? [];
+  const { owner, students } = useFeeLedger();
+  const queryClient = useQueryClient();
   const months = activityMonths();
-
   const [share, setShare] = useState(60);
-
   const [month, setMonth] = useState(months[12] ?? "");
-
   const [act, setAct] = useState<string>("All");
-
   const [adding, setAdding] = useState(false);
 
-  const list = payments.filter((p) => p.month === month && (act === "All" || p.activity === act));
-
-  const total = list.reduce((a, p) => a + p.amount, 0);
-
-  const getShare = (activity: string) => (activity === "Drawing" ? 70 : share);
-
-  const t = (p: SavedActivity) => p.amount - schoolShare(p);
+  const monthDate = new Date(`${month} 1`);
+  const monthStart = Number.isNaN(monthDate.getTime()) ? "" : `${monthDate.getFullYear()}-${String(monthDate.getMonth() + 1).padStart(2, "0")}-01`;
+  const monthEnd = Number.isNaN(monthDate.getTime()) ? "" : `${monthDate.getFullYear()}-${String(monthDate.getMonth() + 1).padStart(2, "0")}-${String(new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0).getDate()).padStart(2, "0")}`;
+  type LiveActivityPayment = { id: number; studentId: number; amount: number; paymentDate: string; paymentMethod: string; receiptNumber?: string; description?: string; schoolShareAmount: number; providerShareAmount: number };
+  type LiveActivityReport = { totalCollection: number; schoolShareTotal: number; providerShareTotal: number; payments: LiveActivityPayment[] };
+  const reportQuery = useQuery({
+    queryKey: ["reports", "service-payments", "EXTRA_CURRICULAR", monthStart, monthEnd],
+    enabled: Boolean(owner && monthStart && monthEnd),
+    staleTime: 30_000,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const response = await apiFetch(`/api/reports/service-payments?serviceType=EXTRA_CURRICULAR&startDate=${monthStart}&endDate=${monthEnd}`, { signal });
+      if (!response.ok) throw new Error(`Unable to load activity payments (${response.status}).`);
+      return await response.json() as LiveActivityReport;
+    },
+  });
+  const list = (reportQuery.data?.payments ?? []).filter((payment) => act === "All" || (payment.description ?? "").startsWith(act));
+  const total = act === "All" ? Number(reportQuery.data?.totalCollection ?? 0) : list.reduce((sum, payment) => sum + payment.amount, 0);
+  const providerTotal = act === "All" ? Number(reportQuery.data?.providerShareTotal ?? 0) : list.reduce((sum, payment) => sum + payment.providerShareAmount, 0);
+  const schoolTotal = act === "All" ? Number(reportQuery.data?.schoolShareTotal ?? 0) : list.reduce((sum, payment) => sum + payment.schoolShareAmount, 0);
 
   return (
     <>
       <Card className="p-3">
         <div className="flex items-center justify-between">
           <p className="text-[12px] font-bold text-ink">Revenue sharing</p>
-
-          <p className="text-[11px] text-muted-foreground">
-            Other Activities: Teacher {share}% · School {100 - share}%{" · "}
-            Drawing: Teacher 70% · School 30%
-          </p>
+          <p className="text-[11px] text-muted-foreground">New payments use the selected provider share. Drawing: Provider 70% · School 30%.</p>
         </div>
-
-        <input
-          type="range"
-          min={0}
-          max={100}
-          step={5}
-          value={share}
-          onChange={(e) => setShare(Number(e.target.value))}
-          aria-label="Teacher share percentage"
-          className="mt-2 h-8 w-full accent-primary"
-        />
-
+        <input type="range" min={0} max={100} step={5} value={share} onChange={(e) => setShare(Number(e.target.value))} aria-label="Provider share percentage" className="mt-2 h-8 w-full accent-primary" />
         <div className="mt-2 grid grid-cols-3 gap-2">
           <Stat label="Collected" value={inr(total)} cls="bg-primary-soft text-primary" />
-
-          <Stat
-            label="Teacher"
-            value={inr(list.reduce((sum, p) => sum + t(p), 0))}
-            cls="bg-activity-soft text-activity"
-          />
-
-          <Stat
-            label="School"
-            value={inr(list.reduce((sum, p) => sum + p.amount - t(p), 0))}
-            cls="bg-income-soft text-income"
-          />
+          <Stat label="Provider" value={inr(providerTotal)} cls="bg-activity-soft text-activity" />
+          <Stat label="School" value={inr(schoolTotal)} cls="bg-income-soft text-income" />
         </div>
       </Card>
-
       <div className="action-row gap-2">
-        <select
-          className={field}
-          value={month}
-          onChange={(e) => setMonth(e.target.value)}
-          aria-label="Month"
-        >
-          {months.map((m) => (
-            <option key={m}>{m}</option>
-          ))}
+        <select className={field} value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
+          {months.map((m) => <option key={m}>{m}</option>)}
         </select>
-
-        <PrimaryButton onClick={() => setAdding(true)} className="shrink-0">
-          Add Activity Payment
-        </PrimaryButton>
+        <PrimaryButton onClick={() => setAdding(true)} className="shrink-0">Add Activity Payment</PrimaryButton>
       </div>
-
       <div className="filter-strip flex gap-2 overflow-x-auto">
-        {["All", ...activities].map((a) => (
-          <Chip key={a} active={act === a} onClick={() => setAct(a)}>
-            {a}
-          </Chip>
-        ))}
+        {["All", ...activities].map((a) => <Chip key={a} active={act === a} onClick={() => setAct(a)}>{a}</Chip>)}
       </div>
-
-      <div className="record-grid gap-2.5">
-        {list.map((p) => (
-          <Card key={p.id} className="flex items-center gap-3 p-3">
-            <Avatar name={p.studentName} size={36} />
-
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-bold text-ink">{p.studentName}</p>
-
-              <p className="truncate text-[11px] text-muted-foreground">
-                {p.activity} · Teacher {inr(t(p))} · School {inr(p.amount - t(p))}
-              </p>
-            </div>
-
-            <p className="shrink-0 text-[13px] font-bold text-ink">{inr(p.amount)}</p>
-          </Card>
-        ))}
-
-        {list.length === 0 && (
-          <p className="py-6 text-center text-[13px] text-muted-foreground">
-            No payments for this filter.
-          </p>
-        )}
-      </div>
-
-      {adding && (
-        <ActivityPaymentForm
-          month={month}
-          share={share}
-          names={students.map((s) => s.name)}
-          onClose={() => setAdding(false)}
-          onSave={(p) => {
-            if (!owner || !ready) {
-              toast.error("Fee data unavailable");
-              return;
-            }
-            try {
-              appendPayment(owner, p, "activities");
-            } catch (e) {
-              toast.error(e instanceof Error ? e.message : "Could not save payment");
-              return;
-            }
-            setMonth(p.month);
-            setAdding(false);
-          }}
-        />
+      {reportQuery.isPending ? <p className="py-6 text-center text-sm text-muted-foreground">Loading live payments…</p> : reportQuery.isError ? <p role="alert" className="py-6 text-center text-sm text-destructive">{reportQuery.error instanceof Error ? reportQuery.error.message : "Unable to load live payments."}</p> : (
+        <div className="record-grid gap-2.5">
+          {list.map((payment) => {
+            const student = students.find((item) => Number(item.id) === payment.studentId);
+            const studentName = student?.name ?? `Student #${payment.studentId}`;
+            const activityName = payment.description?.split(" · ")[0] || "Activity";
+            return <Card key={payment.id} className="flex items-center gap-3 p-3"><Avatar name={studentName} size={36} /><div className="min-w-0 flex-1"><p className="truncate text-[13px] font-bold text-ink">{studentName}</p><p className="truncate text-[11px] text-muted-foreground">{activityName} · Provider {inr(payment.providerShareAmount)} · School {inr(payment.schoolShareAmount)}</p></div><p className="shrink-0 text-[13px] font-bold text-ink">{inr(payment.amount)}</p></Card>;
+          })}
+          {list.length === 0 && <p className="py-6 text-center text-[13px] text-muted-foreground">No live payments for this filter.</p>}
+        </div>
       )}
+      {adding && <ActivityPaymentForm month={month} share={share} students={students} onClose={() => setAdding(false)} onSave={(payment) => {
+        setMonth(payment.month);
+        setAdding(false);
+        void queryClient.invalidateQueries({ queryKey: ["reports", "service-payments", "EXTRA_CURRICULAR"] });
+      }} />}
     </>
   );
 }
@@ -956,23 +896,20 @@ function ExtraCurricular() {
 function ActivityPaymentForm({
   month,
   share,
-  names,
+  students,
   onClose,
   onSave,
 }: {
   month: string;
   share: number;
-  names: string[];
+  students: FeeStudent[];
   onClose: () => void;
   onSave: (p: SavedActivity) => void;
 }) {
   const months = activityMonths();
-  const [f, setF] = useState({
-    studentName: names[0] ?? "",
-    activity: "Chess",
-    month,
-    amount: "",
-  });
+  const [f, setF] = useState({ studentId: students[0]?.id ?? "", activity: "Chess", month, amount: "" });
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
 
   const amt = Number(f.amount) || 0;
 
@@ -987,17 +924,10 @@ function ActivityPaymentForm({
       <Label t="Student">
         <select
           className={field}
-          value={f.studentName}
-          onChange={(e) =>
-            setF({
-              ...f,
-              studentName: e.target.value,
-            })
-          }
+          value={f.studentId}
+          onChange={(e) => setF({ ...f, studentId: e.target.value })}
         >
-          {names.map((n) => (
-            <option key={n}>{n}</option>
-          ))}
+          {students.map((student) => <option key={student.id} value={student.id}>{student.name}</option>)}
         </select>
       </Label>
 
@@ -1059,24 +989,24 @@ function ActivityPaymentForm({
         <b className="text-ink"> {inr(schoolAmount)}</b>
       </p>
 
-      <PrimaryButton
-        className="w-full"
-        onClick={() =>
-          amt > 0 &&
-          onSave({
-            id: `ap-${crypto.randomUUID()}`,
-            teacherShare: activityShare,
-            paidDate: reportToday(),
-            studentName: f.studentName,
-            activity: f.activity,
-            month: f.month,
-            amount: amt,
-            registrationAmount: amt,
-          })
-        }
-      >
-        Save
-      </PrimaryButton>
+      {formError && <p role="alert" className="text-xs text-destructive">{formError}</p>}
+      <PrimaryButton className="w-full" disabled={saving || !f.studentId || !Number.isFinite(amt) || amt <= 0} onClick={async () => {
+        const student = students.find((item) => item.id === f.studentId);
+        if (!student) { setFormError("Select a valid backend student."); return; }
+        setSaving(true); setFormError("");
+        try {
+          const [monthLabel, yearLabel] = f.month.split(" ");
+          const monthDate = new Date(`${monthLabel} 1, ${yearLabel}`);
+          if (!Number.isFinite(monthDate.getTime())) throw new Error("Invalid payment month.");
+          const paymentDate = `${monthDate.getFullYear()}-${String(monthDate.getMonth() + 1).padStart(2, "0")}-01T12:00:00`;
+          const response = await apiFetch("/api/service-payments", { method: "POST", body: JSON.stringify({ serviceType: "EXTRA_CURRICULAR", studentId: Number(student.id), amount: amt, paymentDate, paymentMethod: "Cash", receiptNumber: `ACT-${crypto.randomUUID()}`, description: `${f.activity} · ${f.month}`, schoolSharePercent: 100 - activityShare, providerSharePercent: activityShare }) });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(result.message || `Payment save failed (${response.status}).`);
+          onSave({ id: `ap-${crypto.randomUUID()}`, teacherShare: activityShare, paidDate: reportToday(), studentName: student.name, activity: f.activity, month: f.month, amount: amt, registrationAmount: amt });
+          onClose();
+        } catch (error) { setFormError(error instanceof Error ? error.message : "Unable to save payment."); }
+        finally { setSaving(false); }
+      }}>{saving ? "Saving…" : "Save"}</PrimaryButton>
     </Sheet>
   );
 }
