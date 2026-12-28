@@ -4,6 +4,7 @@ import com.schoolcrm.dto.AttendanceRequest;
 import com.schoolcrm.dto.ClassAttendanceRequest;
 import com.schoolcrm.entity.Attendance;
 import com.schoolcrm.service.AttendanceService;
+import com.schoolcrm.service.ReportEventPublisher;
 
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -17,9 +18,11 @@ import java.util.List;
 @RequestMapping("/api/attendance")
 public class AttendanceController {
     private final AttendanceService service;
+    private final ReportEventPublisher events;
 
-    public AttendanceController(AttendanceService service) {
+    public AttendanceController(AttendanceService service, ReportEventPublisher events) {
         this.service = service;
+        this.events = events;
     }
 
     @GetMapping
@@ -42,17 +45,23 @@ public class AttendanceController {
     @PostMapping("/class-register")
     public ResponseEntity<List<Attendance>> saveClassRegister(
             @Valid @RequestBody ClassAttendanceRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.saveClass(request));
+        List<Attendance> saved = service.saveClass(request);
+        events.publish();
+        return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
 
     @PostMapping
     public ResponseEntity<Attendance> create(@Valid @RequestBody AttendanceRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.save(toEntity(request)));
+        Attendance saved = service.save(toEntity(request));
+        events.publish();
+        return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
 
     @PutMapping("/{id}")
     public Attendance update(@PathVariable Long id, @Valid @RequestBody AttendanceRequest request) {
-        return service.update(id, toEntity(request));
+        Attendance saved = service.update(id, toEntity(request));
+        events.publish();
+        return saved;
     }
 
     private Attendance toEntity(AttendanceRequest request) {
@@ -70,6 +79,7 @@ public class AttendanceController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         service.delete(id);
+        events.publish();
         return ResponseEntity.noContent().build();
     }
 }
