@@ -54,6 +54,9 @@ public interface StudentRepository
     """)
     List<Student> searchStudents(@Param("keyword") String keyword);
 
+    // Dashboard: Count students by status
+    long countByStatusIgnoreCase(String status);
+
     // Dashboard: Current month admissions
     @Query("""
         SELECT COUNT(s)
