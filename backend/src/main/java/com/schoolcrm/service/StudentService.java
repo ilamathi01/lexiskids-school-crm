@@ -69,7 +69,23 @@ public class StudentService {
         validateRequest(request, false);
 
         Student student = findStudent(id);
-        Parent parent = resolveParent(request);
+        Parent parent;
+        if (request.getParentDetails() != null) {
+            parent = parentRepository.findById(student.getParentId())
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.CONFLICT,
+                            "Student guardian record is missing"
+                    ));
+            var details = request.getParentDetails();
+            parent.setName(details.name().trim());
+            parent.setPhone(details.phone());
+            parent.setWhatsappNumber(details.whatsappNumber());
+            parent.setEmail(details.email());
+            parent.setAddress(details.address());
+            parent = parentRepository.save(parent);
+        } else {
+            parent = resolveParent(request);
+        }
         updateStudentFields(student, request, parent);
 
         return toResponse(studentRepository.save(student), parent);
@@ -134,12 +150,6 @@ public class StudentService {
             );
         }
 
-        if (!creating && request.getParentDetails() != null) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Parent details can only be provided when creating a student"
-            );
-        }
     }
 
     private Parent resolveParent(StudentRequest request) {
