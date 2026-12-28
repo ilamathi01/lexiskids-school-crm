@@ -3,6 +3,7 @@ package com.schoolcrm.controller;
 
 import com.schoolcrm.entity.Enquiry;
 import com.schoolcrm.service.EnquiryService;
+import com.schoolcrm.service.ReportEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -13,9 +14,11 @@ import java.util.List;
 public class EnquiryController {
 
     private final EnquiryService service;
+    private final ReportEventPublisher events;
 
-    public EnquiryController(EnquiryService service) {
+    public EnquiryController(EnquiryService service, ReportEventPublisher events) {
         this.service = service;
+        this.events = events;
     }
 
     @GetMapping
@@ -42,22 +45,29 @@ public class EnquiryController {
     public Enquiry markFollowUpDone(
             @PathVariable Long id,
             @RequestParam(defaultValue = "true") boolean done) {
-        return service.markFollowUpDone(id, done);
+        Enquiry saved = service.markFollowUpDone(id, done);
+        events.publish();
+        return saved;
     }
 
     @PostMapping
     public ResponseEntity<Enquiry> create(@RequestBody Enquiry enquiry) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.create(enquiry));
+        Enquiry saved = service.create(enquiry);
+        events.publish();
+        return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
 
     @PutMapping("/{id}")
     public Enquiry update(@PathVariable Long id, @RequestBody Enquiry enquiry) {
-        return service.update(id, enquiry);
+        Enquiry saved = service.update(id, enquiry);
+        events.publish();
+        return saved;
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         service.delete(id);
+        events.publish();
         return ResponseEntity.noContent().build();
     }
 }
