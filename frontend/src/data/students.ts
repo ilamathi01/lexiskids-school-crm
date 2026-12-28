@@ -3,6 +3,7 @@ export type ClassName = (typeof classes)[number];
 
 export type Student = {
   id: string;
+  parentId?: number;
   name: string;
   className: ClassName;
   gender?: string;
