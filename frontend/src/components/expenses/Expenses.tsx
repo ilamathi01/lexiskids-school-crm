@@ -54,9 +54,7 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
 
     fetchExpenses(controller.signal)
       .then((expenses) => {
-        if (!controller.signal.aborted) {
-          setList(expenses);
-        }
+        if (!controller.signal.aborted) setList(expenses);
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) {
@@ -68,9 +66,7 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
+        if (!controller.signal.aborted) setLoading(false);
       });
 
     return () => controller.abort();
@@ -133,9 +129,7 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
 
       setDeleting(null);
 
-      if (viewing?.id === expense.id) {
-        setViewing(null);
-      }
+      if (viewing?.id === expense.id) setViewing(null);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not delete expense.",
@@ -189,7 +183,6 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
               onChange={(e) => setFrom(e.target.value)}
             />
           </Field>
-
           <Field t="To">
             <input
               type="date"
@@ -221,10 +214,7 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
 
           {!loading &&
             shown.map((e) => (
-              <Card
-                key={e.id}
-                className="flex items-center gap-3 p-3"
-              >
+              <Card key={e.id} className="flex items-center gap-3 p-3">
                 <span className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-[10px] bg-pending-soft text-pending">
                   <span className="text-sm font-bold leading-none">
                     {fmtDate(e.date).split(" ")[0]}
