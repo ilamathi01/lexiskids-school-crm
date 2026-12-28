@@ -2,8 +2,11 @@
 package com.schoolcrm.service;
 
 import com.schoolcrm.entity.Expense;
+import com.schoolcrm.dto.ExpenseRequest;
 import com.schoolcrm.repository.ExpenseRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -25,7 +28,7 @@ public class ExpenseService {
     public Expense getExpenseById(Long id) {
         return expenseRepository.findById(id)
                 .orElseThrow(() ->
-                    new RuntimeException("Expense not found: " + id));
+                    new ResponseStatusException(HttpStatus.NOT_FOUND, "Expense not found."));
     }
 
     public List<Expense> getByCategory(String category) {
@@ -50,20 +53,14 @@ public class ExpenseService {
                 startDate, endDate);
     }
 
-    public Expense createExpense(Expense expense) {
-        validateExpense(expense);
-        expense.setId(null);
-
-        if (expense.getExpenseDate() == null) {
-            expense.setExpenseDate(LocalDate.now());
-        }
-
+    public Expense createExpense(ExpenseRequest request) {
+        Expense expense = fromRequest(request);
         return expenseRepository.save(expense);
     }
 
-    public Expense updateExpense(Long id, Expense updatedExpense) {
+    public Expense updateExpense(Long id, ExpenseRequest request) {
         Expense existing = getExpenseById(id);
-        validateExpense(updatedExpense);
+        Expense updatedExpense = fromRequest(request);
 
         existing.setAmount(updatedExpense.getAmount());
         if (updatedExpense.getBillName() != null
@@ -85,22 +82,38 @@ public class ExpenseService {
         expenseRepository.delete(getExpenseById(id));
     }
 
-    private void validateExpense(Expense expense) {
-        if (expense.getAmount() == null
-                || expense.getCategory() == null
-                || expense.getCategory().isBlank()) {
-            throw new IllegalArgumentException(
-                    "Amount and category are required");
+    private Expense fromRequest(ExpenseRequest request) {
+        if (request == null) throw new IllegalArgumentException("Expense request is required.");
+        if (request.amount() == null || request.amount().signum() <= 0) {
+            throw new IllegalArgumentException("Expense amount must be greater than zero.");
         }
+        if (request.category() == null || request.category().isBlank()) {
+            throw new IllegalArgumentException("Expense category is required.");
+        }
+        Expense expense = new Expense();
+        expense.setAmount(request.amount());
+        expense.setCategory(request.category().trim());
+        expense.setExpenseDate(request.expenseDate() == null ? LocalDate.now() : request.expenseDate());
+        expense.setDescription(trim(request.description()));
+        expense.setVendor(trim(request.vendor()));
+        expense.setPaymentMethod(normalizePaymentMethod(request.paymentMethod()));
+        expense.setBillName(trim(request.billName()));
+        expense.setBillPath(trim(request.billPath()));
+        expense.setNotes(trim(request.notes()));
+        return expense;
+    }
 
-        if (expense.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException(
-                    "Expense amount must be greater than zero");
+    private String normalizePaymentMethod(String method) {
+        if (method == null || method.isBlank()) return null;
+        String value = method.trim();
+        if (!java.util.Set.of("Cash", "UPI", "Bank Transfer", "Cheque", "Card").contains(value)) {
+            throw new IllegalArgumentException("Unsupported expense payment method.");
         }
+        return value;
+    }
 
-        if (expense.getExpenseDate() == null) {
-            expense.setExpenseDate(LocalDate.now());
-        }
+    private String trim(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private void validateDates(
