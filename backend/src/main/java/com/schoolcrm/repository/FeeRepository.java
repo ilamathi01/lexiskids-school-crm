@@ -38,4 +38,16 @@ public interface FeeRepository extends JpaRepository<Fee, Long> {
         FROM Fee f
     """)
     BigDecimal getTotalPendingFees();
+
+    // Reports: Fetch only fees with an outstanding balance
+    @Query("""
+        SELECT f
+        FROM Fee f
+        WHERE (
+            COALESCE(f.totalAmount, 0)
+            - COALESCE(f.discount, 0)
+            - COALESCE(f.paidAmount, 0)
+        ) > 0
+    """)
+    List<Fee> findPendingFees();
 }
