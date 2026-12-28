@@ -32,6 +32,13 @@ public class FeeReceiptService {
         Fee fee = fees.findByIdForUpdate(feeId)
             .orElseThrow(() -> new IllegalArgumentException("Fee not found: " + feeId));
 
+        if (request.amount() == null || request.amount().signum() <= 0 || request.amount().scale() > 2) {
+            throw new IllegalArgumentException("Payment amount must be greater than zero and have at most two decimal places.");
+        }
+        String method = request.paymentMethod() == null ? "" : request.paymentMethod().trim();
+        if (!java.util.Set.of("Cash", "UPI", "Bank Transfer", "Cheque", "Card").contains(method)) {
+            throw new IllegalArgumentException("Unsupported payment method.");
+        }
         String receiptNumber = request.receiptNumber().trim();
         var duplicate = receipts.findByReceiptNumber(receiptNumber);
         if (duplicate.isPresent()) {
@@ -39,7 +46,7 @@ public class FeeReceiptService {
             if (existing.getFeeId().equals(feeId)
                     && existing.getStudentId().equals(fee.getStudentId())
                     && existing.getAmount().compareTo(request.amount()) == 0
-                    && existing.getPaymentMethod().equals(request.paymentMethod().trim())
+                    && existing.getPaymentMethod().equals(method)
                     && (request.paymentDate() == null || existing.getPaymentDate().equals(request.paymentDate()))
                     && java.util.Objects.equals(existing.getNotes(), trimToNull(request.notes()))) {
                 return existing;
@@ -69,7 +76,7 @@ public class FeeReceiptService {
         FeePaymentReceipt receipt = new FeePaymentReceipt(
             feeId, fee.getStudentId(), request.amount(),
             request.paymentDate() == null ? LocalDateTime.now() : request.paymentDate(),
-            request.paymentMethod().trim(), receiptNumber, trimToNull(request.notes())
+            method, receiptNumber, trimToNull(request.notes())
         );
         FeePaymentReceipt saved = receipts.save(receipt);
 
