@@ -3,6 +3,7 @@ package com.schoolcrm.service;
 
 import com.schoolcrm.entity.Fee;
 import com.schoolcrm.repository.FeeRepository;
+import com.schoolcrm.repository.FeePaymentReceiptRepository;
 import com.schoolcrm.repository.StudentRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,10 +15,13 @@ public class FeeService {
 
     private final FeeRepository repository;
     private final StudentRepository students;
+    private final FeePaymentReceiptRepository receipts;
 
-    public FeeService(FeeRepository repository, StudentRepository students) {
+    public FeeService(FeeRepository repository, StudentRepository students,
+            FeePaymentReceiptRepository receipts) {
         this.repository = repository;
         this.students = students;
+        this.receipts = receipts;
     }
 
     public List<Fee> getAll() {
@@ -54,6 +58,9 @@ public class FeeService {
         requireStudent(input.getStudentId());
         Fee fee = repository.findByIdForUpdate(id)
             .orElseThrow(() -> new IllegalArgumentException("Fee not found: " + id));
+        if (!java.util.Objects.equals(fee.getStudentId(), input.getStudentId()) && receipts.existsByFeeId(id)) {
+            throw new IllegalArgumentException("A fee with payment receipts cannot be reassigned to another student.");
+        }
         BigDecimal currentPaid = fee.getPaidAmount() == null ? BigDecimal.ZERO : fee.getPaidAmount();
         BigDecimal nextDiscount = input.getDiscount() == null ? BigDecimal.ZERO : input.getDiscount();
         if (nextDiscount.signum() < 0 || nextDiscount.compareTo(input.getTotalAmount()) > 0
@@ -75,7 +82,12 @@ public class FeeService {
 
     @Transactional
     public void delete(Long id) {
-        repository.delete(getById(id));
+        Fee fee = repository.findByIdForUpdate(id)
+                .orElseThrow(() -> new IllegalArgumentException("Fee not found: " + id));
+        if (receipts.existsByFeeId(id)) {
+            throw new IllegalArgumentException("A fee with payment receipts cannot be deleted. Archive it instead.");
+        }
+        repository.delete(fee);
     }
 
     private void validate(Fee fee) {
