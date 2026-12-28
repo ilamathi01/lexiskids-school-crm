@@ -108,79 +108,157 @@ type DaycareSettingsApi = {
   chargeAbsent: boolean;
 };
 
+
 export function useCareData() {
   const [data, setData] = useState<CareData>(() => ({
-    ...loadCareData(),
     settings: unconfiguredSettings(),
+    visits: [],
   }));
   const [settingsReady, setSettingsReady] = useState(false);
   const [settingsConfigured, setSettingsConfigured] = useState(false);
   const [settingsError, setSettingsError] = useState("");
+  const [visitsReady, setVisitsReady] = useState(false);
+  const [visitsError, setVisitsError] = useState("");
+
+  const loadVisits = async () => {
+    const response = await apiFetch("/api/daycare/attendance");
+    const body = await response.json().catch(() => []);
+    if (!response.ok) {
+      throw new Error(
+        body?.message || `Unable to load daycare attendance (${response.status}).`,
+      );
+    }
+    if (!Array.isArray(body)) {
+      throw new Error("Invalid daycare attendance response from server.");
+    }
+    return body as CareVisit[];
+  };
 
   useEffect(() => {
     let active = true;
-    const syncVisits = () => setData((current) => ({ ...current, visits: loadCareData().visits }));
-    const syncSettings = () => {
-      void apiFetch("/api/daycare/settings")
-        .then(async (response) => {
-          if (response.status === 404) {
-            if (active) {
-              setData((current) => ({ ...current, settings: unconfiguredSettings() }));
-              setSettingsConfigured(false);
-              setSettingsReady(true);
-              setSettingsError("");
-            }
-            return;
+    const syncSettings = async () => {
+      try {
+        const response = await apiFetch("/api/daycare/settings");
+        if (response.status === 404) {
+          if (active) {
+            setData((current) => ({ ...current, settings: unconfiguredSettings() }));
+            setSettingsConfigured(false);
+            setSettingsReady(true);
+            setSettingsError("");
           }
-          const body = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(body.message || `Unable to load daycare rates (${response.status}).`);
-          const settings = body as DaycareSettingsApi;
-          if (!active) return;
-          setData((current) => ({
-            ...current,
-            settings: {
-              method: settings.method,
-              rates: {
-                hourly: Number(settings.hourly),
-                saturday: Number(settings.saturday),
-                holiday: Number(settings.holiday),
-                snacks: Number(settings.snacks),
-              },
-              daily: Number(settings.daily),
-              monthly: Number(settings.monthly),
-              chargeAbsent: Boolean(settings.chargeAbsent),
+          return;
+        }
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(body.message || `Unable to load daycare rates (${response.status}).`);
+        }
+        const settings = body as DaycareSettingsApi;
+        if (!active) return;
+        setData((current) => ({
+          ...current,
+          settings: {
+            method: settings.method,
+            rates: {
+              hourly: Number(settings.hourly),
+              saturday: Number(settings.saturday),
+              holiday: Number(settings.holiday),
+              snacks: Number(settings.snacks),
             },
-          }));
-          setSettingsConfigured(true);
-          setSettingsReady(true);
-          setSettingsError("");
-        })
-        .catch((error: unknown) => {
-          if (!active) return;
-          setSettingsConfigured(false);
-          setSettingsError(error instanceof Error ? error.message : "Unable to load daycare rates.");
-          setSettingsReady(true);
-        });
+            daily: Number(settings.daily),
+            monthly: Number(settings.monthly),
+            chargeAbsent: Boolean(settings.chargeAbsent),
+          },
+        }));
+        setSettingsConfigured(true);
+        setSettingsReady(true);
+        setSettingsError("");
+      } catch (error) {
+        if (!active) return;
+        setSettingsConfigured(false);
+        setSettingsError(error instanceof Error ? error.message : "Unable to load daycare rates.");
+        setSettingsReady(true);
+      }
     };
 
-    window.addEventListener(event, syncVisits);
-    window.addEventListener("storage", syncVisits);
-    window.addEventListener(settingsEvent, syncSettings);
-    syncSettings();
+    const syncVisits = async () => {
+      try {
+        const visits = await loadVisits();
+        if (!active) return;
+        setData((current) => ({ ...current, visits }));
+        setVisitsError("");
+        setVisitsReady(true);
+      } catch (error) {
+        if (!active) return;
+        setVisitsError(error instanceof Error ? error.message : "Unable to load daycare attendance.");
+        setVisitsReady(true);
+      }
+    };
+
+    void syncSettings();
+    void syncVisits();
+    const refresh = () => { void syncVisits(); };
+    window.addEventListener("focus", refresh);
+    window.addEventListener("playschool-daycare-updated", refresh);
 
     return () => {
       active = false;
-      window.removeEventListener(event, syncVisits);
-      window.removeEventListener("storage", syncVisits);
-      window.removeEventListener(settingsEvent, syncSettings);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("playschool-daycare-updated", refresh);
     };
   }, []);
 
-  const update = (fn: (latest: CareData) => CareData) => {
-    const next = fn({ ...data, visits: loadCareData().visits });
-    window.localStorage.setItem(key, JSON.stringify({ visits: next.visits }));
-    setData((current) => ({ ...current, visits: next.visits }));
-    window.dispatchEvent(new Event(event));
+  const update = async (fn: (latest: CareData) => CareData): Promise<boolean> => {
+    const previous = data.visits;
+    try {
+      const next = fn({ ...data, visits: previous });
+      const previousById = new Map(previous.map((visit) => [visit.id, visit]));
+      const nextById = new Map(next.visits.map((visit) => [visit.id, visit]));
+
+      for (const [id] of previousById) {
+        if (!nextById.has(id)) {
+          const response = await apiFetch(`/api/daycare/attendance/${encodeURIComponent(id)}`, {
+            method: "DELETE",
+          });
+          if (!response.ok) {
+            const body = await response.json().catch(() => ({}));
+            throw new Error(body.message || `Unable to delete daycare attendance (${response.status}).`);
+          }
+        }
+      }
+
+      for (const visit of next.visits) {
+        const old = previousById.get(visit.id);
+        if (old && JSON.stringify(old) === JSON.stringify(visit)) continue;
+        const response = await apiFetch(
+          old
+            ? `/api/daycare/attendance/${encodeURIComponent(visit.id)}`
+            : "/api/daycare/attendance",
+          {
+            method: old ? "PUT" : "POST",
+            body: JSON.stringify(visit),
+          },
+        );
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(body.message || `Unable to save daycare attendance (${response.status}).`);
+        }
+      }
+
+      const canonical = await loadVisits();
+      setData((current) => ({ ...current, visits: canonical }));
+      setVisitsError("");
+      window.dispatchEvent(new Event("playschool-daycare-updated"));
+      return true;
+    } catch (error) {
+      setVisitsError(error instanceof Error ? error.message : "Unable to save daycare attendance.");
+      try {
+        const canonical = await loadVisits();
+        setData((current) => ({ ...current, visits: canonical }));
+      } catch {
+        // Keep the last confirmed server state; never fall back to browser-local records.
+      }
+      return false;
+    }
   };
 
   const saveSettings = async (settings: CareSettings) => {
@@ -206,8 +284,12 @@ export function useCareData() {
     window.dispatchEvent(new Event(settingsEvent));
   };
 
-  return { data, update, settingsReady, settingsConfigured, settingsError, saveSettings };
+  return {
+    data, update, settingsReady, settingsConfigured, settingsError, saveSettings,
+    visitsReady, visitsError,
+  };
 }
+
 export function localCareTime(iso: string) {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Kolkata",
