@@ -22,6 +22,9 @@ public class PasswordResetOtp {
     private LocalDateTime expiresAt;
 
     @Column(nullable = false)
+    private LocalDateTime requestedAt;
+
+    @Column(nullable = false)
     private int attempts;
 
     @Column(nullable = false)
@@ -53,6 +56,14 @@ public class PasswordResetOtp {
 
     public void setExpiresAt(LocalDateTime expiresAt) {
         this.expiresAt = expiresAt;
+    }
+
+    public LocalDateTime getRequestedAt() {
+        return requestedAt;
+    }
+
+    public void setRequestedAt(LocalDateTime requestedAt) {
+        this.requestedAt = requestedAt;
     }
 
     public int getAttempts() {
