@@ -228,10 +228,10 @@ export function DaycarePaymentForm({ onClose }: { onClose: () => void }) {
             if (!student) throw new Error("Select a valid backend student.");
             const billingDate = details.method === "Monthly" ? `${details.month}-01` : details.date;
             // Validate the local billing rules before recording an irreversible server transaction.
-            addDaycarePayment(data, student, details, actualReceived, method, requestId);
-            const attendance = addDaycarePayment(
+            const preparedBilling = addDaycarePayment(
               data, student, details, actualReceived, method, requestId,
-            ).visits.find((visit) => visit.id === requestId);
+            );
+            const attendance = preparedBilling.visits.find((visit) => visit.id === requestId);
             if (!attendance) throw new Error("Unable to prepare the daycare billing record.");
             const response = await apiFetch("/api/daycare/attendance/payments", {
               method: "POST",
