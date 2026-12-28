@@ -78,7 +78,8 @@ export function StudentForm({
           <input
             className={inputCls}
             value={form.id}
-            onChange={(e) => setForm({ ...form, id: e.target.value })}
+            readOnly
+            aria-readonly="true"
             required
           />
         </Field>
