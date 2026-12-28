@@ -1,5 +1,5 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { Card, PageHeader } from "@/components/shell/ui";
 import { inr } from "@/data/fees";
@@ -64,9 +64,42 @@ type FollowUpItem = {
   followUpDone?: boolean;
 };
 
+type FollowUpHistoryItem = {
+  id?: number | string;
+  eventType?: string | null;
+  eventAt?: string | null;
+  scheduledDate?: string | null;
+  childName?: string | null;
+  parentName?: string | null;
+  stage?: string | null;
+};
+
 type FollowUpReport = {
   pendingFollowUpCount?: Numeric;
   followUps?: FollowUpItem[];
+  historyCount?: Numeric;
+  history?: FollowUpHistoryItem[];
+};
+
+type ServicePayment = {
+  id?: number | string;
+  studentId?: number | string | null;
+  amount?: Numeric;
+  paymentDate?: string | null;
+  paymentMethod?: string | null;
+  receiptNumber?: string | null;
+  description?: string | null;
+  schoolShareAmount?: Numeric;
+  providerShareAmount?: Numeric;
+};
+
+type ServicePaymentReport = {
+  serviceType?: string;
+  paymentCount?: Numeric;
+  totalCollection?: Numeric;
+  schoolShareTotal?: Numeric;
+  providerShareTotal?: Numeric;
+  payments?: ServicePayment[];
 };
 
 type FeePayment = {
@@ -373,6 +406,7 @@ function normalizeStatusCounts(
 }
 
 export function ReportsModule() {
+  const queryClient = useQueryClient();
   const [today] = useState(() => reportToday());
   const [period, setPeriod] = useState<ReportPeriod>(() => ({
     mode: "month",
@@ -384,6 +418,52 @@ export function ReportsModule() {
   const isAdmin = hasSessionRole("ADMIN");
   const isOffice = hasSessionRole("OFFICE");
   const canViewFinancialReports = isAdmin || isOffice;
+
+  // Authenticated SSE: native EventSource cannot attach the application's JWT.
+  useEffect(() => {
+    if (!canViewFinancialReports && !hasSessionRole("TEACHER")) return;
+    const controller = new AbortController();
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    const pause = () => new Promise<void>((resolve) => {
+      const timer = window.setTimeout(resolve, 3000);
+      controller.signal.addEventListener("abort", () => { window.clearTimeout(timer); resolve(); }, { once: true });
+    });
+    const connect = async () => {
+      while (!controller.signal.aborted) {
+        try {
+          const response = await apiFetch("/api/reports/events", {
+            method: "GET", headers: { Accept: "text/event-stream" }, signal: controller.signal,
+          });
+          if (response.status === 401 || response.status === 403) return;
+          if (!response.ok || !response.body) throw new Error(`SSE connection failed (${response.status})`);
+          reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          while (!controller.signal.aborted) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const blocks = buffer.split(/\r?\n\r?\n/);
+            buffer = blocks.pop() ?? "";
+            for (const block of blocks) {
+              if (block.split(/\r?\n/).some((line) => line.trim() === "event: reports-updated")) {
+                void queryClient.invalidateQueries({ queryKey: ["reports"] });
+              }
+            }
+          }
+        } catch {
+          if (controller.signal.aborted) return;
+          // Report queries remain functional when the streaming connection is unavailable.
+        } finally {
+          try { await reader?.cancel(); } catch { /* already closed */ }
+          reader = undefined;
+        }
+        await pause();
+      }
+    };
+    void connect();
+    return () => { controller.abort(); void reader?.cancel(); };
+  }, [canViewFinancialReports, queryClient]);
 
   const { startDate, endDate } = useMemo(
     () => reportQueryRange(period),
@@ -449,6 +529,18 @@ export function ReportsModule() {
     enabled: canViewFinancialReports,
     staleTime: 30_000,
     retry: false,
+  });
+
+  const daycarePaymentsQuery = useQuery({
+    queryKey: ["reports", "service-payments", "DAYCARE", startDate, endDate],
+    queryFn: ({ signal }) => getJson<ServicePaymentReport>(`/api/reports/service-payments?serviceType=DAYCARE&${rangeQuery}`, signal),
+    enabled: canViewFinancialReports, staleTime: 30_000, retry: false,
+  });
+
+  const activityPaymentsQuery = useQuery({
+    queryKey: ["reports", "service-payments", "EXTRA_CURRICULAR", startDate, endDate],
+    queryFn: ({ signal }) => getJson<ServicePaymentReport>(`/api/reports/service-payments?serviceType=EXTRA_CURRICULAR&${rangeQuery}`, signal),
+    enabled: canViewFinancialReports, staleTime: 30_000, retry: false,
   });
 
   const summaryQuery = useQuery({
@@ -734,11 +826,42 @@ export function ReportsModule() {
                   </>
                 )}
               </ReportCard>
+
+              <ReportCard title={`Follow-up activity history · ${periodLabel(period)}`}>
+                {followUpsQuery.isPending ? <Loading /> : followUpsQuery.isError ? <QueryError error={followUpsQuery.error} /> : (followUpsQuery.data?.history ?? []).length === 0 ? <Empty /> : (
+                  <div className="max-h-64 overflow-y-auto">
+                    {(followUpsQuery.data?.history ?? []).map((item, index) => (
+                      <div key={item.id ?? index} className="border-t border-border py-2 first:border-0">
+                        <p className="text-xs font-semibold text-ink">{item.eventType || "FOLLOW-UP"} · {item.childName || "Enquiry"}</p>
+                        <p className="text-[11px] text-muted-foreground">{[item.eventAt?.replace("T", " "), item.scheduledDate, item.parentName, item.stage].filter(Boolean).join(" · ")}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </ReportCard>
             </>
           )}
 
           {canViewFinancialReports && (
             <>
+              <ReportCard title={`Daycare revenue · ${periodLabel(period)}`}>
+                {daycarePaymentsQuery.isPending ? <Loading /> : daycarePaymentsQuery.isError ? <QueryError error={daycarePaymentsQuery.error} /> : (
+                  <>
+                    <Stats items={[["Collected", displayMoney(daycarePaymentsQuery.data?.totalCollection), "income"], ["Payments", displayNumber(daycarePaymentsQuery.data?.paymentCount), "primary"]]} />
+                    {(daycarePaymentsQuery.data?.payments ?? []).length === 0 ? <Empty /> : <div className="max-h-64 overflow-y-auto">{(daycarePaymentsQuery.data?.payments ?? []).map((payment, index) => <RecordLine key={payment.id ?? index} title={payment.description || `Student #${payment.studentId ?? "—"}`} subtitle={[payment.paymentDate?.replace("T", " "), payment.paymentMethod, payment.receiptNumber ? `Receipt ${payment.receiptNumber}` : null].filter(Boolean).join(" · ")} amount={payment.amount} />)}</div>}
+                  </>
+                )}
+              </ReportCard>
+
+              <ReportCard title={`Extra-curricular revenue sharing · ${periodLabel(period)}`}>
+                {activityPaymentsQuery.isPending ? <Loading /> : activityPaymentsQuery.isError ? <QueryError error={activityPaymentsQuery.error} /> : (
+                  <>
+                    <Stats items={[["Collected", displayMoney(activityPaymentsQuery.data?.totalCollection), "primary"], ["School share", displayMoney(activityPaymentsQuery.data?.schoolShareTotal), "income"], ["Provider share", displayMoney(activityPaymentsQuery.data?.providerShareTotal), "activity"]]} />
+                    {(activityPaymentsQuery.data?.payments ?? []).length === 0 ? <Empty /> : <div className="max-h-64 overflow-y-auto">{(activityPaymentsQuery.data?.payments ?? []).map((payment, index) => <RecordLine key={payment.id ?? index} title={payment.description || `Student #${payment.studentId ?? "—"}`} subtitle={[payment.paymentDate?.replace("T", " "), payment.paymentMethod, `School ${displayMoney(payment.schoolShareAmount)}`, `Provider ${displayMoney(payment.providerShareAmount)}`].filter(Boolean).join(" · ")} amount={payment.amount} />)}</div>}
+                  </>
+                )}
+              </ReportCard>
+
               <ReportCard title={`Fee collection · ${periodLabel(period)}`}>
                 {feeCollectionQuery.isPending ? (
                   <Loading />
@@ -965,11 +1088,6 @@ export function ReportsModule() {
           )}
         </div>
 
-        <ReportCard title="Data not available for live revenue reporting">
-          <p className="text-[11px] leading-5 text-muted-foreground">
-            Daycare billing and extra-curricular revenue sharing are not shown as revenue reports because this project currently stores daycare package prices and student activity selections, but does not contain dedicated daycare or activity payment transactions. A revenue figure cannot be calculated reliably until those transactions are recorded in the database. Follow-up completion history is also unavailable; this report shows the current scheduled follow-up queue only.
-          </p>
-        </ReportCard>
       </div>
     </>
   );
