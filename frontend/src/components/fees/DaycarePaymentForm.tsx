@@ -14,7 +14,7 @@ import { reportToday } from "@/lib/report-period";
 
 // Daycare billing method and automatic amount calculation use saved, not draft, rates.
 export function DaycarePaymentForm({ onClose }: { onClose: () => void }) {
-  const { data, update } = useCareData();
+  const { data, update, settingsReady, settingsConfigured, settingsError } = useCareData();
   const { students, ready: studentsReady } = useFeeLedger();
   const [studentId, setStudentId] = useState("");
   const today = reportToday();
@@ -35,6 +35,11 @@ export function DaycarePaymentForm({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     if (!studentId && students.length > 0) setStudentId(students[0].id);
   }, [studentId, students]);
+  useEffect(() => {
+    if (settingsReady && settingsConfigured) {
+      setDetails((current) => ({ ...current, method: data.settings.method, quantity: 1 }));
+    }
+  }, [settingsReady, settingsConfigured, data.settings.method]);
   let amount = 0,
     calculationError = "";
   try {
@@ -49,6 +54,9 @@ export function DaycarePaymentForm({ onClose }: { onClose: () => void }) {
   };
   return (
     <Sheet title="Add Payment" onClose={onClose}>
+      {!settingsReady && <p role="status" className="text-[12px] text-muted-foreground">Loading server daycare rates…</p>}
+      {settingsReady && !settingsConfigured && <p role="alert" className="rounded-lg bg-muted p-3 text-[12px] text-ink">Daycare rates are not configured on the server. Configure and save the actual rates before recording a payment.</p>}
+      {settingsError && <p role="alert" className="text-[12px] text-destructive">{settingsError}</p>}
       <Field t="Student">
         <select
           aria-label="Daycare payment student"
@@ -212,7 +220,7 @@ export function DaycarePaymentForm({ onClose }: { onClose: () => void }) {
         </p>
       )}
       <PrimaryButton
-        disabled={saved || !studentsReady || !studentId || Boolean(calculationError) || amount <= 0 || !Number.isFinite(actualReceived) || actualReceived <= 0 || actualReceived > amount}
+        disabled={saved || !settingsReady || !settingsConfigured || Boolean(settingsError) || !studentsReady || !studentId || Boolean(calculationError) || amount <= 0 || !Number.isFinite(actualReceived) || actualReceived <= 0 || actualReceived > amount}
         className="w-full disabled:opacity-50"
         onClick={async () => {
           try {
