@@ -10,6 +10,7 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
@@ -31,6 +32,13 @@ public class S3DocumentStorage {
             client.putObject(PutObjectRequest.builder()
                     .bucket(bucket).key(key).contentType(contentType).build(),
                     RequestBody.fromBytes(bytes));
+        }
+    }
+
+    public void delete(String key) {
+        requireConfiguration();
+        try (S3Client client = S3Client.builder().region(Region.of(region)).build()) {
+            client.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(key).build());
         }
     }
 
