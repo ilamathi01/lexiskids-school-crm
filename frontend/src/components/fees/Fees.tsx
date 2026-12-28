@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  appendPayment,
-  buildFees,
   useFeeLedger,
   type FeeStudent,
   activityMonths,
@@ -13,7 +11,7 @@ import { apiFetch } from "@/lib/session";
 import { toast } from "sonner";
 import { X, Receipt } from "lucide-react";
 import { Avatar, Card, Chip, PageHeader, PrimaryButton } from "@/components/shell/ui";
-import { careBalance, careTotals, useCareData } from "@/lib/daycare-store";
+import { useCareData } from "@/lib/daycare-store";
 import { LinkedDaycareBills } from "./LinkedDaycareBills";
 import { DaycarePaymentForm } from "./DaycarePaymentForm";
 import { validateDaycareSettings } from "@/lib/daycare-payment";
@@ -26,7 +24,6 @@ import {
   inr,
   months,
   paymentMethods,
-  statusOf,
   type FeeRecord,
   type FeeType,
   type Payment,
@@ -34,12 +31,6 @@ import {
 
 const field =
   "h-11 min-w-0 max-w-full w-full rounded-[12px] border border-border bg-card px-3 text-[13px] outline-none focus:border-primary";
-
-const statusCls = {
-  Paid: "bg-income-soft text-income",
-  Partial: "bg-expense-soft text-expense",
-  Pending: "bg-pending-soft text-pending",
-};
 
 function Sheet({
   title,
@@ -159,214 +150,134 @@ export function FeesModule({
    SCHOOL FEES
 ===================================================== */
 
+type BackendFee = {
+  id: number;
+  studentId: number;
+  feeType: string;
+  termOrMonth?: string | null;
+  totalAmount: number;
+  paidAmount: number;
+  discount: number;
+  dueDate?: string | null;
+  status?: string | null;
+  activity?: string | null;
+};
+type BackendFeeStudent = { id: number; studentName: string; className?: string | null; status?: string | null };
+
 function SchoolFees() {
-  const { owner, students, ledger, ready } = useFeeLedger();
-  const fees = buildFees(students, ledger?.school ?? []);
+  const queryClient = useQueryClient();
+  const [search, setSearch] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [paying, setPaying] = useState<BackendFee | null>(null);
+  const [newFee, setNewFee] = useState({ studentId: "", feeType: "Term 1", totalAmount: "", dueDate: "" });
+  const [paymentAmount, setPaymentAmount] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState("");
+  const feesQuery = useQuery({
+    queryKey: ["school-fees-live"],
+    queryFn: async ({ signal }) => {
+      const response = await apiFetch("/api/fees", { signal });
+      const body = await response.json().catch(() => null);
+      if (!response.ok || !Array.isArray(body)) throw new Error(`Unable to load school fees (${response.status}).`);
+      return body as BackendFee[];
+    },
+    refetchOnWindowFocus: true,
+  });
+  const studentsQuery = useQuery({
+    queryKey: ["school-fee-students-live"],
+    queryFn: async ({ signal }) => {
+      const response = await apiFetch("/api/students", { signal });
+      const body = await response.json().catch(() => null);
+      if (!response.ok || !Array.isArray(body)) throw new Error(`Unable to load students (${response.status}).`);
+      return body as BackendFeeStudent[];
+    },
+  });
+  const students = studentsQuery.data ?? [];
+  const names = new Map(students.map((student) => [student.id, student.studentName]));
+  const rows = (feesQuery.data ?? []).filter((fee) => (names.get(fee.studentId) ?? "").toLowerCase().includes(search.toLowerCase()));
+  const collected = rows.reduce((sum, fee) => sum + Number(fee.paidAmount || 0), 0);
+  const discountTotal = rows.reduce((sum, fee) => sum + Number(fee.discount || 0), 0);
+  const balance = rows.reduce((sum, fee) => sum + Math.max(0, Number(fee.totalAmount || 0) - Number(fee.discount || 0) - Number(fee.paidAmount || 0)), 0);
 
-  const { data: care } = useCareData();
-
-  const [feeType, setFeeType] = useState<FeeType | "All">("All");
-
-  const [q, setQ] = useState("");
-
-  const carePending = careTotals(
-    care.visits.filter((v) => v.studentName.toLowerCase().includes(q.toLowerCase())),
-  ).pending;
-
-  const [open, setOpen] = useState<FeeRecord | null>(null);
-
-  const [paying, setPaying] = useState<FeeRecord | "new" | null>(null);
-
-  const [receipt, setReceipt] = useState<{
-    p: Payment;
-    f: FeeRecord;
-  } | null>(null);
-
-  const list = fees.filter(
-    (f) =>
-      (feeType === "All" || f.feeType === feeType) &&
-      f.studentName.toLowerCase().includes(q.toLowerCase()),
-  );
-
-  const sum = (fn: (f: FeeRecord) => number) => list.reduce((a, f) => a + fn(f), 0);
-
-  const save = (p: Payment) => {
-    if (!owner || !ready) {
-      toast.error("Fee data unavailable");
-      return;
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["school-fees-live"] });
+  const saveNewFee = async () => {
+    const amount = Number(newFee.totalAmount);
+    if (!newFee.studentId || !newFee.feeType.trim() || !Number.isFinite(amount) || amount <= 0) {
+      setFormError("Select a student and enter a valid fee amount."); return;
     }
-    const current = fees.find((f) => f.id === p.feeId);
-    if (!current || p.amount + p.discount > balanceOf(current)) {
-      toast.error("Payment exceeds balance");
-      return;
-    }
+    setBusy(true); setFormError("");
     try {
-      appendPayment(owner, p, "school");
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not save payment");
-      return;
-    }
-    const updated = {
-      ...current,
-      paid: current.paid + p.amount,
-      discount: current.discount + p.discount,
-    };
-
-    setPaying(null);
-    setOpen(null);
-
-    if (updated) {
-      setReceipt({ p, f: updated });
-    }
+      const response = await apiFetch("/api/fees", { method: "POST", body: JSON.stringify({
+        studentId: Number(newFee.studentId), feeType: newFee.feeType, termOrMonth: newFee.feeType,
+        totalAmount: amount, paidAmount: 0, discount: 0, dueDate: newFee.dueDate || null,
+      }) });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.message || `Fee creation failed (${response.status}).`);
+      setAdding(false); setNewFee({ studentId: "", feeType: "Term 1", totalAmount: "", dueDate: "" });
+      await refresh(); toast.success("Fee record saved to the school database.");
+    } catch (error) { setFormError(error instanceof Error ? error.message : "Unable to save fee."); }
+    finally { setBusy(false); }
+  };
+  const savePayment = async () => {
+    if (!paying) return;
+    const amount = Number(paymentAmount);
+    const due = Math.max(0, Number(paying.totalAmount) - Number(paying.discount || 0) - Number(paying.paidAmount || 0));
+    if (!Number.isFinite(amount) || amount <= 0 || amount > due) { setFormError("Enter a payment amount within the outstanding balance."); return; }
+    setBusy(true); setFormError("");
+    try {
+      const paidAmount = Number(paying.paidAmount || 0) + amount;
+      const response = await apiFetch(`/api/fees/${paying.id}`, { method: "PUT", body: JSON.stringify({
+        ...paying, paidAmount, status: paidAmount + Number(paying.discount || 0) >= Number(paying.totalAmount) ? "Paid" : "Partial",
+      }) });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.message || `Payment update failed (${response.status}).`);
+      setPaying(null); setPaymentAmount(""); await refresh(); toast.success("Fee balance updated in the school database.");
+    } catch (error) { setFormError(error instanceof Error ? error.message : "Unable to update fee balance."); }
+    finally { setBusy(false); }
   };
 
-  return (
-    <>
-      <div className="grid grid-cols-3 gap-2">
-        <Stat label="Collected" value={inr(sum((f) => f.paid))} cls="bg-income-soft text-income" />
+  if (feesQuery.isPending || studentsQuery.isPending) return <p role="status" className="py-8 text-center text-sm text-muted-foreground">Loading live fee records…</p>;
+  if (feesQuery.isError || studentsQuery.isError) return <p role="alert" className="py-6 text-center text-sm text-destructive">{feesQuery.error?.message || studentsQuery.error?.message || "Unable to load live fee records."}</p>;
 
-        <Stat
-          label="Discount"
-          value={inr(sum((f) => f.discount))}
-          cls="bg-primary-soft text-primary"
-        />
-
-        <Stat
-          label="Balance"
-          value={inr(
-            sum((f) => (feeType === "All" && f.feeType === "Annual" ? 0 : balanceOf(f))) +
-              carePending,
-          )}
-          cls="bg-pending-soft text-pending"
-        />
-      </div>
-
-      <div className="action-row gap-2">
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search student"
-          className={field}
-        />
-
-        <PrimaryButton onClick={() => setPaying("new")} className="shrink-0">
-          Add Payment
-        </PrimaryButton>
-      </div>
-
-      {/* FEE TYPE FILTER */}
-      <div className="filter-strip flex gap-2 overflow-x-auto">
-        {(["All", "Term 1", "Term 2", "Term 3", "Annual"] as const).map((t) => (
-          <Chip key={t} active={feeType === t} onClick={() => setFeeType(t)}>
-            {t}
-          </Chip>
-        ))}
-      </div>
-
-      <div className="record-grid gap-2.5">
-        {list.map((f) => {
-          const st = statusOf(f);
-
-          return (
-            <button key={f.id} onClick={() => setOpen(f)} className="text-left">
-              <Card className="flex items-center gap-3 p-3">
-                <Avatar name={f.studentName} size={40} />
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <p className="truncate text-[13px] font-bold text-ink">{f.studentName}</p>
-
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusCls[st]}`}
-                    >
-                      {st}
-                    </span>
-                  </div>
-
-                  <p className="truncate text-[11px] text-muted-foreground">
-                    {f.feeType} · Due {f.dueDate} · Paid {inr(f.paid)} of {inr(f.total)}
-                  </p>
-                </div>
-
-                <div className="shrink-0 text-right">
-                  <p className="text-[13px] font-bold text-ink">{inr(balanceOf(f))}</p>
-
-                  <p className="text-[10px] text-muted-foreground">fee balance</p>
-                </div>
-              </Card>
-            </button>
-          );
-        })}
-
-        {list.length === 0 && (
-          <p className="py-6 text-center text-[13px] text-muted-foreground">
-            No fee records for this filter.
-          </p>
-        )}
-      </div>
-
-      {open && (
-        <Sheet title={`${open.studentName} · ${open.feeType}`} onClose={() => setOpen(null)}>
-          <p className="text-[11px] text-muted-foreground">
-            {open.className} · Due {open.dueDate}
-          </p>
-
-          <div>
-            <Line k="Total fee" v={inr(open.total)} />
-
-            <Line k="Discount" v={"− " + inr(open.discount)} />
-
-            <Line k="Paid" v={"− " + inr(open.paid)} />
-
-            <Line k="Pending / Balance" v={inr(balanceOf(open))} strong />
-
-            <Line k="Status" v={statusOf(open)} />
-
-            <Line
-              k="Daycare outstanding"
-              v={inr(
-                care.visits
-                  .filter((v) => v.studentId === open.studentId)
-                  .reduce((n, v) => n + careBalance(v), 0),
-              )}
-            />
-
-            <Line
-              k="Overall outstanding"
-              v={inr(
-                fees
-                  .filter((f) => f.studentId === open.studentId && f.feeType !== "Annual")
-                  .reduce((n, f) => n + balanceOf(f), 0) +
-                  care.visits
-                    .filter((v) => v.studentId === open.studentId)
-                    .reduce((n, v) => n + careBalance(v), 0),
-              )}
-              strong
-            />
-
-            <LinkedDaycareBills studentId={open.studentId} />
-          </div>
-
-          {balanceOf(open) > 0 && (
-            <PrimaryButton className="w-full" onClick={() => setPaying(open)}>
-              Add Payment
-            </PrimaryButton>
-          )}
-        </Sheet>
-      )}
-
-      {paying && (
-        <PaymentForm
-          fees={fees}
-          preset={paying === "new" ? undefined : paying}
-          onClose={() => setPaying(null)}
-          onSave={save}
-        />
-      )}
-
-      {receipt && <ReceiptPreview {...receipt} onClose={() => setReceipt(null)} />}
-    </>
-  );
+  return <>
+    <div className="grid grid-cols-3 gap-2">
+      <Stat label="Collected" value={inr(collected)} cls="bg-income-soft text-income" />
+      <Stat label="Discount" value={inr(discountTotal)} cls="bg-primary-soft text-primary" />
+      <Stat label="Balance" value={inr(balance)} cls="bg-pending-soft text-pending" />
+    </div>
+    <div className="action-row gap-2">
+      <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search student" className={field} />
+      <PrimaryButton onClick={() => { setFormError(""); setAdding(true); }} className="shrink-0">Create Fee</PrimaryButton>
+    </div>
+    <div className="record-grid gap-2.5">
+      {rows.map((fee) => {
+        const total = Number(fee.totalAmount || 0); const paid = Number(fee.paidAmount || 0); const discount = Number(fee.discount || 0);
+        const due = Math.max(0, total - paid - discount); const status = due <= 0 ? "Paid" : paid > 0 ? "Partial" : "Pending";
+        return <Card key={fee.id} className="flex items-center gap-3 p-3">
+          <Avatar name={names.get(fee.studentId) ?? `Student ${fee.studentId}`} size={40} />
+          <div className="min-w-0 flex-1"><p className="truncate text-[13px] font-bold text-ink">{names.get(fee.studentId) ?? `Student #${fee.studentId}`}</p><p className="text-[11px] text-muted-foreground">{fee.feeType} · Paid {inr(paid)} / {inr(total)} · Due {fee.dueDate || "—"}</p><p className="text-[11px] text-muted-foreground">Balance {inr(due)} · {status}</p></div>
+          <PrimaryButton disabled={due <= 0} onClick={() => { setPaying(fee); setPaymentAmount(String(due)); setFormError(""); }}>Record payment</PrimaryButton>
+        </Card>;
+      })}
+      {rows.length === 0 && <p className="py-6 text-center text-[13px] text-muted-foreground">No database fee records found. Create a fee record to begin.</p>}
+    </div>
+    {adding && <Sheet title="Create school fee" onClose={() => setAdding(false)}>
+      <Label t="Student"><select className={field} value={newFee.studentId} onChange={(event) => setNewFee({ ...newFee, studentId: event.target.value })}><option value="">Select student</option>{students.filter((student) => student.status === "Active").map((student) => <option key={student.id} value={student.id}>{student.studentName} · {student.className}</option>)}</select></Label>
+      <Label t="Fee type"><select className={field} value={newFee.feeType} onChange={(event) => setNewFee({ ...newFee, feeType: event.target.value })}>{["Application", "Term 1", "Term 2", "Term 3", "Annual", "Other"].map((type) => <option key={type}>{type}</option>)}</select></Label>
+      <Label t="Total amount (₹)"><input className={field} inputMode="decimal" value={newFee.totalAmount} onChange={(event) => setNewFee({ ...newFee, totalAmount: event.target.value })} /></Label>
+      <Label t="Due date"><input className={field} type="date" value={newFee.dueDate} onChange={(event) => setNewFee({ ...newFee, dueDate: event.target.value })} /></Label>
+      {formError && <p role="alert" className="text-xs text-destructive">{formError}</p>}
+      <PrimaryButton className="w-full" disabled={busy} onClick={() => void saveNewFee()}>{busy ? "Saving…" : "Save fee"}</PrimaryButton>
+    </Sheet>}
+    {paying && <Sheet title="Record school fee payment" onClose={() => setPaying(null)}>
+      <p className="text-sm text-muted-foreground">{names.get(paying.studentId) ?? `Student #${paying.studentId}`} · {paying.feeType}</p>
+      <p className="text-sm">Outstanding: <b>{inr(Math.max(0, Number(paying.totalAmount) - Number(paying.discount || 0) - Number(paying.paidAmount || 0)))}</b></p>
+      <Label t="Amount received (₹)"><input className={field} inputMode="decimal" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} /></Label>
+      <p className="text-xs text-muted-foreground">This updates the fee's paid balance in the backend. A separate payment transaction/receipt ledger is not exposed by the current Fee API.</p>
+      {formError && <p role="alert" className="text-xs text-destructive">{formError}</p>}
+      <PrimaryButton className="w-full" disabled={busy} onClick={() => void savePayment()}>{busy ? "Saving…" : "Save payment"}</PrimaryButton>
+    </Sheet>}
+  </>;
 }
 
 /* =====================================================
