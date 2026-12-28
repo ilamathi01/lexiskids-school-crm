@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import { Download, Paperclip, Trash2, Upload } from "lucide-react";
 import {
@@ -12,56 +13,173 @@ import {
 import { expenseCategories, type Expense } from "@/data/staff";
 import { paymentMethods, inr } from "@/data/fees";
 import { fmtDate, todayIso } from "@/data/enquiries";
-import { loadExpenses, saveExpenses } from "@/lib/expense-store";
-import { billKind, getExpenseBillUrl, uploadExpenseBill } from "@/lib/expense-attachments";
+import {
+  loadExpenses,
+  saveExpenses,
+  fetchExpenses,
+  createExpense,
+  deleteExpense,
+} from "@/lib/expense-store";
+import {
+  billKind,
+  getExpenseBillUrl,
+  uploadExpenseBill,
+} from "@/lib/expense-attachments";
 
-export function ExpensesModule() {
-  const [list, setList] = useState<Expense[]>(loadExpenses);
+export function ExpensesModule({ demo = false }: { demo?: boolean }) {
+  const [list, setList] = useState<Expense[]>(() =>
+    demo ? loadExpenses() : [],
+  );
+  const [loading, setLoading] = useState(!demo);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
   const [viewing, setViewing] = useState<Expense | null>(null);
   const [deleting, setDeleting] = useState<Expense | null>(null);
   const [cat, setCat] = useState("All");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+
+  useEffect(() => {
+    if (demo) {
+      setList(loadExpenses());
+      setLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+
+    setLoading(true);
+    setError("");
+
+    fetchExpenses(controller.signal)
+      .then((expenses) => {
+        if (!controller.signal.aborted) {
+          setList(expenses);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Could not load expenses.",
+          );
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [demo]);
+
   const shown = list
     .filter(
       (e) =>
-        (cat === "All" || e.category === cat) && (!from || e.date >= from) && (!to || e.date <= to),
+        (cat === "All" || e.category === cat) &&
+        (!from || e.date >= from) &&
+        (!to || e.date <= to),
     )
     .sort((a, b) => b.date.localeCompare(a.date));
+
   const total = shown.reduce((a, e) => a + e.amount, 0);
 
-  const addExpense = (e: Expense) => {
-    const next = [e, ...list];
-    setList(next);
-    saveExpenses(next);
-    setAdding(false);
+  const addExpense = async (expense: Expense) => {
+    if (saving) return;
+
+    setSaving(true);
+    setError("");
+
+    try {
+      if (demo) {
+        const next = [expense, ...list];
+        saveExpenses(next);
+        setList(next);
+      } else {
+        const saved = await createExpense(expense);
+        setList((current) => [saved, ...current]);
+      }
+
+      setAdding(false);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not save expense.",
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const removeExpense = (e: Expense) => {
-    const next = list.filter((item) => item.id !== e.id);
-    setList(next);
-    saveExpenses(next);
-    setDeleting(null);
-    if (viewing?.id === e.id) setViewing(null);
+  const removeExpense = async (expense: Expense) => {
+    if (saving) return;
+
+    setSaving(true);
+    setError("");
+
+    try {
+      if (demo) {
+        const next = list.filter((item) => item.id !== expense.id);
+        saveExpenses(next);
+        setList(next);
+      } else {
+        await deleteExpense(expense.id);
+        setList((current) =>
+          current.filter((item) => item.id !== expense.id),
+        );
+      }
+
+      setDeleting(null);
+
+      if (viewing?.id === expense.id) {
+        setViewing(null);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not delete expense.",
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <>
       <PageHeader
         title="Expenses"
-        action={<PrimaryButton onClick={() => setAdding(true)}>+ Add Expense</PrimaryButton>}
+        action={
+          <PrimaryButton
+            onClick={() => setAdding(true)}
+            disabled={loading || saving}
+          >
+            + Add Expense
+          </PrimaryButton>
+        }
       />
+
       <div className="page-content space-y-3 pt-3">
+        {error && (
+          <p className="rounded-[12px] bg-pending-soft px-3 py-2 text-[12px] font-semibold text-pending">
+            {error}
+          </p>
+        )}
+
         <Card className="flex items-center justify-between p-4">
           <div>
-            <p className="text-[11px] font-medium text-muted-foreground">Total expenses</p>
-            <p className="text-[26px] font-bold leading-tight text-ink">{inr(total)}</p>
+            <p className="text-[11px] font-medium text-muted-foreground">
+              Total expenses
+            </p>
+            <p className="text-[26px] font-bold leading-tight text-ink">
+              {inr(total)}
+            </p>
           </div>
           <span className="rounded-full bg-pending-soft px-3 py-1 text-[11px] font-semibold text-pending">
             {shown.length} entries
           </span>
         </Card>
+
         <div className="grid grid-cols-2 gap-2">
           <Field t="From">
             <input
@@ -71,6 +189,7 @@ export function ExpensesModule() {
               onChange={(e) => setFrom(e.target.value)}
             />
           </Field>
+
           <Field t="To">
             <input
               type="date"
@@ -80,84 +199,137 @@ export function ExpensesModule() {
             />
           </Field>
         </div>
+
         <div className="filter-strip flex gap-2 overflow-x-auto pb-1">
           {["All", ...expenseCategories].map((c) => (
-            <Chip key={c} active={cat === c} onClick={() => setCat(c)}>
+            <Chip
+              key={c}
+              active={cat === c}
+              onClick={() => setCat(c)}
+            >
               {c}
             </Chip>
           ))}
         </div>
+
         <div className="record-grid gap-2.5">
-          {shown.map((e) => (
-            <Card key={e.id} className="flex items-center gap-3 p-3">
-              <span className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-[10px] bg-pending-soft text-pending">
-                <span className="text-sm font-bold leading-none">
-                  {fmtDate(e.date).split(" ")[0]}
+          {loading && (
+            <p className="py-6 text-center text-[13px] text-muted-foreground">
+              Loading expenses…
+            </p>
+          )}
+
+          {!loading &&
+            shown.map((e) => (
+              <Card
+                key={e.id}
+                className="flex items-center gap-3 p-3"
+              >
+                <span className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-[10px] bg-pending-soft text-pending">
+                  <span className="text-sm font-bold leading-none">
+                    {fmtDate(e.date).split(" ")[0]}
+                  </span>
+                  <span className="text-[8.5px] font-bold uppercase">
+                    {fmtDate(e.date).split(" ")[1]}
+                  </span>
                 </span>
-                <span className="text-[8.5px] font-bold uppercase">
-                  {fmtDate(e.date).split(" ")[1]}
-                </span>
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-bold text-ink">
-                  {e.description || e.category}
-                </p>
-                <p className="truncate text-[11px] text-muted-foreground">
-                  {e.category} · {e.method}
-                  {e.vendor ? ` · ${e.vendor}` : ""}
-                </p>
-              </div>
-              <div className="shrink-0 text-right">
-                <p className="text-[13px] font-bold text-ink">{inr(e.amount)}</p>
-                <div className="ml-auto mt-0.5 flex justify-end gap-1">
-                  {e.billPath && (
+
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-bold text-ink">
+                    {e.description || e.category}
+                  </p>
+                  <p className="truncate text-[11px] text-muted-foreground">
+                    {e.category} · {e.method}
+                    {e.vendor ? ` · ${e.vendor}` : ""}
+                  </p>
+                </div>
+
+                <div className="shrink-0 text-right">
+                  <p className="text-[13px] font-bold text-ink">
+                    {inr(e.amount)}
+                  </p>
+
+                  <div className="ml-auto mt-0.5 flex justify-end gap-1">
+                    {e.billPath && (
+                      <button
+                        type="button"
+                        onClick={() => setViewing(e)}
+                        aria-label={`Open attached bill for ${e.description || e.category}`}
+                        className="grid h-7 w-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-primary-soft hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
+                      >
+                        <Paperclip className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+
                     <button
                       type="button"
-                      onClick={() => setViewing(e)}
-                      aria-label={`Open attached bill for ${e.description || e.category}`}
-                      className="grid h-7 w-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-primary-soft hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
+                      onClick={() => setDeleting(e)}
+                      disabled={saving}
+                      aria-label={`Delete expense ${e.description || e.category}`}
+                      className="grid h-7 w-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-expense-soft hover:text-expense focus-visible:outline-2 focus-visible:outline-expense"
                     >
-                      <Paperclip className="h-3.5 w-3.5" />
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setDeleting(e)}
-                    aria-label={`Delete expense ${e.description || e.category}`}
-                    className="grid h-7 w-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-expense-soft hover:text-expense focus-visible:outline-2 focus-visible:outline-expense"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  </div>
                 </div>
-              </div>
-            </Card>
-          ))}
-          {shown.length === 0 && (
+              </Card>
+            ))}
+
+          {!loading && shown.length === 0 && (
             <p className="py-6 text-center text-[13px] text-muted-foreground">
               No expenses for this filter.
             </p>
           )}
         </div>
       </div>
-      {adding && <ExpenseForm onClose={() => setAdding(false)} onSave={addExpense} />}
-      {viewing && <BillPreview expense={viewing} onClose={() => setViewing(null)} />}
+
+      {adding && (
+        <ExpenseForm
+          onClose={() => setAdding(false)}
+          onSave={addExpense}
+          saving={saving}
+        />
+      )}
+
+      {viewing && (
+        <BillPreview
+          expense={viewing}
+          onClose={() => setViewing(null)}
+        />
+      )}
+
       {deleting && (
-        <Sheet title="Delete expense?" onClose={() => setDeleting(null)}>
+        <Sheet
+          title="Delete expense?"
+          onClose={() => !saving && setDeleting(null)}
+        >
           <p className="text-[13px] text-ink">
-            Delete <strong>{deleting.description || deleting.category}</strong>? This removes the
-            expense and its bill reference from the saved list. The uploaded bill file itself is not
-            deleted from storage.
+            Delete{" "}
+            <strong>
+              {deleting.description || deleting.category}
+            </strong>
+            ? This removes the expense and its bill reference from the
+            saved list. The uploaded bill file itself is not deleted
+            from storage.
           </p>
+
           <div className="flex gap-2">
-            <PrimaryButton variant="ghost" className="flex-1" onClick={() => setDeleting(null)}>
+            <PrimaryButton
+              variant="ghost"
+              className="flex-1"
+              disabled={saving}
+              onClick={() => setDeleting(null)}
+            >
               Cancel
             </PrimaryButton>
+
             <button
               type="button"
-              onClick={() => removeExpense(deleting)}
-              className="h-11 flex-1 rounded-[12px] bg-expense text-[13px] font-bold text-white"
+              disabled={saving}
+              onClick={() => void removeExpense(deleting)}
+              className="h-11 flex-1 rounded-[12px] bg-expense text-[13px] font-bold text-white disabled:opacity-50"
             >
-              Delete
+              {saving ? "Deleting…" : "Delete"}
             </button>
           </div>
         </Sheet>
@@ -166,13 +338,20 @@ export function ExpensesModule() {
   );
 }
 
-function BillPreview({ expense, onClose }: { expense: Expense; onClose: () => void }) {
+function BillPreview({
+  expense,
+  onClose,
+}: {
+  expense: Expense;
+  onClose: () => void;
+}) {
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
+
     getExpenseBillUrl(expense.billPath!)
       .then((u) => {
         if (!cancelled) {
@@ -182,10 +361,15 @@ function BillPreview({ expense, onClose }: { expense: Expense; onClose: () => vo
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Could not open the attached file.");
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Could not open the attached file.",
+          );
           setLoading(false);
         }
       });
+
     return () => {
       cancelled = true;
     };
@@ -194,15 +378,22 @@ function BillPreview({ expense, onClose }: { expense: Expense; onClose: () => vo
   const kind = billKind(expense.billName || expense.billPath || "");
 
   return (
-    <Sheet title={`Bill — ${expense.description || expense.category}`} onClose={onClose}>
+    <Sheet
+      title={`Bill — ${expense.description || expense.category}`}
+      onClose={onClose}
+    >
       {loading && (
-        <p className="py-10 text-center text-[13px] text-muted-foreground">Loading attachment…</p>
+        <p className="py-10 text-center text-[13px] text-muted-foreground">
+          Loading attachment…
+        </p>
       )}
+
       {error && (
         <p className="rounded-[12px] bg-pending-soft px-3 py-2 text-[12px] font-semibold text-pending">
           {error}
         </p>
       )}
+
       {url && kind === "image" && (
         <img
           src={url}
@@ -210,6 +401,7 @@ function BillPreview({ expense, onClose }: { expense: Expense; onClose: () => vo
           className="max-h-[55vh] w-full rounded-[12px] border border-border object-contain"
         />
       )}
+
       {url && kind === "pdf" && (
         <iframe
           src={url}
@@ -217,11 +409,13 @@ function BillPreview({ expense, onClose }: { expense: Expense; onClose: () => vo
           className="h-[55vh] w-full rounded-[12px] border border-border bg-card"
         />
       )}
+
       {url && kind === "other" && (
         <p className="rounded-[12px] border border-border px-3 py-3 text-[12px] text-muted-foreground">
           This file type cannot be previewed here. Use Download to open it.
         </p>
       )}
+
       {url && (
         <a
           href={url}
@@ -233,14 +427,27 @@ function BillPreview({ expense, onClose }: { expense: Expense; onClose: () => vo
           <Download className="h-4 w-4" /> Download
         </a>
       )}
-      <PrimaryButton variant="ghost" className="w-full" onClick={onClose}>
+
+      <PrimaryButton
+        variant="ghost"
+        className="w-full"
+        onClick={onClose}
+      >
         Close
       </PrimaryButton>
     </Sheet>
   );
 }
 
-function ExpenseForm({ onClose, onSave }: { onClose: () => void; onSave: (e: Expense) => void }) {
+function ExpenseForm({
+  onClose,
+  onSave,
+  saving,
+}: {
+  onClose: () => void;
+  onSave: (e: Expense) => Promise<void>;
+  saving: boolean;
+}) {
   const [f, setF] = useState({
     date: todayIso(),
     category: "Stationery",
@@ -250,29 +457,43 @@ function ExpenseForm({ onClose, onSave }: { onClose: () => void; onSave: (e: Exp
     method: "UPI",
     notes: "",
   });
+
   const [bill, setBill] = useState<File | null>(null);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const set = (k: keyof typeof f) => (ev: { target: { value: string } }) =>
-    setF({ ...f, [k]: ev.target.value });
   const amt = Number(f.amount) || 0;
+
+  const set =
+    (k: keyof typeof f) =>
+    (ev: { target: { value: string } }) =>
+      setF({ ...f, [k]: ev.target.value });
 
   const save = async () => {
     if (!amt || saving) return;
-    setSaving(true);
+
     setError("");
-    const id = `X${Date.now() % 100000}`;
+
     try {
       let billPath = "";
       let billName = "";
+
       if (bill) {
-        billPath = await uploadExpenseBill(id, bill);
+        billPath = await uploadExpenseBill("pending", bill);
         billName = bill.name;
       }
-      onSave({ ...f, amount: amt, id, billPath, billName });
+
+      await onSave({
+        ...f,
+        amount: amt,
+        id: "",
+        billPath,
+        billName,
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not upload the bill. Please try again.");
-      setSaving(false);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not save the expense. Please try again.",
+      );
     }
   };
 
@@ -285,45 +506,83 @@ function ExpenseForm({ onClose, onSave }: { onClose: () => void; onSave: (e: Exp
             inputMode="numeric"
             autoFocus
             value={f.amount}
-            onChange={(e) => setF({ ...f, amount: e.target.value.replace(/\D/g, "") })}
+            onChange={(e) =>
+              setF({
+                ...f,
+                amount: e.target.value.replace(/\D/g, ""),
+              })
+            }
           />
         </Field>
+
         <Field t="Date">
-          <input className={inputCls} type="date" value={f.date} onChange={set("date")} />
+          <input
+            className={inputCls}
+            type="date"
+            value={f.date}
+            onChange={set("date")}
+          />
         </Field>
+
         <Field t="Category">
-          <select className={inputCls} value={f.category} onChange={set("category")}>
+          <select
+            className={inputCls}
+            value={f.category}
+            onChange={set("category")}
+          >
             {expenseCategories.map((c) => (
               <option key={c}>{c}</option>
             ))}
           </select>
         </Field>
+
         <Field t="Payment method">
-          <select className={inputCls} value={f.method} onChange={set("method")}>
+          <select
+            className={inputCls}
+            value={f.method}
+            onChange={set("method")}
+          >
             {paymentMethods.map((m) => (
               <option key={m}>{m}</option>
             ))}
           </select>
         </Field>
       </div>
+
       <Field t="Description">
-        <input className={inputCls} value={f.description} onChange={set("description")} />
+        <input
+          className={inputCls}
+          value={f.description}
+          onChange={set("description")}
+        />
       </Field>
+
       <Field t="Vendor">
-        <input className={inputCls} value={f.vendor} onChange={set("vendor")} />
+        <input
+          className={inputCls}
+          value={f.vendor}
+          onChange={set("vendor")}
+        />
       </Field>
+
       <Field t="Bill">
         <label className="flex h-11 cursor-pointer items-center gap-2 rounded-[12px] border border-dashed border-border px-3 text-[13px] text-muted-foreground">
           <Upload className="h-4 w-4" />
-          <span className="truncate">{bill ? bill.name : "Upload bill photo / PDF"}</span>
+          <span className="truncate">
+            {bill ? bill.name : "Upload bill photo / PDF"}
+          </span>
+
           <input
             type="file"
             accept="image/*,application/pdf"
             className="hidden"
-            onChange={(e) => setBill(e.target.files?.[0] ?? null)}
+            onChange={(e) =>
+              setBill(e.target.files?.[0] ?? null)
+            }
           />
         </label>
       </Field>
+
       <Field t="Notes">
         <input
           className={inputCls}
@@ -332,12 +591,18 @@ function ExpenseForm({ onClose, onSave }: { onClose: () => void; onSave: (e: Exp
           placeholder="Optional"
         />
       </Field>
+
       {error && (
         <p className="rounded-[12px] bg-pending-soft px-3 py-2 text-[12px] font-semibold text-pending">
           {error}
         </p>
       )}
-      <PrimaryButton className={`w-full ${amt && !saving ? "" : "opacity-50"}`} onClick={save}>
+
+      <PrimaryButton
+        className={`w-full ${amt && !saving ? "" : "opacity-50"}`}
+        disabled={!amt || saving}
+        onClick={() => void save()}
+      >
         {saving ? "Saving…" : "Save Expense"}
       </PrimaryButton>
     </Sheet>
