@@ -23,6 +23,16 @@ public interface EnquiryRepository
         LocalDate date
     );
 
+    // Reports: enquiry records in an inclusive enquiry-date range.
+    List<Enquiry> findByEnquiryDateBetweenOrderByEnquiryDateDesc(
+        LocalDate startDate, LocalDate endDate
+    );
+
+    // Reports: scheduled follow-ups in an inclusive range that are not completed.
+    List<Enquiry> findByNextFollowUpDateBetweenAndFollowUpDoneFalseOrderByNextFollowUpDateAsc(
+        LocalDate startDate, LocalDate endDate
+    );
+
     // Dashboard: Current month new enquiries
     @Query("""
         SELECT COUNT(e)
