@@ -29,7 +29,7 @@ public class FeeReceiptController {
     @PostMapping
     public ResponseEntity<FeePaymentReceipt> create(
             @PathVariable Long feeId,
-            @Valid @RequestBody FeeReceiptRequest request) {
+            @Valid @Valid @RequestBody FeeReceiptRequest request) {
         FeePaymentReceipt saved = service.create(feeId, request);
         events.publish();
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
