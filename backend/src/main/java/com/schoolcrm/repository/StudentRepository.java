@@ -32,6 +32,7 @@ public interface StudentRepository
             UNION ALL SELECT 1 FROM crm_fee_payments WHERE student_id = :id
             UNION ALL SELECT 1 FROM crm_fee_structures WHERE student_id = :id
             UNION ALL SELECT 1 FROM crm_student_documents WHERE student_id = :id
+            UNION ALL SELECT 1 FROM crm_service_payments WHERE student_id = :id
         )
         """, nativeQuery = true)
     boolean hasLinkedRecords(@Param("id") Long id);
