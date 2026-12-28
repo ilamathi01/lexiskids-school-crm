@@ -11,7 +11,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @Transactional
@@ -83,8 +85,9 @@ public class DaycareAttendanceRecordService {
     }
 
     /**
-     * Persists the payment and its linked billing record in one database transaction.
-     * The receipt number is the idempotency key so a client retry cannot double-charge.
+     * Persists the payment and linked billing record in one database transaction.
+     * receiptNumber is the idempotency key. A retry is accepted only when it is
+     * byte-for-byte equivalent at the business-data level to the committed request.
      */
     public JsonNode createPaymentAndBilling(JsonNode request) {
         if (request == null || !request.isObject()
@@ -92,22 +95,13 @@ public class DaycareAttendanceRecordService {
                 || !request.path("attendance").isObject()) {
             throw new IllegalArgumentException("Payment and attendance objects are required");
         }
-        JsonNode paymentNode = request.path("payment");
-        String receipt = text(paymentNode, "receiptNumber");
-        if (receipt.isBlank() || receipt.length() > 80) {
-            throw new IllegalArgumentException("A valid receiptNumber is required");
-        }
-        String attendanceId = text(request.path("attendance"), "id");
-        if (!receipt.equals(attendanceId)) {
-            throw new IllegalArgumentException("Receipt number must match attendance record id");
-        }
 
-        // If a previous request committed but its response was lost, return the committed record.
-        if (payments.existsByReceiptNumber(receipt)) {
-            return repository.findById(attendanceId)
-                    .map(this::toJson)
-                    .orElseThrow(() -> new IllegalStateException(
-                            "Payment exists without its linked daycare bill; administrator review required"));
+        JsonNode paymentNode = request.path("payment");
+        JsonNode attendanceNode = request.path("attendance");
+        String receipt = text(paymentNode, "receiptNumber").trim();
+        String attendanceId = text(attendanceNode, "id").trim();
+        if (receipt.isBlank() || receipt.length() > 80 || !receipt.equals(attendanceId)) {
+            throw new IllegalArgumentException("A valid receiptNumber matching attendance id is required");
         }
 
         ServicePayment payment;
@@ -119,8 +113,119 @@ public class DaycareAttendanceRecordService {
         if (!"DAYCARE".equalsIgnoreCase(payment.getServiceType())) {
             throw new IllegalArgumentException("serviceType must be DAYCARE");
         }
-        createPayment(payment);
-        return createOrReplace(attendanceId, request.path("attendance"));
+        if (payment.getPaymentDate() == null) {
+            throw new IllegalArgumentException("paymentDate is required for daycare payments");
+        }
+        if (payment.getAmount() == null || payment.getAmount().compareTo(BigDecimal.ZERO) <= 0
+                || payment.getAmount().scale() > 2) {
+            throw new IllegalArgumentException("Payment amount must be positive with at most two decimal places");
+        }
+        if (payment.getPaymentMethod() == null || payment.getPaymentMethod().isBlank()
+                || payment.getPaymentMethod().trim().length() > 40) {
+            throw new IllegalArgumentException("Payment method is required and must be at most 40 characters");
+        }
+        if (payment.getDescription() != null && payment.getDescription().length() > 300) {
+            throw new IllegalArgumentException("Description must be at most 300 characters");
+        }
+        payment.setReceiptNumber(receipt);
+        payment.setPaymentMethod(payment.getPaymentMethod().trim());
+        payment.setDescription(payment.getDescription() == null ? null : payment.getDescription().trim());
+
+        Long attendanceStudentId;
+        LocalDate attendanceDate;
+        try {
+            attendanceStudentId = Long.valueOf(text(attendanceNode, "studentId"));
+            attendanceDate = LocalDate.parse(text(attendanceNode, "date"));
+        } catch (Exception ex) {
+            throw new IllegalArgumentException("Attendance must contain a numeric studentId and valid YYYY-MM-DD date");
+        }
+        if (payment.getStudentId() == null || !payment.getStudentId().equals(attendanceStudentId)) {
+            throw new IllegalArgumentException("Payment studentId must match attendance studentId");
+        }
+        if (!students.existsById(attendanceStudentId)) {
+            throw new IllegalArgumentException("Student not found");
+        }
+        if (!attendanceNode.path("billingDetails").isObject()) {
+            throw new IllegalArgumentException("A valid daycare billingDetails object is required");
+        }
+        if (!attendanceNode.path("payments").isArray() || attendanceNode.path("payments").size() != 1) {
+            throw new IllegalArgumentException("A daycare bill must contain exactly one payment for this receipt");
+        }
+
+        JsonNode billPayment = attendanceNode.path("payments").get(0);
+        BigDecimal billAmount;
+        try {
+            billAmount = new BigDecimal(billPayment.path("amount").asText());
+        } catch (Exception ex) {
+            throw new IllegalArgumentException("Attendance payment amount is invalid");
+        }
+        if (payment.getAmount() == null || payment.getAmount().compareTo(BigDecimal.ZERO) <= 0
+                || payment.getAmount().compareTo(billAmount) != 0) {
+            throw new IllegalArgumentException("Payment amount must match the linked attendance receipt amount");
+        }
+        if (!("RCPT-" + receipt).equals(text(billPayment, "id"))) {
+            throw new IllegalArgumentException("Attendance receipt id does not match payment receiptNumber");
+        }
+        if (!text(paymentNode, "paymentMethod").equals(text(billPayment, "method"))) {
+            throw new IllegalArgumentException("Payment method must match the linked attendance receipt");
+        }
+
+        Optional<ServicePayment> existingPayment = payments.findByReceiptNumber(receipt);
+        if (existingPayment.isPresent()) {
+            DaycareAttendanceRecord existingAttendance = repository.findById(attendanceId)
+                    .orElseThrow(() -> new IllegalStateException(
+                            "Payment exists without its linked daycare bill; administrator review required"));
+            verifyIdempotentRetry(existingPayment.get(), payment, existingAttendance, attendanceNode);
+            return toJson(existingAttendance);
+        }
+
+        // Both writes participate in this service transaction. Any validation or
+        // persistence failure rolls back the payment as well as the billing record.
+        servicePaymentService.create(payment);
+        return createOrReplace(attendanceId, attendanceNode);
+    }
+
+    private void verifyIdempotentRetry(
+            ServicePayment existing,
+            ServicePayment incoming,
+            DaycareAttendanceRecord existingAttendance,
+            JsonNode incomingAttendance) {
+        boolean samePayment =
+                "DAYCARE".equals(existing.getServiceType())
+                && existing.getStudentId() != null
+                && existing.getStudentId().equals(incoming.getStudentId())
+                && existing.getAmount() != null
+                && existing.getAmount().compareTo(incoming.getAmount()) == 0
+                && existing.getPaymentMethod() != null
+                && existing.getPaymentMethod().equals(incoming.getPaymentMethod().trim())
+                && java.util.Objects.equals(existing.getPaymentDate(), incoming.getPaymentDate())
+                && Optional.ofNullable(existing.getDescription())
+                    .equals(Optional.ofNullable(incoming.getDescription()).map(String::trim));
+        JsonNode storedAttendance = toJson(existingAttendance);
+        if (!samePayment || !sameBillingPayload(storedAttendance, incomingAttendance)) {
+            throw new IllegalArgumentException(
+                    "This receiptNumber was already used for a different payment request");
+        }
+    }
+
+    private boolean sameBillingPayload(JsonNode stored, JsonNode incoming) {
+        // Retry timestamps are generated client-side and may differ after a lost response.
+        // Compare all business fields while ignoring only those volatile timestamps.
+        JsonNode storedCopy = stored.deepCopy();
+        JsonNode incomingCopy = incoming.deepCopy();
+        if (storedCopy.isObject()) ((com.fasterxml.jackson.databind.node.ObjectNode) storedCopy).remove("billedAt");
+        if (incomingCopy.isObject()) ((com.fasterxml.jackson.databind.node.ObjectNode) incomingCopy).remove("billedAt");
+        if (storedCopy.path("payments").isArray() && storedCopy.path("payments").size() > 0
+                && storedCopy.path("payments").get(0).isObject()) {
+            ((com.fasterxml.jackson.databind.node.ObjectNode) storedCopy.path("payments").get(0))
+                    .remove("paidAt");
+        }
+        if (incomingCopy.path("payments").isArray() && incomingCopy.path("payments").size() > 0
+                && incomingCopy.path("payments").get(0).isObject()) {
+            ((com.fasterxml.jackson.databind.node.ObjectNode) incomingCopy.path("payments").get(0))
+                    .remove("paidAt");
+        }
+        return storedCopy.equals(incomingCopy);
     }
 
     private void createPayment(ServicePayment payment) {
