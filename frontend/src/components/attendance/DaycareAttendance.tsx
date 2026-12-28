@@ -16,19 +16,15 @@ import {
 import { reportToday } from "@/lib/report-period";
 
 export function DaycareAttendance({ students, date }: { students: Student[]; date: string }) {
-  const { data, update, settingsReady, settingsConfigured, settingsError } = useCareData();
+  const { data, update, settingsReady, settingsConfigured, settingsError, visitsReady, visitsError } = useCareData();
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<CareVisit | null>(null);
   const [type, setType] = useState<DayType>("Weekday");
   const [snacks, setSnacks] = useState(false);
-  const run = (fn: (d: CareData) => CareData) => {
-    try {
-      update(fn);
-      setError("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to save attendance.");
-    }
+  const run = async (fn: (d: CareData) => CareData) => {
+    const saved = await update(fn);
+    setError(saved ? "" : "Unable to save attendance to the server. Check the error above and retry.");
   };
   const kids = attendanceStudents(students, "Day Care");
   // Billing-only payments are not check-in/check-out attendance sessions.
@@ -36,9 +32,11 @@ export function DaycareAttendance({ students, date }: { students: Student[]; dat
   return (
     <>
       {!settingsReady && <p role="status" className="text-[12px] text-muted-foreground">Loading daycare rates from server…</p>}
+      {!visitsReady && <p role="status" className="text-[12px] text-muted-foreground">Loading daycare attendance from server…</p>}
+      {visitsError && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-[12px] text-destructive">{visitsError}</p>}
       {settingsReady && !settingsConfigured && <p role="alert" className="rounded-lg bg-muted p-3 text-[12px] text-ink">Configure daycare rates in Fees → Daycare before recording chargeable attendance.</p>}
       {settingsError && <p role="alert" className="text-[12px] text-destructive">{settingsError}</p>}
-      <PrimaryButton disabled={!settingsReady || !settingsConfigured || Boolean(settingsError)} onClick={() => setAdding(true)}>Save Day Care Attendance</PrimaryButton>
+      <PrimaryButton disabled={!visitsReady || Boolean(visitsError) || !settingsReady || !settingsConfigured || Boolean(settingsError)} onClick={() => setAdding(true)}>Save Day Care Attendance</PrimaryButton>
       <div className="flex flex-wrap items-end gap-3">
         <Field t="Care type">
           <select
@@ -85,7 +83,7 @@ export function DaycareAttendance({ students, date }: { students: Student[]; dat
             key={s.id}
             variant="ghost"
             disabled={
-              !settingsReady || !settingsConfigured || Boolean(settingsError) ||
+              !visitsReady || Boolean(visitsError) || !settingsReady || !settingsConfigured || Boolean(settingsError) ||
               date !== reportToday() ||
               data.visits.some((v) => !v.billingDetails && v.studentId === s.id && !v.checkOut)
             }
@@ -175,8 +173,8 @@ export function DaycareAttendance({ students, date }: { students: Student[]; dat
           kids={kids}
           date={date}
           onClose={() => setAdding(false)}
-          onSave={(student, start, end, status) => {
-            update((d) => {
+          onSave={async (student, start, end, status) => {
+            const saved = await update((d) => {
               const existing = d.visits.find(
                 (v) => v.studentId === student.id && v.checkIn === start,
               );
@@ -186,7 +184,7 @@ export function DaycareAttendance({ students, date }: { students: Student[]; dat
               if (!v) throw new Error("Unable to save attendance.");
               return correctCare(next, v.id, start, end, status);
             });
-            setAdding(false);
+            if (saved) setAdding(false);
           }}
         />
       )}
@@ -194,9 +192,9 @@ export function DaycareAttendance({ students, date }: { students: Student[]; dat
         <TimeCorrection
           visit={editing}
           onClose={() => setEditing(null)}
-          onSave={(start, end, status) => {
-            update((d) => correctCare(d, editing.id, start, end, status));
-            setEditing(null);
+          onSave={async (start, end, status) => {
+            const saved = await update((d) => correctCare(d, editing.id, start, end, status));
+            if (saved) setEditing(null);
           }}
         />
       )}
@@ -210,7 +208,7 @@ function TimeCorrection({
 }: {
   visit: CareVisit;
   onClose: () => void;
-  onSave: (start: string, end: string | undefined, status: "Present" | "Absent") => void;
+  onSave: (start: string, end: string | undefined, status: "Present" | "Absent") => Promise<void>;
 }) {
   const [status, setStatus] = useState<"Present" | "Absent">(visit.status ?? "Present");
   const [start, setStart] = useState(localCareTime(visit.checkIn));
@@ -254,9 +252,9 @@ function TimeCorrection({
       )}
       <PrimaryButton
         className="w-full"
-        onClick={() => {
+        onClick={async () => {
           try {
-            onSave(careTimestamp(start), end ? careTimestamp(end) : undefined, status);
+            await onSave(careTimestamp(start), end ? careTimestamp(end) : undefined, status);
           } catch (e) {
             setError(e instanceof Error ? e.message : "Invalid attendance time.");
           }
@@ -281,7 +279,7 @@ function SaveCareAttendance({
     start: string,
     end: string | undefined,
     status: "Present" | "Absent",
-  ) => void;
+  ) => Promise<void>;
 }) {
   const [studentId, setStudentId] = useState(kids[0]?.id ?? "");
   const [status, setStatus] = useState<"Present" | "Absent">("Present");
@@ -340,11 +338,11 @@ function SaveCareAttendance({
       )}
       <PrimaryButton
         className="w-full"
-        onClick={() => {
+        onClick={async () => {
           try {
             const s = kids.find((v) => v.id === studentId);
             if (!s) throw new Error("Select a daycare student.");
-            onSave(s, careTimestamp(start), end ? careTimestamp(end) : undefined, status);
+            await onSave(s, careTimestamp(start), end ? careTimestamp(end) : undefined, status);
           } catch (e) {
             setError(e instanceof Error ? e.message : "Unable to save attendance.");
           }
