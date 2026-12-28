@@ -46,6 +46,13 @@ public class DaycareAttendanceRecordController {
         return saved;
     }
 
+    @PostMapping("/payments")
+    public ResponseEntity<JsonNode> createPayment(@RequestBody JsonNode request) {
+        JsonNode saved = service.createPaymentAndBilling(request);
+        events.publish();
+        return ResponseEntity.status(HttpStatus.CREATED).body(saved);
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable String id) {
         service.delete(id);
