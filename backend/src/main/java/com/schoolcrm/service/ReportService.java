@@ -16,6 +16,10 @@ import com.schoolcrm.repository.FeeRepository;
 import com.schoolcrm.repository.SalaryRepository;
 import com.schoolcrm.repository.StudentRepository;
 import com.schoolcrm.repository.EnquiryRepository;
+import com.schoolcrm.repository.EnquiryFollowUpHistoryRepository;
+import com.schoolcrm.repository.ServicePaymentRepository;
+import com.schoolcrm.entity.EnquiryFollowUpHistory;
+import com.schoolcrm.entity.ServicePayment;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +46,8 @@ public class ReportService {
     private final SalaryRepository salaryRepository;
     private final StudentRepository studentRepository;
     private final EnquiryRepository enquiryRepository;
+    private final EnquiryFollowUpHistoryRepository followUpHistoryRepository;
+    private final ServicePaymentRepository servicePaymentRepository;
 
     public ReportService(
             AttendanceRepository attendanceRepository,
@@ -50,7 +56,9 @@ public class ReportService {
             ExpenseRepository expenseRepository,
             SalaryRepository salaryRepository,
             StudentRepository studentRepository,
-            EnquiryRepository enquiryRepository
+            EnquiryRepository enquiryRepository,
+            EnquiryFollowUpHistoryRepository followUpHistoryRepository,
+            ServicePaymentRepository servicePaymentRepository
     ) {
         this.attendanceRepository = attendanceRepository;
         this.feeRepository = feeRepository;
@@ -59,6 +67,8 @@ public class ReportService {
         this.salaryRepository = salaryRepository;
         this.studentRepository = studentRepository;
         this.enquiryRepository = enquiryRepository;
+        this.followUpHistoryRepository = followUpHistoryRepository;
+        this.servicePaymentRepository = servicePaymentRepository;
     }
 
     // --------------------------------------------------
@@ -343,11 +353,14 @@ public class ReportService {
 
         // Inclusive date range:
         // startDate 00:00 <= paymentDate < day after endDate 00:00
-        BigDecimal income =
-                feePaymentRepository.getTotalCollection(
-                        startDate.atStartOfDay(),
-                        endDate.plusDays(1).atStartOfDay()
-                );
+        BigDecimal feeIncome = feePaymentRepository.getTotalCollection(
+                startDate.atStartOfDay(), endDate.plusDays(1).atStartOfDay());
+        BigDecimal serviceIncome = servicePaymentRepository
+                .findByPaymentDateGreaterThanEqualAndPaymentDateLessThan(
+                        startDate.atStartOfDay(), endDate.plusDays(1).atStartOfDay())
+                .stream().map(ServicePayment::getAmount).filter(Objects::nonNull)
+                .reduce(ZERO, BigDecimal::add);
+        BigDecimal income = (feeIncome == null ? ZERO : feeIncome).add(serviceIncome);
 
         // ExpenseRepository uses an exclusive end date.
         BigDecimal expenses =
@@ -356,7 +369,6 @@ public class ReportService {
                         endDate.plusDays(1)
                 );
 
-        income = income == null ? ZERO : income;
         expenses = expenses == null ? ZERO : expenses;
 
         BigDecimal netIncome = income.subtract(expenses);
@@ -400,7 +412,18 @@ public class ReportService {
         report.put("admissionCount", students.size());
         report.put("classCounts", classCounts);
         report.put("statusCounts", statusCounts);
-        report.put("students", students);
+        // Return a minimal allow-listed projection; never serialize the full Student entity.
+        List<Map<String, Object>> admissionRows = students.stream().map(student -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", student.getId());
+            row.put("studentName", student.getStudentName());
+            row.put("admissionNumber", student.getAdmissionNumber());
+            row.put("className", student.getClassName());
+            row.put("joiningDate", student.getJoiningDate());
+            row.put("status", student.getStatus());
+            return row;
+        }).toList();
+        report.put("students", admissionRows);
         return report;
     }
 
@@ -460,11 +483,81 @@ public class ReportService {
                 .findByNextFollowUpDateBetweenAndFollowUpDoneFalseOrderByNextFollowUpDateAsc(
                         startDate, endDate);
 
+        List<EnquiryFollowUpHistory> history = followUpHistoryRepository
+                .findByEventAtGreaterThanEqualAndEventAtLessThanOrderByEventAtDesc(
+                        startDate.atStartOfDay(), endDate.plusDays(1).atStartOfDay());
+
+        List<Map<String, Object>> followUpRows = followUps.stream().map(enquiry -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", enquiry.getId());
+            row.put("child", enquiry.getChildName());
+            row.put("parent", enquiry.getParentName());
+            row.put("phone", enquiry.getPhone());
+            row.put("stage", enquiry.getStage());
+            row.put("nextFollowUp", enquiry.getNextFollowUpDate());
+            row.put("followUpDone", enquiry.isFollowUpDone());
+            return row;
+        }).toList();
+
         Map<String, Object> report = new LinkedHashMap<>();
         report.put("startDate", startDate);
         report.put("endDate", endDate);
         report.put("pendingFollowUpCount", followUps.size());
-        report.put("followUps", followUps);
+        report.put("followUps", followUpRows);
+        report.put("historyCount", history.size());
+        report.put("history", history);
+        return report;
+    }
+
+    public Map<String, Object> getServicePaymentReport(
+            String serviceType, LocalDate startDate, LocalDate endDate) {
+        validateDates(startDate, endDate);
+        if (serviceType == null || !(serviceType.equalsIgnoreCase("DAYCARE")
+                || serviceType.equalsIgnoreCase("EXTRA_CURRICULAR"))) {
+            throw new IllegalArgumentException("serviceType must be DAYCARE or EXTRA_CURRICULAR");
+        }
+        String normalizedType = serviceType.toUpperCase(Locale.ROOT);
+        List<ServicePayment> payments = servicePaymentRepository
+                .findByServiceTypeAndPaymentDateGreaterThanEqualAndPaymentDateLessThanOrderByPaymentDateDesc(
+                        normalizedType, startDate.atStartOfDay(), endDate.plusDays(1).atStartOfDay());
+        BigDecimal total = payments.stream().map(ServicePayment::getAmount)
+                .filter(Objects::nonNull).reduce(ZERO, BigDecimal::add);
+        BigDecimal schoolShareTotal = ZERO;
+        BigDecimal providerShareTotal = ZERO;
+        List<Map<String, Object>> paymentRows = new java.util.ArrayList<>();
+        for (ServicePayment payment : payments) {
+            BigDecimal schoolShare = ZERO;
+            BigDecimal providerShare = ZERO;
+            if ("EXTRA_CURRICULAR".equals(normalizedType)) {
+                schoolShare = payment.getAmount().multiply(payment.getSchoolSharePercent())
+                        .divide(new BigDecimal("100"), 2, java.math.RoundingMode.HALF_UP);
+                providerShare = payment.getAmount().subtract(schoolShare);
+                schoolShareTotal = schoolShareTotal.add(schoolShare);
+                providerShareTotal = providerShareTotal.add(providerShare);
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", payment.getId());
+            row.put("studentId", payment.getStudentId());
+            row.put("amount", payment.getAmount());
+            row.put("paymentDate", payment.getPaymentDate());
+            row.put("paymentMethod", payment.getPaymentMethod());
+            row.put("receiptNumber", payment.getReceiptNumber());
+            row.put("description", payment.getDescription());
+            row.put("schoolSharePercent", payment.getSchoolSharePercent());
+            row.put("providerSharePercent", payment.getProviderSharePercent());
+            row.put("schoolShareAmount", schoolShare);
+            row.put("providerShareAmount", providerShare);
+            paymentRows.add(row);
+        }
+        Map<String, Object> report = new LinkedHashMap<>();
+        report.put("serviceType", normalizedType);
+        report.put("startDate", startDate);
+        report.put("endDate", endDate);
+        report.put("paymentCount", payments.size());
+        report.put("totalCollection", total);
+        report.put("schoolShareTotal", schoolShareTotal);
+        report.put("providerShareTotal", providerShareTotal);
+        report.put("payments", paymentRows);
         return report;
     }
 
