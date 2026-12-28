@@ -2,23 +2,29 @@
 package com.schoolcrm.repository;
 
 import com.schoolcrm.entity.Student;
+
 import jakarta.persistence.LockModeType;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface StudentRepository extends JpaRepository<Student, Long> {
+public interface StudentRepository
+        extends JpaRepository<Student, Long> {
 
+    // Existing locking method
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM Student s WHERE s.id = :id")
     Optional<Student> findByIdForUpdate(@Param("id") Long id);
 
+    // Existing linked records check
     @Query(value = """
         SELECT EXISTS (
             SELECT 1 FROM crm_attendance WHERE student_id = :id
@@ -30,6 +36,7 @@ public interface StudentRepository extends JpaRepository<Student, Long> {
         """, nativeQuery = true)
     boolean hasLinkedRecords(@Param("id") Long id);
 
+    // Existing methods
     List<Student> findByStatusIgnoreCase(String status);
 
     List<Student> findByClassNameIgnoreCase(String className);
@@ -46,4 +53,16 @@ public interface StudentRepository extends JpaRepository<Student, Long> {
            OR LOWER(s.className) LIKE LOWER(CONCAT('%', :keyword, '%'))
     """)
     List<Student> searchStudents(@Param("keyword") String keyword);
+
+    // Dashboard: Current month admissions
+    @Query("""
+        SELECT COUNT(s)
+        FROM Student s
+        WHERE s.joiningDate >= :startDate
+          AND s.joiningDate < :endDate
+    """)
+    Long countAdmissions(
+        @Param("startDate") LocalDate startDate,
+        @Param("endDate") LocalDate endDate
+    );
 }
