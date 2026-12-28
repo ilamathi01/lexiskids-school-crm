@@ -1,6 +1,7 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+
 import {
   fetchActiveStudents,
   fetchUpcomingEvents,
@@ -8,137 +9,294 @@ import {
   fetchDemoSummary,
   fetchDemoStudents,
 } from "@/lib/dashboard-store";
-import { AUTH_CHANGED_EVENT, getSessionOwner } from "@/lib/session";
+
+import {
+  AUTH_CHANGED_EVENT,
+  getSessionOwner,
+} from "@/lib/session";
+
 import { deviceDate } from "@/lib/calendar-events";
 
+// Local events are only relevant to demo mode.
 const EXPENSES_UPDATED_EVENT = "lexis-expenses-updated";
 
-export function useDashboard(enabled: boolean, demo = false) {
+// Dispatch this event after a successful backend mutation.
+export const BACKEND_DATA_UPDATED_EVENT =
+  "lexikids-backend-data-updated";
+
+const LIVE_REFETCH_INTERVAL = 30_000;
+const DEMO_REFETCH_INTERVAL = 30_000;
+
+export function useDashboard(
+  enabled: boolean,
+  demo = false,
+) {
   const client = useQueryClient();
+
   const [today, setToday] = useState(() => deviceDate());
-  const [owner, setOwner] = useState<string | null>(() => (enabled ? getSessionOwner() : null));
+
+  const [owner, setOwner] = useState<string | null>(
+    () => (enabled && !demo ? getSessionOwner() : null),
+  );
+
+  const previousOwner = useRef<string | null>(owner);
+
+  // --------------------------------------------------
+  // DATE SYNCHRONIZATION
+  // --------------------------------------------------
 
   useEffect(() => {
-    const timer = window.setInterval(() => setToday(deviceDate()), 1000);
+    const timer = window.setInterval(() => {
+      const currentDate = deviceDate();
+
+      setToday((previous) =>
+        previous === currentDate ? previous : currentDate,
+      );
+    }, 60_000);
+
     return () => window.clearInterval(timer);
   }, []);
 
+  // --------------------------------------------------
+  // AUTHENTICATION SYNCHRONIZATION
+  // --------------------------------------------------
+
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || demo) {
+      setOwner(null);
+      return;
+    }
 
-    const sync = () => setOwner(getSessionOwner());
+    const syncOwner = () => {
+      setOwner(getSessionOwner());
+    };
 
-    sync();
-    window.addEventListener("storage", sync);
-    window.addEventListener(AUTH_CHANGED_EVENT, sync);
+    syncOwner();
+
+    window.addEventListener("storage", syncOwner);
+
+    window.addEventListener(
+      AUTH_CHANGED_EVENT,
+      syncOwner,
+    );
 
     return () => {
-      window.removeEventListener("storage", sync);
-      window.removeEventListener(AUTH_CHANGED_EVENT, sync);
-    };
-  }, [enabled]);
+      window.removeEventListener("storage", syncOwner);
 
-  // Demo sessions have no Cloud access; the dashboard mirrors the same
-  // browser-local stores the individual modules read from.
+      window.removeEventListener(
+        AUTH_CHANGED_EVENT,
+        syncOwner,
+      );
+    };
+  }, [enabled, demo]);
+
+  // --------------------------------------------------
+  // CLEAR PREVIOUS USER CACHE
+  // --------------------------------------------------
+
+  useEffect(() => {
+    const previous = previousOwner.current;
+
+    if (previous && previous !== owner) {
+      client.removeQueries({
+        queryKey: ["dashboard-live", previous],
+      });
+    }
+
+    previousOwner.current = owner;
+  }, [client, owner]);
+
+  // --------------------------------------------------
+  // DEMO QUERY CONFIGURATION
+  // --------------------------------------------------
+
   const demoOptions = {
-    enabled: demo,
+    enabled: enabled && demo,
+
     staleTime: 0,
+
+    refetchInterval: DEMO_REFETCH_INTERVAL,
+
     refetchOnMount: "always" as const,
-    refetchInterval: 5000,
+
     refetchOnWindowFocus: true,
+
     refetchOnReconnect: true,
   };
 
   const demoStudents = useQuery({
     ...demoOptions,
+
     queryKey: ["dashboard-demo", "students"],
-    queryFn: ({ signal }) => fetchDemoStudents(signal),
+
+    queryFn: ({ signal }) =>
+      fetchDemoStudents(signal),
   });
 
   const demoSummary = useQuery({
     ...demoOptions,
+
     queryKey: ["dashboard-demo", "summary", today],
-    queryFn: ({ signal }) => fetchDemoSummary(today, signal),
+
+    queryFn: ({ signal }) =>
+      fetchDemoSummary(today, signal),
   });
 
-  const options = {
-    enabled: enabled && !!owner,
-    staleTime: 0,
+  // --------------------------------------------------
+  // PRODUCTION QUERY CONFIGURATION
+  // --------------------------------------------------
+
+  const liveEnabled =
+    enabled && !demo && !!owner;
+
+  const liveOptions = {
+    enabled: liveEnabled,
+
+    staleTime: 10_000,
+
+    refetchInterval: LIVE_REFETCH_INTERVAL,
+
     refetchOnMount: "always" as const,
-    refetchInterval: 5000,
+
     refetchOnWindowFocus: true,
+
     refetchOnReconnect: true,
   };
 
+  // --------------------------------------------------
+  // LIVE STUDENT DATA
+  // --------------------------------------------------
+
   const students = useQuery({
-    ...options,
-    queryKey: ["dashboard-live", owner, "students"],
-    queryFn: ({ signal }) => fetchActiveStudents(signal),
+    ...liveOptions,
+
+    queryKey: [
+      "dashboard-live",
+      owner,
+      "students",
+    ],
+
+    queryFn: ({ signal }) =>
+      fetchActiveStudents(signal),
   });
+
+  // --------------------------------------------------
+  // LIVE CALENDAR DATA
+  // --------------------------------------------------
 
   const events = useQuery({
-    ...options,
-    queryKey: ["dashboard-live", owner, "events", today],
-    queryFn: ({ signal }) => fetchUpcomingEvents(today, signal),
+    ...liveOptions,
+
+    queryKey: [
+      "dashboard-live",
+      owner,
+      "events",
+      today,
+    ],
+
+    queryFn: ({ signal }) =>
+      fetchUpcomingEvents(today, signal),
   });
+
+  // --------------------------------------------------
+  // LIVE DASHBOARD SUMMARY
+  // --------------------------------------------------
 
   const moduleSummary = useQuery({
-    ...options,
-    queryKey: ["dashboard-local", owner, today],
-    queryFn: ({ signal }) => fetchModuleSummary(today, signal, owner ?? ""),
+    ...liveOptions,
+
+    queryKey: [
+      "dashboard-live",
+      owner,
+      "summary",
+      today,
+    ],
+
+    queryFn: ({ signal }) =>
+      fetchModuleSummary(
+        today,
+        signal,
+        owner!,
+      ),
   });
 
-  // Refresh demo dashboard when local module data changes.
-  useEffect(() => {
-    if (!demo) return;
+  // --------------------------------------------------
+  // DEMO MODE REFRESH
+  // --------------------------------------------------
 
-    const refresh = () => {
-      void client.invalidateQueries({ queryKey: ["dashboard-demo"] });
+  useEffect(() => {
+    if (!enabled || !demo) return;
+
+    const refreshDemo = () => {
+      void client.invalidateQueries({
+        queryKey: ["dashboard-demo"],
+      });
     };
 
-    window.addEventListener("storage", refresh);
-    window.addEventListener("lexis-fees-updated", refresh);
-    window.addEventListener("playschool-daycare-updated", refresh);
-    window.addEventListener(EXPENSES_UPDATED_EVENT, refresh);
+    const eventsToListen = [
+      "storage",
+      "lexis-fees-updated",
+      "playschool-daycare-updated",
+      EXPENSES_UPDATED_EVENT,
+    ];
+
+    eventsToListen.forEach((eventName) => {
+      window.addEventListener(
+        eventName,
+        refreshDemo,
+      );
+    });
 
     return () => {
-      window.removeEventListener("storage", refresh);
-      window.removeEventListener("lexis-fees-updated", refresh);
-      window.removeEventListener("playschool-daycare-updated", refresh);
-      window.removeEventListener(EXPENSES_UPDATED_EVENT, refresh);
+      eventsToListen.forEach((eventName) => {
+        window.removeEventListener(
+          eventName,
+          refreshDemo,
+        );
+      });
     };
-  }, [client, demo]);
+  }, [client, enabled, demo]);
 
-  // Refresh production dashboard when backend module data changes.
+  // --------------------------------------------------
+  // PRODUCTION BACKEND REFRESH
+  // --------------------------------------------------
+
   useEffect(() => {
-    if (!enabled || !owner) return;
+    if (!liveEnabled || !owner) return;
 
-    const refresh = () => {
-      void client.invalidateQueries({ queryKey: ["dashboard-local", owner] });
+    const refreshLive = () => {
+      void client.invalidateQueries({
+        queryKey: ["dashboard-live", owner],
+      });
     };
 
-    window.addEventListener("storage", refresh);
-    window.addEventListener("lexis-fees-updated", refresh);
-    window.addEventListener("playschool-daycare-updated", refresh);
-    window.addEventListener(EXPENSES_UPDATED_EVENT, refresh);
-    window.addEventListener(AUTH_CHANGED_EVENT, refresh);
+    window.addEventListener(
+      BACKEND_DATA_UPDATED_EVENT,
+      refreshLive,
+    );
 
     return () => {
-      window.removeEventListener("storage", refresh);
-      window.removeEventListener("lexis-fees-updated", refresh);
-      window.removeEventListener("playschool-daycare-updated", refresh);
-      window.removeEventListener(EXPENSES_UPDATED_EVENT, refresh);
-      window.removeEventListener(AUTH_CHANGED_EVENT, refresh);
+      window.removeEventListener(
+        BACKEND_DATA_UPDATED_EVENT,
+        refreshLive,
+      );
     };
-  }, [client, enabled, owner]);
+  }, [client, liveEnabled, owner]);
+
+  // --------------------------------------------------
+  // RETURN DASHBOARD QUERIES
+  // --------------------------------------------------
 
   return {
     students,
     events,
     moduleSummary,
+
     demoStudents,
     demoSummary,
+
     today,
-    available: enabled && !!owner,
+
+    available: liveEnabled,
   };
 }
