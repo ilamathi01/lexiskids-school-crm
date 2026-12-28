@@ -158,29 +158,13 @@ export function useFeeLedger() {
     refetchOnMount: "always",
     refetchInterval: 5000,
   });
-  const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    const sync = () => setRevision((n) => n + 1);
-    window.addEventListener(feeEvent, sync);
-    window.addEventListener("storage", sync);
-    window.addEventListener(AUTH_CHANGED_EVENT, sync);
-    return () => {
-      window.removeEventListener(feeEvent, sync);
-      window.removeEventListener("storage", sync);
-      window.removeEventListener(AUTH_CHANGED_EVENT, sync);
-    };
-  }, []);
-  const ledger = useQuery({
-    queryKey: ["fee-ledger", owner, revision],
-    enabled: !!owner,
-    queryFn: () => readLedger(owner ?? ""),
-    refetchOnMount: "always",
-  });
   return {
     owner,
     students: students.data ?? [],
-    ledger: ledger.data,
-    ready: !!owner && students.isSuccess && ledger.isSuccess,
+    // The live application reads payment records from backend APIs.
+    // This empty value is retained only for compatibility with legacy demo/test consumers.
+    ledger: { school: [], activities: [] } as FeeLedger,
+    ready: !!owner && students.isSuccess,
   };
 }
 
