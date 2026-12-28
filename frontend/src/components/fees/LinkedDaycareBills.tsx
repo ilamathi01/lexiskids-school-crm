@@ -17,7 +17,7 @@ import {
 import { reportToday } from "@/lib/report-period";
 
 export function LinkedDaycareBills({ studentId }: { studentId?: string } = {}) {
-  const { data, update } = useCareData();
+  const { data, update, visitsReady, visitsError } = useCareData();
   const [month, setMonth] = useState(reportToday().slice(0, 7));
   const [method, setMethod] = useState<string>("Cash");
   const [receipt, setReceipt] = useState<{ visit: CareVisit; payment: CarePayment } | null>(null);
@@ -33,6 +33,8 @@ export function LinkedDaycareBills({ studentId }: { studentId?: string } = {}) {
   const students = [...new Set(rows.map((v) => v.studentId))];
   return (
     <section className="space-y-3" aria-label="Saved daycare bills">
+      {!visitsReady && <p role="status" className="text-[12px] text-muted-foreground">Loading daycare bills from server…</p>}
+      {visitsError && <p role="alert" className="text-[12px] text-destructive">{visitsError}</p>}
       <h2 className="text-[13px] font-bold text-ink">Attendance-linked daycare bills</h2>
       <div className="flex flex-wrap gap-3">
         {!studentId && (
@@ -85,18 +87,14 @@ export function LinkedDaycareBills({ studentId }: { studentId?: string } = {}) {
             key={id}
             variant="ghost"
             className="border border-border text-daycare disabled:opacity-50"
-            disabled={!rows.some((r) => r.studentId === id && hasCareCharge(r) && !r.billedAt)}
-            onClick={() => {
-              try {
-                update((d) =>
-                  rows
-                    .filter((r) => r.studentId === id && hasCareCharge(r))
-                    .reduce((next, r) => billCare(next, r.id), d),
-                );
-                setError("");
-              } catch (e) {
-                setError(e instanceof Error ? e.message : "Unable to generate bill.");
-              }
+            disabled={!visitsReady || Boolean(visitsError) || !rows.some((r) => r.studentId === id && hasCareCharge(r) && !r.billedAt)}
+            onClick={async () => {
+              const saved = await update((d) =>
+                rows
+                  .filter((r) => r.studentId === id && hasCareCharge(r))
+                  .reduce((next, r) => billCare(next, r.id), d),
+              );
+              setError(saved ? "" : "Unable to generate bill. Check server connectivity and retry.");
             }}
           >
             Generate Monthly Bill · {rows.find((r) => r.studentId === id)?.studentName} · {id}
@@ -237,20 +235,22 @@ export function LinkedDaycareBills({ studentId }: { studentId?: string } = {}) {
           )}
           <PrimaryButton
             className="w-full"
-            onClick={() => {
-              try {
-                update((d) => {
-                  const next = payCare(d, paying.id, method, new Date(), Number(amount), requestId);
-                  const visit = next.visits.find((r) => r.id === paying.id);
-                  const payment = visit && carePayments(visit).find((p) => p.id === requestId);
-                  if (visit && payment) setReceipt({ visit, payment });
-                  return next;
-                });
-                setPaying(null);
-                setError("");
-              } catch (e) {
-                setError(e instanceof Error ? e.message : "Unable to record payment.");
+            onClick={async () => {
+              let receiptData: { visit: CareVisit; payment: CarePayment } | null = null;
+              const saved = await update((d) => {
+                const next = payCare(d, paying.id, method, new Date(), Number(amount), requestId);
+                const visit = next.visits.find((r) => r.id === paying.id);
+                const payment = visit && carePayments(visit).find((p) => p.id === requestId);
+                if (visit && payment) receiptData = { visit, payment };
+                return next;
+              });
+              if (!saved) {
+                setError("Payment was not saved. Check server connectivity and retry.");
+                return;
               }
+              if (receiptData) setReceipt(receiptData);
+              setPaying(null);
+              setError("");
             }}
           >
             Save Payment
