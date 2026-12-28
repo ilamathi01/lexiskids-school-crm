@@ -1,30 +1,190 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+
 import { Card, PageHeader } from "@/components/shell/ui";
 import { inr } from "@/data/fees";
-import { aggregateReports, reportSeries, reportSources } from "@/data/reports";
-import { hasCareCharge, useCareData } from "@/lib/daycare-store";
-import { inRange, periodLabel, reportToday, type ReportPeriod } from "@/lib/report-period";
+import { apiFetch, hasSessionRole } from "@/lib/session";
+import {
+  moveDay,
+  periodLabel,
+  periodRange,
+  reportToday,
+  type ReportPeriod,
+} from "@/lib/report-period";
 import { ReportPeriodControls } from "./ReportPeriodControls";
 
-type Tone = "primary" | "income" | "pending" | "expense" | "daycare" | "activity";
-const bar: Record<Tone, string> = {
-  primary: "bg-primary",
-  income: "bg-income",
-  pending: "bg-pending",
-  expense: "bg-expense",
-  daycare: "bg-daycare",
-  activity: "bg-activity",
+type Numeric = number | string | null | undefined;
+
+type ApiError = Error & { status?: number };
+
+type FinancialSummary = {
+  startDate?: string;
+  endDate?: string;
+  income?: Numeric;
+  expenses?: Numeric;
+  netIncome?: Numeric;
 };
-const soft: Record<Tone, string> = {
+
+type AttendanceSummary = {
+  startDate?: string;
+  endDate?: string;
+  totalRecords?: Numeric;
+  statusCounts?: Record<string, Numeric>;
+};
+
+type FeePayment = {
+  id?: number | string;
+  amount?: Numeric;
+  paymentDate?: string | null;
+  paymentMethod?: string | null;
+  receiptNumber?: string | null;
+  transactionReference?: string | null;
+  notes?: string | null;
+  feeStructureId?: number | string | null;
+  studentId?: number | string | null;
+};
+
+type FeeCollectionReport = {
+  startDate?: string;
+  endDate?: string;
+  paymentCount?: Numeric;
+  totalCollection?: Numeric;
+  payments?: FeePayment[];
+};
+
+type ExpenseRecord = {
+  id?: number | string;
+  amount?: Numeric;
+  category?: string | null;
+  description?: string | null;
+  expenseDate?: string | null;
+  paymentMethod?: string | null;
+  vendor?: string | null;
+};
+
+type ExpenseReport = {
+  startDate?: string;
+  endDate?: string;
+  expenseCount?: Numeric;
+  totalExpenses?: Numeric;
+  expenses?: ExpenseRecord[];
+};
+
+type ExpenseBreakdown = {
+  startDate?: string;
+  endDate?: string;
+  totalExpenses?: Numeric;
+  categoryBreakdown?: Record<string, Numeric>;
+};
+
+type FeeRecord = {
+  id?: number | string;
+  studentId?: number | string | null;
+  feeType?: string | null;
+  termOrMonth?: string | null;
+  totalAmount?: Numeric;
+  discount?: Numeric;
+  paidAmount?: Numeric;
+  dueDate?: string | null;
+  status?: string | null;
+};
+
+type PendingFeesReport = {
+  pendingFeeCount?: Numeric;
+  totalPendingAmount?: Numeric;
+  fees?: FeeRecord[];
+};
+
+type SalaryRecord = {
+  id?: number | string;
+  staffId?: number | string | null;
+  month?: string | null;
+  year?: number | null;
+  netSalary?: Numeric;
+  paymentStatus?: string | null;
+  paymentDate?: string | null;
+};
+
+type SalaryReport = {
+  year?: number;
+  month?: number;
+  staffSalaryRecords?: Numeric;
+  totalNetSalary?: Numeric;
+  salaries?: SalaryRecord[];
+};
+
+type SalaryCollection = {
+  records: SalaryRecord[];
+  totalNetSalary: number;
+};
+
+const toneClasses = {
   primary: "bg-primary-soft text-primary",
   income: "bg-income-soft text-income",
   pending: "bg-pending-soft text-pending",
   expense: "bg-expense-soft text-expense",
-  daycare: "bg-daycare-soft text-daycare",
   activity: "bg-activity-soft text-activity",
 };
 
-function ReportCard({ title, children }: { title: string; children: ReactNode }) {
+type Tone = keyof typeof toneClasses;
+
+async function getJson<T>(path: string, signal: AbortSignal): Promise<T> {
+  const response = await apiFetch(path, {
+    method: "GET",
+    signal,
+  });
+
+  if (!response.ok) {
+    const error = new Error(
+      `Report request failed (${response.status})`,
+    ) as ApiError;
+    error.status = response.status;
+    throw error;
+  }
+
+  return (await response.json()) as T;
+}
+
+function asNumber(value: Numeric): number {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  return 0;
+}
+
+function displayNumber(value: Numeric): string {
+  return asNumber(value).toLocaleString("en-IN");
+}
+
+function displayMoney(value: Numeric): string {
+  return inr(asNumber(value));
+}
+
+function reportQueryRange(period: ReportPeriod) {
+  const range = periodRange(period);
+
+  // periodRange() uses an exclusive end date. ReportController accepts
+  // an inclusive end date, so convert it before calling the backend.
+  return {
+    startDate: range.start,
+    endDate: moveDay(range.end, -1),
+  };
+}
+
+function dateParams(startDate: string, endDate: string) {
+  const params = new URLSearchParams({ startDate, endDate });
+  return params.toString();
+}
+
+function ReportCard({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
   return (
     <Card className="space-y-3 p-4">
       <h2 className="text-[13px] font-bold text-ink">{title}</h2>
@@ -32,56 +192,147 @@ function ReportCard({ title, children }: { title: string; children: ReactNode })
     </Card>
   );
 }
-function Stats({ items }: { items: [string, string, Tone][] }) {
+
+function Stats({
+  items,
+}: {
+  items: [string, string, Tone][];
+}) {
   return (
     <div
-      className={`grid gap-2 ${items.length >= 4 ? "grid-cols-4" : items.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}
+      className={`grid gap-2 ${
+        items.length >= 4
+          ? "grid-cols-2 sm:grid-cols-4"
+          : items.length === 3
+            ? "grid-cols-3"
+            : "grid-cols-2"
+      }`}
     >
-      {items.map(([l, v, t]) => (
-        <div key={l} className={`rounded-[12px] px-1.5 py-2 text-center ${soft[t]}`}>
-          <p className="break-words text-[13px] font-bold">{v}</p>
-          <p className="text-[10px] font-semibold">{l}</p>
+      {items.map(([label, value, tone]) => (
+        <div
+          key={label}
+          className={`min-w-0 rounded-[12px] px-2 py-2 text-center ${toneClasses[tone]}`}
+        >
+          <p className="break-words text-[13px] font-bold">{value}</p>
+          <p className="text-[10px] font-semibold">{label}</p>
         </div>
       ))}
     </div>
   );
 }
+
 function Bars({
   rows,
+  money = false,
   tone = "primary",
-  money,
 }: {
   rows: [string, number][];
-  tone?: Tone;
   money?: boolean;
+  tone?: Tone;
 }) {
-  if (!rows.some((row) => row[1] > 0)) return <Empty />;
-  const max = Math.max(1, ...rows.map((r) => r[1]));
+  const positiveRows = rows.filter(([, value]) => value > 0);
+
+  if (positiveRows.length === 0) return <Empty />;
+
+  const max = Math.max(1, ...positiveRows.map(([, value]) => value));
+  const barClass =
+    tone === "expense"
+      ? "bg-expense"
+      : tone === "income"
+        ? "bg-income"
+        : tone === "pending"
+          ? "bg-pending"
+          : tone === "activity"
+            ? "bg-activity"
+            : "bg-primary";
+
   return (
-    <div className="space-y-1.5">
-      {rows.map(([l, v]) => (
+    <div className="space-y-2">
+      {positiveRows.map(([label, value]) => (
         <div
-          key={l}
-          className="grid grid-cols-[88px_minmax(0,1fr)_64px] items-center gap-2 text-[11px]"
+          key={label}
+          className="grid grid-cols-[minmax(76px,100px)_minmax(0,1fr)_auto] items-center gap-2 text-[11px]"
         >
-          <span className="truncate text-muted-foreground">{l}</span>
-          <span className="h-2 rounded-full bg-muted">
+          <span className="truncate text-muted-foreground" title={label}>
+            {label}
+          </span>
+          <span className="h-2 overflow-hidden rounded-full bg-muted">
             <span
-              className={`block h-2 rounded-full ${bar[tone]}`}
-              style={{ width: `${(v / max) * 100}%` }}
+              className={`block h-2 rounded-full ${barClass}`}
+              style={{ width: `${Math.max(2, (value / max) * 100)}%` }}
             />
           </span>
-          <span className="text-right font-semibold text-ink">{money ? inr(v) : v}</span>
+          <span className="text-right font-semibold text-ink">
+            {money ? inr(value) : value.toLocaleString("en-IN")}
+          </span>
         </div>
       ))}
     </div>
   );
 }
+
 function Empty() {
-  return <p className="py-2 text-[11px] text-muted-foreground">No records for this period.</p>;
+  return (
+    <p className="py-2 text-[11px] text-muted-foreground">
+      No records for this period.
+    </p>
+  );
 }
-function Unavailable({ children }: { children: ReactNode }) {
-  return <p className="py-2 text-[11px] text-muted-foreground">{children}</p>;
+
+function Loading() {
+  return (
+    <p className="py-2 text-[11px] text-muted-foreground" role="status">
+      Loading report data...
+    </p>
+  );
+}
+
+function QueryError({ error }: { error: Error }) {
+  const status = (error as ApiError).status;
+  const message =
+    status === 403
+      ? "Your account does not have permission to view this report."
+      : status === 401
+        ? "Your session has expired. Sign in again."
+        : error.message || "Unable to load this report.";
+
+  return (
+    <p className="py-2 text-[11px] text-expense" role="alert">
+      {message}
+    </p>
+  );
+}
+
+function RecordLine({
+  title,
+  subtitle,
+  amount,
+}: {
+  title: string;
+  subtitle: string;
+  amount: Numeric;
+}) {
+  return (
+    <div className="flex min-w-0 items-center justify-between gap-3 border-t border-border py-2 first:border-0">
+      <div className="min-w-0">
+        <p className="truncate text-xs font-semibold text-ink">{title}</p>
+        <p className="truncate text-[11px] text-muted-foreground">{subtitle}</p>
+      </div>
+      <span className="shrink-0 text-xs font-bold text-ink">
+        {displayMoney(amount)}
+      </span>
+    </div>
+  );
+}
+
+function normalizeStatusCounts(
+  counts: Record<string, Numeric> | undefined,
+): Record<string, number> {
+  const normalized: Record<string, number> = {};
+  for (const [status, count] of Object.entries(counts ?? {})) {
+    normalized[status.trim().toUpperCase()] = asNumber(count);
+  }
+  return normalized;
 }
 
 export function ReportsModule() {
@@ -92,336 +343,462 @@ export function ReportsModule() {
     month: Number(today.slice(5, 7)) - 1,
     year: Number(today.slice(0, 4)),
   }));
-  const { data } = useCareData();
-  const sources = useMemo(() => ({ ...reportSources, careVisits: data.visits }), [data.visits]);
-  const report = useMemo(() => aggregateReports(period, sources, today), [period, today, sources]);
-  const series = useMemo(() => reportSeries(period, sources), [period, sources]);
-  // Include saved manual daycare bills in financial totals, not attendance counts.
-  const careRows = data.visits.filter((v) => hasCareCharge(v) && inRange(v.date, report.range));
-  const careByStudent = Object.entries(
-    careRows.reduce<Record<string, number>>((n, v) => {
-      const label = `${v.studentName} · ${v.studentId}`;
-      n[label] = (n[label] ?? 0) + (v.amount ?? 0);
-      return n;
-    }, {}),
+
+  const isAdmin = hasSessionRole("ADMIN");
+  const isOffice = hasSessionRole("OFFICE");
+  const canViewFinancialReports = isAdmin || isOffice;
+
+  const { startDate, endDate } = useMemo(
+    () => reportQueryRange(period),
+    [period],
   );
-  const label = periodLabel(period);
-  const future = report.range.start > today;
+  const rangeQuery = dateParams(startDate, endDate);
+
+  const attendanceQuery = useQuery({
+    queryKey: ["reports", "attendance-summary", startDate, endDate],
+    queryFn: ({ signal }) =>
+      getJson<AttendanceSummary>(
+        `/api/reports/attendance/summary?${rangeQuery}`,
+        signal,
+      ),
+    enabled: true,
+    staleTime: 30_000,
+    retry: false,
+  });
+
+  const summaryQuery = useQuery({
+    queryKey: ["reports", "summary", startDate, endDate],
+    queryFn: ({ signal }) =>
+      getJson<FinancialSummary>(
+        `/api/reports/summary?${rangeQuery}`,
+        signal,
+      ),
+    enabled: canViewFinancialReports,
+    staleTime: 30_000,
+    retry: false,
+  });
+
+  const feeCollectionQuery = useQuery({
+    queryKey: ["reports", "fee-collection", startDate, endDate],
+    queryFn: ({ signal }) =>
+      getJson<FeeCollectionReport>(
+        `/api/reports/fee-collection?${rangeQuery}`,
+        signal,
+      ),
+    enabled: canViewFinancialReports,
+    staleTime: 30_000,
+    retry: false,
+  });
+
+  const expensesQuery = useQuery({
+    queryKey: ["reports", "expenses", startDate, endDate],
+    queryFn: ({ signal }) =>
+      getJson<ExpenseReport>(
+        `/api/reports/expenses?${rangeQuery}`,
+        signal,
+      ),
+    enabled: canViewFinancialReports,
+    staleTime: 30_000,
+    retry: false,
+  });
+
+  const expenseBreakdownQuery = useQuery({
+    queryKey: ["reports", "expense-breakdown", startDate, endDate],
+    queryFn: ({ signal }) =>
+      getJson<ExpenseBreakdown>(
+        `/api/reports/expenses/breakdown?${rangeQuery}`,
+        signal,
+      ),
+    enabled: canViewFinancialReports,
+    staleTime: 30_000,
+    retry: false,
+  });
+
+  const pendingFeesQuery = useQuery({
+    queryKey: ["reports", "pending-fees"],
+    queryFn: ({ signal }) =>
+      getJson<PendingFeesReport>(
+        "/api/reports/pending-fees",
+        signal,
+      ),
+    enabled: canViewFinancialReports,
+    staleTime: 30_000,
+    retry: false,
+  });
+
+  const salaryQuery = useQuery({
+    queryKey: [
+      "reports",
+      "salary",
+      period.mode,
+      period.year,
+      period.month,
+      period.date,
+    ],
+    queryFn: async ({ signal }): Promise<SalaryCollection> => {
+      const months =
+        period.mode === "year"
+          ? Array.from({ length: 12 }, (_, index) => index + 1)
+          : [
+              period.mode === "day"
+                ? Number(period.date.slice(5, 7))
+                : period.month + 1,
+            ];
+
+      const reports = await Promise.all(
+        months.map((month) =>
+          getJson<SalaryReport>(
+            `/api/reports/salary?year=${period.year}&month=${month}`,
+            signal,
+          ),
+        ),
+      );
+
+      const records = reports.flatMap((report) => report.salaries ?? []);
+      const totalNetSalary = reports.reduce(
+        (total, report) => total + asNumber(report.totalNetSalary),
+        0,
+      );
+
+      return { records, totalNetSalary };
+    },
+    enabled: canViewFinancialReports,
+    staleTime: 30_000,
+    retry: false,
+  });
+
+  const attendanceCounts = normalizeStatusCounts(
+    attendanceQuery.data?.statusCounts,
+  );
+
+  const expenseCategoryRows = Object.entries(
+    expenseBreakdownQuery.data?.categoryBreakdown ?? {},
+  )
+    .map(([category, amount]) => [category, asNumber(amount)] as [string, number])
+    .sort((a, b) => b[1] - a[1]);
+
+  const paidSalary = (salaryQuery.data?.records ?? [])
+    .filter((row) => row.paymentStatus?.trim().toUpperCase() === "PAID")
+    .reduce((total, row) => total + asNumber(row.netSalary), 0);
+
+  const pendingSalary = (salaryQuery.data?.records ?? [])
+    .filter((row) => row.paymentStatus?.trim().toUpperCase() !== "PAID")
+    .reduce((total, row) => total + asNumber(row.netSalary), 0);
+
+  const salaryLabel =
+    period.mode === "year"
+      ? `Salary · ${period.year}`
+      : `Salary · ${period.mode === "day" ? period.date.slice(0, 7) : `${period.year}-${String(period.month + 1).padStart(2, "0")}`}`;
+
+  const futurePeriod = startDate > today;
+
   return (
     <>
       <PageHeader title="Reports" />
+
       <div className="page-content space-y-3 pt-3">
-        <ReportPeriodControls period={period} today={today} onChange={setPeriod} />
+        <ReportPeriodControls
+          period={period}
+          today={today}
+          onChange={setPeriod}
+        />
+
         <p className="text-[11px] text-muted-foreground">
-          Saved daycare visits and payments are included. Other financial history remains limited to
-          existing sample records.
+          Report figures are loaded from the authenticated backend APIs. The
+          selected end date is included in each date-range report.
         </p>
-        {future && (
-          <p role="status" className="text-[11px] text-muted-foreground">
-            Future period: scheduled records only; completed payment and attendance history is
-            unavailable.
+
+        {futurePeriod && (
+          <p className="text-[11px] text-muted-foreground" role="status">
+            This is a future period. Completed collections, expenses and
+            attendance may not yet exist.
           </p>
         )}
+
         <div className="record-grid gap-3" data-testid="report-cards">
-          <ReportCard title={`Income vs Expenses · ${label}`}>
-            <Stats
-              items={[
-                ["Income", "—", "income"],
-                ["Expenses", inr(report.expenseTotal), "expense"],
-                ["Net income", "—", "primary"],
-              ]}
-            />
-            <Stats
-              items={[
-                ["Daycare collected", inr(report.care.collected), "daycare"],
-                ["Daycare pending", inr(report.care.pending), "pending"],
-              ]}
-            />
-            <Unavailable>
-              Total income and net income unavailable: school payment history is missing.
-            </Unavailable>
-            <div className="overflow-x-auto">
-              <div
-                className="flex h-28 min-w-full items-end gap-2"
-                style={{ minWidth: series.length > 12 ? 620 : undefined }}
-                role="img"
-                aria-label={`Expense chart for ${label}`}
-              >
-                {series.map((point) => (
-                  <div
-                    key={point.label}
-                    className="flex min-w-0 flex-1 flex-col items-center gap-1"
-                    title={`${point.label}: ${inr(point.expenseTotal)}`}
-                  >
-                    <div className="flex h-24 w-full items-end justify-center">
-                      <span
-                        className="w-3 rounded-t-[4px] bg-expense"
-                        style={{
-                          height: `${(point.expenseTotal / Math.max(1, ...series.map((row) => row.expenseTotal))) * 100}%`,
-                        }}
-                      />
-                    </div>
-                    <span className="text-[10px] text-muted-foreground">
-                      {point.label.slice(0, 3)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-            {report.expenses.length === 0 && <Empty />}
+          <ReportCard title={`Income vs expenses · ${periodLabel(period)}`}>
+            {!canViewFinancialReports ? (
+              <p className="text-[11px] text-muted-foreground">
+                Financial reports are restricted to ADMIN and OFFICE roles.
+              </p>
+            ) : summaryQuery.isPending ? (
+              <Loading />
+            ) : summaryQuery.isError ? (
+              <QueryError error={summaryQuery.error} />
+            ) : (
+              <Stats
+                items={[
+                  ["Income", displayMoney(summaryQuery.data?.income), "income"],
+                  ["Expenses", displayMoney(summaryQuery.data?.expenses), "expense"],
+                  ["Net income", displayMoney(summaryQuery.data?.netIncome), "primary"],
+                ]}
+              />
+            )}
           </ReportCard>
-          <ReportCard title={`Attendance · ${label}`}>
-            <Stats
-              items={[
-                ["Present", "—", "income"],
-                ["Absent", "—", "pending"],
-                ["Leave", "—", "expense"],
-                ["Late", "—", "activity"],
-              ]}
-            />
-            <Unavailable>
-              Daily saved attendance records are unavailable; current dashboard counts cannot
-              establish historical attendance.
-            </Unavailable>
-          </ReportCard>
-          <ReportCard title="Fee collection">
-            <Stats
-              items={[
-                ["Daycare collected", inr(report.care.collected), "daycare"],
-                ["Daycare pending", inr(report.care.pending), "pending"],
-              ]}
-            />
-            <Stats
-              items={[
-                ["Collected", "—", "income"],
-                ["Pending", "—", "pending"],
-              ]}
-            />
-            <Unavailable>
-              No dated fee payments or historical balance ledger. Current paid balances are not
-              period collections.
-            </Unavailable>
-          </ReportCard>
-          <ReportCard title="Pending fees · by term">
-            <Unavailable>
-              Historical term balances unavailable: fee records contain current balances only.
-            </Unavailable>
-          </ReportCard>
-          <ReportCard title="Expenses">
-            <Stats
-              items={[
-                ["Total expenses", inr(report.expenseTotal), "pending"],
-                ["Categories", String(report.expenseCategories.length), "expense"],
-              ]}
-            />
-            <Bars tone="expense" money rows={report.expenseCategories} />
-          </ReportCard>
-          <ReportCard title="Salary">
-            <Stats
-              items={[
-                ["Net payable", "—", "primary"],
-                ["Paid", "—", "income"],
-                ["Pending", "—", "pending"],
-              ]}
-            />
-            <Unavailable>No dated salary runs or salary payment records.</Unavailable>
-          </ReportCard>
-          <ReportCard title="Student report · joined in period">
-            <Stats
-              items={[
-                ["Joined", String(report.students.length), "primary"],
-                ["Daycare", String(report.students.filter((row) => row.daycare).length), "daycare"],
-              ]}
-            />
-            <Bars rows={report.studentsByClass} />
-            <Unavailable>
-              Uses joining dates. Historical active/left status is unavailable.
-            </Unavailable>
-          </ReportCard>
-          <ReportCard title="Enquiry report · by source">
-            <Stats
-              items={[
-                ["Enquiries", String(report.enquiries.length), "primary"],
-                [
-                  "Currently open",
-                  String(
-                    report.enquiries.filter(
-                      (row) => row.stage !== "Admission" && row.stage !== "Lost",
-                    ).length,
-                  ),
-                  "expense",
-                ],
-              ]}
-            />
-            <Bars rows={report.enquiriesBySource.filter((row) => row[1] > 0)} />
-          </ReportCard>
-          <ReportCard title="Admission report · pipeline">
-            <Stats
-              items={[
-                ["Admissions", String(report.admissions.length), "income"],
-                ["Enquiries", String(report.enquiries.length), "primary"],
-              ]}
-            />
-            <Bars tone="income" rows={report.enquiriesByStage} />
-            <p className="text-[11px] text-muted-foreground">
-              Admissions use admission dates. Pipeline shows current stages of enquiries created in
-              this period.
-            </p>
-          </ReportCard>
-          <ReportCard title="Follow-up report">
-            <Stats
-              items={[
-                ["Due", String(report.followUpDue), "expense"],
-                ["Overdue", String(report.followUpOverdue), "pending"],
-                ["Completed", String(report.followUpCompleted), "income"],
-              ]}
-            />
-            {report.followUps.length === 0 && <Empty />}
-            <p className="text-[11px] text-muted-foreground">
-              Scheduled follow-up dates; completion status reflects the current record.
-            </p>
-          </ReportCard>
-          <ReportCard title={`Daycare billing · ${label}`}>
-            <Stats
-              items={[
-                ["Saved charges", inr(report.care.charges), "daycare"],
-                ["Collected", inr(report.care.collected), "income"],
-                ["Pending", inr(report.care.pending), "pending"],
-              ]}
-            />
-            <Stats
-              items={[
-                ["Total billed", inr(report.care.charges), "daycare"],
-                ["Children", String(new Set(careRows.map((v) => v.studentId)).size), "primary"],
-              ]}
-            />
-            <Bars tone="daycare" money rows={careByStudent} />
-            <p className="text-[11px] text-muted-foreground">
-              Saved attendance charges only; sample logs are excluded. Collected amounts use payment
-              dates.
-            </p>
-          </ReportCard>
-          <ReportCard title={`Extra-curricular revenue share · ${label}`}>
-            <Stats
-              items={[
-                [
-                  "Collected",
-                  report.activityTotal === null ? "—" : inr(report.activityTotal),
-                  "primary",
-                ],
-                ["Teacher share", "—", "activity"],
-                ["School share", "—", "income"],
-              ]}
-            />
-            {report.activityTotal === null ? (
-              <Unavailable>
-                Activity payments have a billing month but no exact payment date; day-wise
-                collection unavailable.
-              </Unavailable>
+
+          <ReportCard title={`Attendance · ${periodLabel(period)}`}>
+            {attendanceQuery.isPending ? (
+              <Loading />
+            ) : attendanceQuery.isError ? (
+              <QueryError error={attendanceQuery.error} />
             ) : (
               <>
-                <Bars
-                  tone="activity"
-                  money
-                  rows={Object.entries(
-                    report.activities.reduce<Record<string, number>>((totals, row) => {
-                      totals[row.activity] = (totals[row.activity] ?? 0) + row.amount;
-                      return totals;
-                    }, {}),
-                  )}
+                <Stats
+                  items={[
+                    ["Present", displayNumber(attendanceCounts.PRESENT), "income"],
+                    ["Absent", displayNumber(attendanceCounts.ABSENT), "pending"],
+                    ["Leave", displayNumber(attendanceCounts.LEAVE), "expense"],
+                    ["Late", displayNumber(attendanceCounts.LATE), "activity"],
+                  ]}
                 />
                 <p className="text-[11px] text-muted-foreground">
-                  Grouped by recorded billing month, not payment day.
+                  Total attendance records:{" "}
+                  <strong className="text-ink">
+                    {displayNumber(attendanceQuery.data?.totalRecords)}
+                  </strong>
                 </p>
               </>
             )}
-            <Unavailable>Saved teacher/school sharing percentages are unavailable.</Unavailable>
           </ReportCard>
-        </div>
-        {period.mode === "year" && (
-          <section className="space-y-3" aria-label="Monthly breakdown">
-            <h2 className="text-[13px] font-bold text-ink">Month-by-month · {period.year}</h2>
-            <p className="text-[11px] text-muted-foreground">
-              — means the required dated history is unavailable, not zero.
-            </p>
-            <div className="overflow-x-auto rounded-[14px] border border-border bg-card">
-              <table className="w-full min-w-[1100px] text-left text-[11px]">
-                <thead className="bg-muted text-muted-foreground">
-                  <tr>
-                    {[
-                      "Month",
-                      "Income",
-                      "Expenses",
-                      "Net income",
-                      "Fees collected",
-                      "Pending fees",
-                      "Admissions",
-                      "Attendance",
-                      "Students joined",
-                      "Enquiries",
-                      "Follow-ups",
-                      "Daycare billed",
-                      "Activities",
-                      "Salary",
-                    ].map((name) => (
-                      <th key={name} scope="col" className="whitespace-nowrap px-3 py-3">
-                        {name}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...series, { label: "Year Total", ...report }].map((row) => (
-                    <tr key={row.label} className="border-t border-border last:font-bold">
-                      <th scope="row" className="whitespace-nowrap px-3 py-3">
-                        {row.label}
-                      </th>
-                      {[
-                        "—",
-                        inr(row.expenseTotal),
-                        "—",
-                        "—",
-                        "—",
-                        row.admissions.length,
-                        "—",
-                        row.students.length,
-                        row.enquiries.length,
-                        row.followUps.length,
-                        inr(row.care.charges),
-                        inr(row.activityTotal ?? 0),
-                        "—",
-                      ].map((value, index) => (
-                        <td key={index} className="whitespace-nowrap px-3 py-3">
-                          {value}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
-        <section className="space-y-2" aria-label="Expense transactions">
-          <h2 className="text-[13px] font-bold text-ink">Expense transactions · {label}</h2>
-          {report.expenses.length === 0 ? (
-            <Empty />
-          ) : (
-            <div className="record-grid gap-2">
-              {report.expenses.map((row) => (
-                <Card key={row.id} className="flex items-center justify-between gap-3 p-3">
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-ink">{row.description}</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {row.date} · {row.category} · {row.method}
-                    </p>
-                  </div>
-                  <span className="shrink-0 text-xs font-bold text-expense">{inr(row.amount)}</span>
-                </Card>
-              ))}
-            </div>
+
+          {canViewFinancialReports && (
+            <>
+              <ReportCard title={`Fee collection · ${periodLabel(period)}`}>
+                {feeCollectionQuery.isPending ? (
+                  <Loading />
+                ) : feeCollectionQuery.isError ? (
+                  <QueryError error={feeCollectionQuery.error} />
+                ) : (
+                  <>
+                    <Stats
+                      items={[
+                        [
+                          "Collected",
+                          displayMoney(feeCollectionQuery.data?.totalCollection),
+                          "income",
+                        ],
+                        [
+                          "Payments",
+                          displayNumber(feeCollectionQuery.data?.paymentCount),
+                          "primary",
+                        ],
+                      ]}
+                    />
+                    {(feeCollectionQuery.data?.payments ?? []).length === 0 ? (
+                      <Empty />
+                    ) : (
+                      <div className="max-h-64 overflow-y-auto">
+                        {(feeCollectionQuery.data?.payments ?? []).map(
+                          (payment, index) => (
+                            <RecordLine
+                              key={payment.id ?? `${payment.paymentDate}-${index}`}
+                              title={`Student #${payment.studentId ?? "—"}`}
+                              subtitle={[
+                                payment.paymentDate?.replace("T", " ") ?? "Date unavailable",
+                                payment.paymentMethod ?? "Method unavailable",
+                                payment.receiptNumber
+                                  ? `Receipt ${payment.receiptNumber}`
+                                  : null,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                              amount={payment.amount}
+                            />
+                          ),
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </ReportCard>
+
+              <ReportCard title="Pending fees · all time">
+                {pendingFeesQuery.isPending ? (
+                  <Loading />
+                ) : pendingFeesQuery.isError ? (
+                  <QueryError error={pendingFeesQuery.error} />
+                ) : (
+                  <>
+                    <Stats
+                      items={[
+                        [
+                          "Pending amount",
+                          displayMoney(pendingFeesQuery.data?.totalPendingAmount),
+                          "pending",
+                        ],
+                        [
+                          "Fee records",
+                          displayNumber(pendingFeesQuery.data?.pendingFeeCount),
+                          "primary",
+                        ],
+                      ]}
+                    />
+                    {(pendingFeesQuery.data?.fees ?? []).length === 0 ? (
+                      <Empty />
+                    ) : (
+                      <div className="max-h-64 overflow-y-auto">
+                        {(pendingFeesQuery.data?.fees ?? []).map((fee, index) => (
+                          <RecordLine
+                            key={fee.id ?? `${fee.studentId}-${index}`}
+                            title={`Student #${fee.studentId ?? "—"} · ${fee.feeType ?? "Fee"}`}
+                            subtitle={[
+                              fee.termOrMonth,
+                              fee.dueDate ? `Due ${fee.dueDate}` : null,
+                              fee.status,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ") || "Outstanding balance"}
+                            amount={
+                              asNumber(fee.totalAmount) -
+                              asNumber(fee.discount) -
+                              asNumber(fee.paidAmount)
+                            }
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </ReportCard>
+
+              <ReportCard title={`Expenses · ${periodLabel(period)}`}>
+                {expensesQuery.isPending ? (
+                  <Loading />
+                ) : expensesQuery.isError ? (
+                  <QueryError error={expensesQuery.error} />
+                ) : (
+                  <>
+                    <Stats
+                      items={[
+                        [
+                          "Total expenses",
+                          displayMoney(expensesQuery.data?.totalExpenses),
+                          "expense",
+                        ],
+                        [
+                          "Transactions",
+                          displayNumber(expensesQuery.data?.expenseCount),
+                          "primary",
+                        ],
+                      ]}
+                    />
+                    {(expensesQuery.data?.expenses ?? []).length === 0 ? (
+                      <Empty />
+                    ) : (
+                      <div className="max-h-64 overflow-y-auto">
+                        {(expensesQuery.data?.expenses ?? []).map(
+                          (expense, index) => (
+                            <RecordLine
+                              key={expense.id ?? `${expense.expenseDate}-${index}`}
+                              title={
+                                expense.description?.trim() ||
+                                expense.category?.trim() ||
+                                "Expense"
+                              }
+                              subtitle={[
+                                expense.expenseDate,
+                                expense.category,
+                                expense.vendor,
+                                expense.paymentMethod,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                              amount={expense.amount}
+                            />
+                          ),
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </ReportCard>
+
+              <ReportCard title={`Expense breakdown · ${periodLabel(period)}`}>
+                {expenseBreakdownQuery.isPending ? (
+                  <Loading />
+                ) : expenseBreakdownQuery.isError ? (
+                  <QueryError error={expenseBreakdownQuery.error} />
+                ) : (
+                  <>
+                    <Stats
+                      items={[
+                        [
+                          "Total",
+                          displayMoney(expenseBreakdownQuery.data?.totalExpenses),
+                          "expense",
+                        ],
+                        [
+                          "Categories",
+                          String(expenseCategoryRows.length),
+                          "primary",
+                        ],
+                      ]}
+                    />
+                    <Bars rows={expenseCategoryRows} money tone="expense" />
+                  </>
+                )}
+              </ReportCard>
+
+              <ReportCard title={salaryLabel}>
+                {salaryQuery.isPending ? (
+                  <Loading />
+                ) : salaryQuery.isError ? (
+                  <QueryError error={salaryQuery.error} />
+                ) : (
+                  <>
+                    <Stats
+                      items={[
+                        [
+                          "Net payable",
+                          displayMoney(salaryQuery.data?.totalNetSalary),
+                          "primary",
+                        ],
+                        ["Paid", displayMoney(paidSalary), "income"],
+                        ["Pending", displayMoney(pendingSalary), "pending"],
+                      ]}
+                    />
+                    {(salaryQuery.data?.records ?? []).length === 0 ? (
+                      <Empty />
+                    ) : (
+                      <div className="max-h-64 overflow-y-auto">
+                        {(salaryQuery.data?.records ?? []).map(
+                          (salary, index) => (
+                            <RecordLine
+                              key={salary.id ?? `${salary.staffId}-${index}`}
+                              title={`Staff #${salary.staffId ?? "—"}`}
+                              subtitle={[
+                                salary.month,
+                                salary.year,
+                                salary.paymentStatus,
+                                salary.paymentDate
+                                  ? `Paid ${salary.paymentDate}`
+                                  : null,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                              amount={salary.netSalary}
+                            />
+                          ),
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </ReportCard>
+            </>
           )}
-        </section>
+        </div>
+
+        <ReportCard title="Reports not currently exposed by the backend">
+          <p className="text-[11px] leading-5 text-muted-foreground">
+            Student joining history, enquiry sources and stages, admission
+            pipeline, follow-up history, daycare billing, and extra-curricular
+            revenue sharing are not included here because the current
+            `/api/reports/**` endpoints do not provide those datasets. They
+            should be added as dedicated backend report endpoints before being
+            shown as live reports.
+          </p>
+        </ReportCard>
       </div>
     </>
   );
