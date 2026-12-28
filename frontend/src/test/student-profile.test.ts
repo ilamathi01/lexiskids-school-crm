@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { initialStudents } from "@/data/students";
 import {
   archiveStudentProfile,
+  saveStudentProfile,
   mergeStudentProfiles,
   validateStudentFile,
 } from "@/lib/student-profile";
@@ -80,5 +81,43 @@ describe("marking a student as Left", () => {
       vi.fn().mockResolvedValue({ ok: false, status: 403, json: async () => ({}) }),
     );
     await expect(archiveStudentProfile("24")).rejects.toThrow("Request failed (403)");
+  });
+});
+
+
+describe("student cloud persistence", () => {
+  it("updates the existing database student and returns the server record", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        id: 24,
+        parentId: 8,
+        studentName: "Riya Sharma",
+        className: "LKG",
+        status: "Active",
+        parentName: "Updated Guardian",
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    window.localStorage.setItem("lexiskids_jwt", "test-token");
+
+    const original = initialStudents[0];
+    if (!original) throw new Error("Missing test student");
+    const saved = await saveStudentProfile({
+      ...original,
+      id: "24",
+      name: "Riya Sharma",
+      parent: "Updated Guardian",
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/students/24", expect.objectContaining({
+      method: "PUT",
+      headers: expect.any(Headers),
+      body: expect.stringContaining('"parentDetails"'),
+    }));
+    expect(saved.id).toBe("24");
+    expect(saved.parentId).toBe(8);
+    expect(saved.parent).toBe("Updated Guardian");
   });
 });
