@@ -9,6 +9,8 @@ import com.schoolcrm.entity.PasswordResetOtp;
 import com.schoolcrm.repository.AuthUserRepository;
 import com.schoolcrm.repository.PasswordResetOtpRepository;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -16,15 +18,14 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
-import java.util.Base64;
 import java.util.Locale;
 
 @Service
 public class PasswordResetService {
+
+    private static final Logger logger = LoggerFactory.getLogger(PasswordResetService.class);
 
     private final AuthUserRepository userRepository;
     private final PasswordResetOtpRepository otpRepository;
@@ -32,7 +33,7 @@ public class PasswordResetService {
     private final JavaMailSender mailSender;
     private final SecureRandom secureRandom = new SecureRandom();
 
-    @Value("${spring.mail.username}")
+    @Value("${app.mail.from:}")
     private String senderEmail;
 
     public PasswordResetService(
@@ -53,8 +54,15 @@ public class PasswordResetService {
 
         String email = normalize(request.email());
 
+        // Fail consistently before account lookup so a missing SMTP setup cannot
+        // be used to distinguish registered from unregistered email addresses.
+        if (senderEmail == null || senderEmail.isBlank()) {
+            throw new IllegalStateException("Password reset email is not configured. Set MAIL_FROM and SMTP credentials.");
+        }
+
         AuthUser user = userRepository
-                .findByUsername(email)
+                .findByUsernameIgnoreCase(email)
+                .filter(AuthUser::isActive)
                 .orElse(null);
 
         // Do not disclose whether the account exists.
@@ -68,12 +76,20 @@ public class PasswordResetService {
         );
 
         PasswordResetOtp reset = otpRepository
-                .findByEmailIgnoreCase(email)
+                .findByEmailIgnoreCaseForUpdate(email)
                 .orElseGet(PasswordResetOtp::new);
 
+        LocalDateTime now = LocalDateTime.now();
+        // Per-account resend cooldown. Return the same public response to avoid
+        // disclosing whether an account exists or is currently rate limited.
+        if (reset.getRequestedAt() != null && reset.getRequestedAt().isAfter(now.minusSeconds(60))) {
+            return "If the account exists, a reset OTP will be sent.";
+        }
+
         reset.setEmail(email);
-        reset.setOtpHash(hashOtp(otp));
-        reset.setExpiresAt(LocalDateTime.now().plusMinutes(5));
+        reset.setOtpHash(passwordEncoder.encode(otp));
+        reset.setExpiresAt(now.plusMinutes(5));
+        reset.setRequestedAt(now);
         reset.setAttempts(0);
         reset.setVerified(false);
 
@@ -81,7 +97,7 @@ public class PasswordResetService {
 
         try {
             SimpleMailMessage message = new SimpleMailMessage();
-            message.setFrom(senderEmail);
+            message.setFrom(senderEmail.trim());
             message.setTo(email);
             message.setSubject("Lexis Kids Password Reset OTP");
             message.setText(
@@ -93,24 +109,26 @@ public class PasswordResetService {
             mailSender.send(message);
 
         } catch (RuntimeException ex) {
+            logger.warn("Password reset OTP email delivery failed.", ex);
             otpRepository.deleteByEmailIgnoreCase(email);
-
-            throw new IllegalStateException(
-                    "Unable to send reset email. Please try again."
-            );
+            // Keep the same public response for registered and unregistered
+            // addresses. Delivery failures are observable in server logs.
+            return "If the account exists, a reset OTP will be sent.";
         }
 
         return "If the account exists, a reset OTP will be sent.";
     }
 
     // STEP 2: Verify OTP
-    @Transactional
+    // Commit failed-attempt increments; otherwise RuntimeException rollback would
+    // reset the counter and make the five-attempt protection ineffective.
+    @Transactional(noRollbackFor = IllegalArgumentException.class)
     public String verifyOtp(VerifyResetOtpRequest request) {
 
         String email = normalize(request.email());
 
         PasswordResetOtp reset = otpRepository
-                .findByEmailIgnoreCase(email)
+                .findByEmailIgnoreCaseForUpdate(email)
                 .orElseThrow(() ->
                         new IllegalArgumentException(
                                 "Invalid or expired OTP"
@@ -142,12 +160,7 @@ public class PasswordResetService {
 
         reset.setAttempts(reset.getAttempts() + 1);
 
-        String suppliedHash = hashOtp(request.otp());
-
-        boolean matches = MessageDigest.isEqual(
-                reset.getOtpHash().getBytes(StandardCharsets.UTF_8),
-                suppliedHash.getBytes(StandardCharsets.UTF_8)
-        );
+        boolean matches = passwordEncoder.matches(request.otp(), reset.getOtpHash());
 
         if (!matches) {
             otpRepository.save(reset);
@@ -170,7 +183,7 @@ public class PasswordResetService {
         String email = normalize(request.email());
 
         PasswordResetOtp reset = otpRepository
-                .findByEmailIgnoreCase(email)
+                .findByEmailIgnoreCaseForUpdate(email)
                 .orElseThrow(() ->
                         new IllegalArgumentException(
                                 "Please request and verify an OTP first."
@@ -185,14 +198,22 @@ public class PasswordResetService {
             );
         }
 
+        boolean otpMatches = passwordEncoder.matches(request.otp(), reset.getOtpHash());
+        if (!otpMatches) {
+            throw new IllegalArgumentException("Invalid or expired OTP");
+        }
+
         AuthUser user = userRepository
-                .findByUsername(email)
+                .findByUsernameIgnoreCase(email)
                 .orElseThrow(() ->
                         new IllegalArgumentException(
                                 "Password reset could not be completed."
                         ));
 
-        // Confirm these methods exist in your AuthUser entity.
+        if (!user.isActive()) {
+            throw new IllegalArgumentException("Password reset could not be completed.");
+        }
+
         user.setPasswordHash(
                 passwordEncoder.encode(request.newPassword())
         );
@@ -213,21 +234,4 @@ public class PasswordResetService {
         return email.trim().toLowerCase(Locale.ROOT);
     }
 
-    private String hashOtp(String otp) {
-        try {
-            MessageDigest digest =
-                    MessageDigest.getInstance("SHA-256");
-
-            byte[] hash = digest.digest(
-                    otp.getBytes(StandardCharsets.UTF_8)
-            );
-
-            return Base64.getEncoder().encodeToString(hash);
-
-        } catch (Exception ex) {
-            throw new IllegalStateException(
-                    "Unable to process OTP."
-            );
-        }
-    }
 }
