@@ -505,7 +505,18 @@ public class ReportService {
         report.put("pendingFollowUpCount", followUps.size());
         report.put("followUps", followUpRows);
         report.put("historyCount", history.size());
-        report.put("history", history);
+        List<Map<String, Object>> historyRows = history.stream().map(event -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", event.getId());
+            row.put("eventType", event.getEventType());
+            row.put("eventAt", event.getEventAt());
+            row.put("scheduledDate", event.getScheduledDate());
+            row.put("childName", event.getChildName());
+            row.put("parentName", event.getParentName());
+            row.put("stage", event.getStage());
+            return row;
+        }).toList();
+        report.put("history", historyRows);
         return report;
     }
 
