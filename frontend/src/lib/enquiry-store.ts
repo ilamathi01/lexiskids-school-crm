@@ -1,58 +1,75 @@
-// Temporary browser-local storage for admission enquiries.
-// Replace with backend API integration when backend is ready.
+import type { Enquiry } from "@/data/enquiries";
+import { apiFetch } from "@/lib/session";
 
-import { initialEnquiries, type Enquiry } from "@/data/enquiries";
+type BackendEnquiry = Omit<Enquiry, "id"> & { id: number | string };
 
-const KEY = "lexis-enquiries-v1";
+function fromBackend(row: BackendEnquiry): Enquiry {
+  return {
+    ...row,
+    id: String(row.id),
+    parent: row.parent ?? "",
+    child: row.child ?? "",
+    dob: row.dob ?? "",
+    phone: row.phone ?? "",
+    whatsapp: row.whatsapp ?? row.phone ?? "",
+    area: row.area ?? "",
+    interestedClass: row.interestedClass ?? "",
+    enquiryDate: row.enquiryDate ?? "",
+    expectedJoining: row.expectedJoining ?? "",
+    source: row.source ?? "",
+    notes: row.notes ?? "",
+    nextFollowUp: row.nextFollowUp ?? "",
+    followUpDone: Boolean(row.followUpDone),
+    stage: row.stage,
+  };
+}
 
-// Fetch enquiries
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await apiFetch(path, init);
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    const message = body && typeof body === "object" && "message" in body
+      ? String(body.message)
+      : `Request failed (${response.status})`;
+    throw new Error(message);
+  }
+  return body as T;
+}
+
 export async function loadEnquiries(): Promise<Enquiry[]> {
-  if (typeof window === "undefined") {
-    return initialEnquiries;
-  }
-
-  try {
-    const raw = localStorage.getItem(KEY);
-
-    if (!raw) return initialEnquiries;
-
-    const parsed = JSON.parse(raw);
-
-    return Array.isArray(parsed) ? (parsed as Enquiry[]) : initialEnquiries;
-  } catch (error) {
-    console.error("Load enquiries error:", error);
-    throw error;
-  }
+  const rows = await request<BackendEnquiry[]>("/api/enquiries");
+  return rows.map(fromBackend);
 }
 
-// Add or update enquiry
-export async function saveEnquiry(enquiry: Enquiry): Promise<void> {
-  try {
-    const list = await loadEnquiries();
-
-    const exists = list.some((item) => item.id === enquiry.id);
-
-    const updated = exists
-      ? list.map((item) => (item.id === enquiry.id ? enquiry : item))
-      : [enquiry, ...list];
-
-    localStorage.setItem(KEY, JSON.stringify(updated));
-  } catch (error) {
-    console.error("Save enquiry error:", error);
-    throw error;
-  }
+function toBackend(enquiry: Enquiry) {
+  return {
+    area: enquiry.area,
+    child: enquiry.child,
+    dob: enquiry.dob || null,
+    enquiryDate: enquiry.enquiryDate || null,
+    expectedJoining: enquiry.expectedJoining || null,
+    interestedClass: enquiry.interestedClass,
+    nextFollowUp: enquiry.nextFollowUp || null,
+    notes: enquiry.notes,
+    parent: enquiry.parent,
+    phone: enquiry.phone,
+    source: enquiry.source,
+    stage: enquiry.stage,
+    whatsapp: enquiry.whatsapp,
+    followUpDone: enquiry.followUpDone,
+  };
 }
 
-// Delete enquiry
+export async function saveEnquiry(enquiry: Enquiry): Promise<Enquiry> {
+  const isExisting = /^\d+$/.test(enquiry.id);
+  const row = await request<BackendEnquiry>(
+    isExisting ? `/api/enquiries/${encodeURIComponent(enquiry.id)}` : "/api/enquiries",
+    { method: isExisting ? "PUT" : "POST", body: JSON.stringify(toBackend(enquiry)) },
+  );
+  return fromBackend(row);
+}
+
 export async function deleteEnquiry(id: string): Promise<void> {
-  try {
-    const list = await loadEnquiries();
-
-    const updated = list.filter((item) => item.id !== id);
-
-    localStorage.setItem(KEY, JSON.stringify(updated));
-  } catch (error) {
-    console.error("Delete enquiry error:", error);
-    throw error;
-  }
+  const response = await apiFetch(`/api/enquiries/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (!response.ok) throw new Error(`Unable to delete enquiry (${response.status})`);
 }
