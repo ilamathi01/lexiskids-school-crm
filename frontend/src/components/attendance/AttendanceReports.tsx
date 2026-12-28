@@ -3,7 +3,7 @@ import { Download, Printer, Search } from "lucide-react";
 import { classes } from "@/data/students";
 import { Card, Chip, PageHeader, PrimaryButton, inputCls } from "@/components/shell/ui";
 import { ReportPeriodControls } from "@/components/reports/ReportPeriodControls";
-import { loadAttendance, type AttendanceRecord } from "@/lib/attendance-store";
+import { loadAttendanceReport, type AttendanceRecord } from "@/lib/attendance-store";
 import { byStudent, filterAttendance, summarize } from "@/lib/attendance-report";
 import {
   periodLabel,
@@ -137,7 +137,17 @@ function DateTable({ rows }: { rows: AttendanceRecord[] }) {
 const pct = (p: number | null) => (p === null ? "—" : `${p}%`);
 function useRecords() {
   const [r, setR] = useState<AttendanceRecord[]>([]);
-  useEffect(() => setR(loadAttendance()), []);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    loadAttendanceReport()
+      .then((rows) => { if (active) setR(rows); })
+      .catch((reason: unknown) => {
+        if (active) setError(reason instanceof Error ? reason.message : "Unable to load attendance report");
+      });
+    return () => { active = false; };
+  }, []);
+  if (error) console.error(error);
   return r;
 }
 
