@@ -6,6 +6,7 @@ import com.schoolcrm.dto.DashboardSummaryDTO;
 import com.schoolcrm.repository.StudentRepository;
 import com.schoolcrm.repository.StaffRepository;
 import com.schoolcrm.repository.EnquiryRepository;
+import com.schoolcrm.repository.AttendanceRepository;
 import com.schoolcrm.repository.FeeRepository;
 import com.schoolcrm.repository.FeePaymentRepository;
 import com.schoolcrm.repository.ExpenseRepository;
@@ -22,9 +23,13 @@ import java.time.YearMonth;
 @Transactional(readOnly = true)
 public class DashboardService {
 
+    private static final String DAYCARE = "DAYCARE";
+    private static final String EXTRA_CURRICULAR = "EXTRA_CURRICULAR";
+
     private final StudentRepository studentRepository;
     private final StaffRepository staffRepository;
     private final EnquiryRepository enquiryRepository;
+    private final AttendanceRepository attendanceRepository;
     private final FeeRepository feeRepository;
     private final FeePaymentRepository feePaymentRepository;
     private final ExpenseRepository expenseRepository;
@@ -33,6 +38,7 @@ public class DashboardService {
         StudentRepository studentRepository,
         StaffRepository staffRepository,
         EnquiryRepository enquiryRepository,
+        AttendanceRepository attendanceRepository,
         FeeRepository feeRepository,
         FeePaymentRepository feePaymentRepository,
         ExpenseRepository expenseRepository
@@ -40,6 +46,7 @@ public class DashboardService {
         this.studentRepository = studentRepository;
         this.staffRepository = staffRepository;
         this.enquiryRepository = enquiryRepository;
+        this.attendanceRepository = attendanceRepository;
         this.feeRepository = feeRepository;
         this.feePaymentRepository = feePaymentRepository;
         this.expenseRepository = expenseRepository;
@@ -49,7 +56,7 @@ public class DashboardService {
 
         LocalDate today = LocalDate.now();
 
-        YearMonth currentMonth = YearMonth.now();
+        YearMonth currentMonth = YearMonth.from(today);
 
         LocalDate monthStart = currentMonth.atDay(1);
 
@@ -62,46 +69,109 @@ public class DashboardService {
         LocalDateTime endDateTime =
             nextMonthStart.atStartOfDay();
 
-        Long totalStudents = studentRepository.count();
+        // 1. Total students
+        Long totalStudents =
+            studentRepository.count();
 
-        Long totalStaff = staffRepository.count();
+        // 2. Total staff
+        Long totalStaff =
+            staffRepository.count();
 
-        Long totalEnquiries = enquiryRepository.count();
-
-        Long totalFeeRecords = feeRepository.count();
-
-        BigDecimal totalPendingFees =
-            defaultZero(feeRepository.getTotalPendingFees());
-
-        BigDecimal monthlyCollections =
-            defaultZero(
-                feePaymentRepository.getTotalCollection(
-                    startDateTime,
-                    endDateTime
-                )
+        // 3. Monthly enquiries
+        Long newEnquiries =
+            enquiryRepository.countMonthlyEnquiries(
+                monthStart,
+                nextMonthStart
             );
 
-        BigDecimal monthlyExpenses =
-            defaultZero(
-                expenseRepository.getTotalExpense(
-                    monthStart,
-                    nextMonthStart
-                )
+        // 4. Monthly admissions
+        Long totalAdmissions =
+            studentRepository.countAdmissions(
+                monthStart,
+                nextMonthStart
             );
 
-        BigDecimal monthlyBalance =
-            monthlyCollections.subtract(monthlyExpenses);
+        // 5. Total fee records
+        Long totalFeeRecords =
+            feeRepository.count();
+
+        // 6. Total pending fees
+        BigDecimal pendingFees = defaultZero(
+            feeRepository.getTotalPendingFees()
+        );
+
+        // 7. Monthly fee collections
+        BigDecimal feesCollected = defaultZero(
+            feePaymentRepository.getTotalCollection(
+                startDateTime,
+                endDateTime
+            )
+        );
+
+        // 8. Daycare collection
+        BigDecimal daycareCollection = defaultZero(
+            feePaymentRepository.getCollectionByFeeType(
+                startDateTime,
+                endDateTime,
+                DAYCARE
+            )
+        );
+
+        // 9. Extra-curricular collection
+        BigDecimal extraCurricularCollection = defaultZero(
+            feePaymentRepository.getCollectionByFeeType(
+                startDateTime,
+                endDateTime,
+                EXTRA_CURRICULAR
+            )
+        );
+
+        // 10. Monthly income
+        BigDecimal monthlyIncome = feesCollected;
+
+        // 11. Monthly expenses
+        BigDecimal monthlyExpenses = defaultZero(
+            expenseRepository.getTotalExpense(
+                monthStart,
+                nextMonthStart
+            )
+        );
+
+        // 12. Net income
+        BigDecimal netIncome =
+            monthlyIncome.subtract(monthlyExpenses);
+
+        // 13. Today's present students
+        Long todayPresent =
+            attendanceRepository.countTodayPresent(today);
+
+        // 14. Today's total attendance records
+        Long totalAttendance =
+            attendanceRepository.countTodayAttendance(today);
+
+        // 15. Due follow-ups
+        Long followUpsDue =
+            enquiryRepository.countByFollowUpDoneFalseAndNextFollowUpDateLessThanEqual(
+                today
+            );
 
         return new DashboardSummaryDTO(
             today,
             totalStudents,
             totalStaff,
-            totalEnquiries,
+            newEnquiries,
+            totalAdmissions,
             totalFeeRecords,
-            totalPendingFees,
-            monthlyCollections,
+            pendingFees,
+            feesCollected,
+            daycareCollection,
+            extraCurricularCollection,
+            monthlyIncome,
             monthlyExpenses,
-            monthlyBalance
+            netIncome,
+            todayPresent,
+            totalAttendance,
+            followUpsDue
         );
     }
 
