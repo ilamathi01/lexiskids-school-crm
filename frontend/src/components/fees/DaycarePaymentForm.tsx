@@ -235,7 +235,12 @@ export function DaycarePaymentForm({ onClose }: { onClose: () => void }) {
             });
             const result = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(result.message || `Payment save failed (${response.status}).`);
-            update((latest) => addDaycarePayment(latest, student, details, actualReceived, method, requestId));
+            const attendanceSaved = await update((latest) =>
+              addDaycarePayment(latest, student, details, actualReceived, method, requestId),
+            );
+            if (!attendanceSaved) {
+              throw new Error("Payment was received by the payment API, but the linked daycare bill could not be updated. Contact an administrator before retrying.");
+            }
             setSaved(true);
             toast.success("Daycare payment saved to the server.");
             onClose();
