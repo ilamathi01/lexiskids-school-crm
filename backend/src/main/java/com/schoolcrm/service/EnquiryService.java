@@ -2,6 +2,8 @@ package com.schoolcrm.service;
 
 import com.schoolcrm.entity.Enquiry;
 import com.schoolcrm.repository.EnquiryRepository;
+import com.schoolcrm.repository.EnquiryFollowUpHistoryRepository;
+import com.schoolcrm.entity.EnquiryFollowUpHistory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
@@ -14,8 +16,20 @@ public class EnquiryService {
             "New Enquiry", "Contacted", "Visit", "Trial", "Follow-up", "Admission", "Lost");
 
     private final EnquiryRepository repository;
+    private final EnquiryFollowUpHistoryRepository historyRepository;
 
-    public EnquiryService(EnquiryRepository repository) { this.repository = repository; }
+    public EnquiryService(EnquiryRepository repository,
+            EnquiryFollowUpHistoryRepository historyRepository) {
+        this.repository = repository;
+        this.historyRepository = historyRepository;
+    }
+
+    private void recordFollowUpEvent(Enquiry enquiry, String eventType) {
+        historyRepository.save(new EnquiryFollowUpHistory(
+                enquiry.getId(), eventType, enquiry.getNextFollowUpDate(),
+                java.time.LocalDateTime.now(), enquiry.getChildName(),
+                enquiry.getParentName(), enquiry.getPhone(), enquiry.getStage()));
+    }
 
     @Transactional(readOnly = true)
     public List<Enquiry> getAll() { return repository.findAll(); }
@@ -42,8 +56,11 @@ public class EnquiryService {
     @Transactional
     public Enquiry markFollowUpDone(Long id, boolean done) {
         Enquiry enquiry = getById(id);
+        boolean wasDone = enquiry.isFollowUpDone();
         enquiry.setFollowUpDone(done);
-        return repository.save(enquiry);
+        Enquiry saved = repository.save(enquiry);
+        if (done && !wasDone) recordFollowUpEvent(saved, "COMPLETED");
+        return saved;
     }
 
     @Transactional
@@ -52,13 +69,17 @@ public class EnquiryService {
         enquiry.setId(null);
         if (enquiry.getStage() == null || enquiry.getStage().isBlank()) enquiry.setStage("New Enquiry");
         if (enquiry.getEnquiryDate() == null) enquiry.setEnquiryDate(LocalDate.now());
-        return repository.save(enquiry);
+        Enquiry saved = repository.save(enquiry);
+        if (saved.getNextFollowUpDate() != null) recordFollowUpEvent(saved, "SCHEDULED");
+        return saved;
     }
 
     @Transactional
     public Enquiry update(Long id, Enquiry input) {
         normalizeAndValidate(input);
         Enquiry enquiry = getById(id);
+        LocalDate previousFollowUpDate = enquiry.getNextFollowUpDate();
+        boolean previousFollowUpDone = enquiry.isFollowUpDone();
         enquiry.setArea(input.getArea());
         enquiry.setChildName(input.getChildName());
         enquiry.setDateOfBirth(input.getDateOfBirth());
@@ -72,7 +93,15 @@ public class EnquiryService {
         enquiry.setStage(input.getStage());
         enquiry.setWhatsappNumber(input.getWhatsappNumber());
         enquiry.setFollowUpDone(input.isFollowUpDone());
-        return repository.save(enquiry);
+        Enquiry saved = repository.save(enquiry);
+        if (saved.getNextFollowUpDate() != null
+                && !saved.getNextFollowUpDate().equals(previousFollowUpDate)) {
+            recordFollowUpEvent(saved, "RESCHEDULED");
+        }
+        if (saved.isFollowUpDone() && !previousFollowUpDone) {
+            recordFollowUpEvent(saved, "COMPLETED");
+        }
+        return saved;
     }
 
     @Transactional
