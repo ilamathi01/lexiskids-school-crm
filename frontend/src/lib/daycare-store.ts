@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { daycareBill, daycareRates, paymentMethods, type DayType } from "@/data/fees";
+import { apiFetch } from "@/lib/session";
 import { inRange, reportToday, type DateRange } from "./report-period";
 
 export type CareSettings = {
@@ -44,9 +45,19 @@ export type CareVisit = {
 export type CareData = { settings: CareSettings; visits: CareVisit[] };
 const key = "playschool-daycare-register";
 const event = "playschool-daycare-updated";
+const settingsEvent = "playschool-daycare-settings-updated";
 export const emptyCareData = (): CareData => ({
+  // Pure calculation/test fixture defaults. Runtime hook below never uses these
+  // as live pricing; it starts unconfigured and fetches the server settings.
   settings: { method: "Hourly", rates: { ...daycareRates } },
   visits: [],
+});
+const unconfiguredSettings = (): CareSettings => ({
+  method: "Hourly",
+  rates: { hourly: 0, saturday: 0, holiday: 0, snacks: 0 },
+  daily: 0,
+  monthly: 0,
+  chargeAbsent: false,
 });
 export function carePayments(v: CareVisit): CarePayment[] {
   return (
@@ -71,28 +82,131 @@ export function loadCareData(): CareData {
   if (typeof window === "undefined") return emptyCareData();
   try {
     const data = JSON.parse(window.localStorage.getItem(key) ?? "null");
-    return data && Array.isArray(data.visits) && data.settings ? data : emptyCareData();
+    if (data && Array.isArray(data.visits)) {
+      return data.settings ? data : { ...emptyCareData(), visits: data.visits };
+    }
+    return emptyCareData();
   } catch {
     return emptyCareData();
   }
 }
 export function saveCareData(data: CareData) {
+  // Legacy helper for pure local calculations/tests. The live React hook below
+  // writes only visits and never uses locally stored settings as authority.
   window.localStorage.setItem(key, JSON.stringify(data));
   window.dispatchEvent(new Event(event));
 }
+
+type DaycareSettingsApi = {
+  method: CareSettings["method"];
+  hourly: number;
+  saturday: number;
+  holiday: number;
+  snacks: number;
+  daily: number;
+  monthly: number;
+  chargeAbsent: boolean;
+};
+
 export function useCareData() {
-  const [data, setData] = useState<CareData>(emptyCareData);
+  const [data, setData] = useState<CareData>(() => ({
+    ...loadCareData(),
+    settings: unconfiguredSettings(),
+  }));
+  const [settingsReady, setSettingsReady] = useState(false);
+  const [settingsConfigured, setSettingsConfigured] = useState(false);
+  const [settingsError, setSettingsError] = useState("");
+
   useEffect(() => {
-    const sync = () => setData(loadCareData());
-    sync();
-    window.addEventListener(event, sync);
-    window.addEventListener("storage", sync);
+    let active = true;
+    const syncVisits = () => setData((current) => ({ ...current, visits: loadCareData().visits }));
+    const syncSettings = () => {
+      void apiFetch("/api/daycare/settings")
+        .then(async (response) => {
+          if (response.status === 404) {
+            if (active) {
+              setData((current) => ({ ...current, settings: unconfiguredSettings() }));
+              setSettingsConfigured(false);
+              setSettingsReady(true);
+              setSettingsError("");
+            }
+            return;
+          }
+          const body = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(body.message || `Unable to load daycare rates (${response.status}).`);
+          const settings = body as DaycareSettingsApi;
+          if (!active) return;
+          setData((current) => ({
+            ...current,
+            settings: {
+              method: settings.method,
+              rates: {
+                hourly: Number(settings.hourly),
+                saturday: Number(settings.saturday),
+                holiday: Number(settings.holiday),
+                snacks: Number(settings.snacks),
+              },
+              daily: Number(settings.daily),
+              monthly: Number(settings.monthly),
+              chargeAbsent: Boolean(settings.chargeAbsent),
+            },
+          }));
+          setSettingsConfigured(true);
+          setSettingsReady(true);
+          setSettingsError("");
+        })
+        .catch((error: unknown) => {
+          if (!active) return;
+          setSettingsConfigured(false);
+          setSettingsError(error instanceof Error ? error.message : "Unable to load daycare rates.");
+          setSettingsReady(true);
+        });
+    };
+
+    window.addEventListener(event, syncVisits);
+    window.addEventListener("storage", syncVisits);
+    window.addEventListener(settingsEvent, syncSettings);
+    syncSettings();
+
     return () => {
-      window.removeEventListener(event, sync);
-      window.removeEventListener("storage", sync);
+      active = false;
+      window.removeEventListener(event, syncVisits);
+      window.removeEventListener("storage", syncVisits);
+      window.removeEventListener(settingsEvent, syncSettings);
     };
   }, []);
-  return { data, update: (fn: (latest: CareData) => CareData) => saveCareData(fn(loadCareData())) };
+
+  const update = (fn: (latest: CareData) => CareData) => {
+    const next = fn({ ...data, visits: loadCareData().visits });
+    window.localStorage.setItem(key, JSON.stringify({ visits: next.visits }));
+    setData((current) => ({ ...current, visits: next.visits }));
+    window.dispatchEvent(new Event(event));
+  };
+
+  const saveSettings = async (settings: CareSettings) => {
+    const response = await apiFetch("/api/daycare/settings", {
+      method: "PUT",
+      body: JSON.stringify({
+        method: settings.method,
+        hourly: settings.rates.hourly,
+        saturday: settings.rates.saturday,
+        holiday: settings.rates.holiday,
+        snacks: settings.rates.snacks,
+        daily: settings.daily ?? 0,
+        monthly: settings.monthly ?? 0,
+        chargeAbsent: settings.chargeAbsent ?? false,
+      }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.message || `Unable to save daycare rates (${response.status}).`);
+    setData((current) => ({ ...current, settings }));
+    setSettingsConfigured(true);
+    setSettingsReady(true);
+    setSettingsError("");
+    window.dispatchEvent(new Event(settingsEvent));
+  };
+
+  return { data, update, settingsReady, settingsConfigured, settingsError, saveSettings };
 }
 export function localCareTime(iso: string) {
   const parts = new Intl.DateTimeFormat("en-GB", {
