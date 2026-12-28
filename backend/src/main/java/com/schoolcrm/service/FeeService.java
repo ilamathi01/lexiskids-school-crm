@@ -38,9 +38,9 @@ public class FeeService {
         fee.setId(null);
         validate(fee);
         requireStudent(fee.getStudentId());
-        if (fee.getPaidAmount() == null) {
-            fee.setPaidAmount(BigDecimal.ZERO);
-        }
+        // Payments are recorded only through FeeReceiptService so every paid
+        // balance has an immutable receipt row.
+        fee.setPaidAmount(BigDecimal.ZERO);
         if (fee.getDiscount() == null) {
             fee.setDiscount(BigDecimal.ZERO);
         }
@@ -52,12 +52,20 @@ public class FeeService {
     public Fee update(Long id, Fee input) {
         validate(input);
         requireStudent(input.getStudentId());
-        Fee fee = getById(id);
+        Fee fee = repository.findByIdForUpdate(id)
+            .orElseThrow(() -> new IllegalArgumentException("Fee not found: " + id));
+        BigDecimal currentPaid = fee.getPaidAmount() == null ? BigDecimal.ZERO : fee.getPaidAmount();
+        BigDecimal nextDiscount = input.getDiscount() == null ? BigDecimal.ZERO : input.getDiscount();
+        if (nextDiscount.signum() < 0 || nextDiscount.compareTo(input.getTotalAmount()) > 0
+                || input.getTotalAmount().compareTo(currentPaid.add(nextDiscount)) < 0) {
+            throw new IllegalArgumentException("Fee total must cover existing payments and discount.");
+        }
         fee.setActivity(input.getActivity());
-        fee.setDiscount(input.getDiscount());
+        fee.setDiscount(nextDiscount);
         fee.setDueDate(input.getDueDate());
         fee.setFeeType(input.getFeeType());
-        fee.setPaidAmount(input.getPaidAmount());
+        // Ignore client-supplied paidAmount: only a persisted receipt can change it.
+        fee.setPaidAmount(currentPaid);
         fee.setTermOrMonth(input.getTermOrMonth());
         fee.setTotalAmount(input.getTotalAmount());
         fee.setStudentId(input.getStudentId());
