@@ -26,6 +26,8 @@ import {
   uploadExpenseBill,
 } from "@/lib/expense-attachments";
 
+const EXPENSES_UPDATED_EVENT = "lexis-expenses-updated";
+
 export function ExpensesModule({ demo = false }: { demo?: boolean }) {
   const [list, setList] = useState<Expense[]>(() =>
     demo ? loadExpenses() : [],
@@ -44,6 +46,7 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
     if (demo) {
       setList(loadExpenses());
       setLoading(false);
+      setError("");
       return;
     }
 
@@ -54,7 +57,9 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
 
     fetchExpenses(controller.signal)
       .then((expenses) => {
-        if (!controller.signal.aborted) setList(expenses);
+        if (!controller.signal.aborted) {
+          setList(expenses);
+        }
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) {
@@ -66,7 +71,9 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       });
 
     return () => controller.abort();
@@ -74,14 +81,17 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
 
   const shown = list
     .filter(
-      (e) =>
-        (cat === "All" || e.category === cat) &&
-        (!from || e.date >= from) &&
-        (!to || e.date <= to),
+      (expense) =>
+        (cat === "All" || expense.category === cat) &&
+        (!from || expense.date >= from) &&
+        (!to || expense.date <= to),
     )
     .sort((a, b) => b.date.localeCompare(a.date));
 
-  const total = shown.reduce((a, e) => a + e.amount, 0);
+  const total = shown.reduce(
+    (sum, expense) => sum + expense.amount,
+    0,
+  );
 
   const addExpense = async (expense: Expense) => {
     if (saving) return;
@@ -92,17 +102,22 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
     try {
       if (demo) {
         const next = [expense, ...list];
+
         saveExpenses(next);
         setList(next);
       } else {
         const saved = await createExpense(expense);
+
         setList((current) => [saved, ...current]);
       }
 
+      window.dispatchEvent(new Event(EXPENSES_UPDATED_EVENT));
       setAdding(false);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Could not save expense.",
+        err instanceof Error
+          ? err.message
+          : "Could not save expense.",
       );
     } finally {
       setSaving(false);
@@ -117,22 +132,32 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
 
     try {
       if (demo) {
-        const next = list.filter((item) => item.id !== expense.id);
+        const next = list.filter(
+          (item) => item.id !== expense.id,
+        );
+
         saveExpenses(next);
         setList(next);
       } else {
         await deleteExpense(expense.id);
+
         setList((current) =>
           current.filter((item) => item.id !== expense.id),
         );
       }
 
+      window.dispatchEvent(new Event(EXPENSES_UPDATED_EVENT));
+
       setDeleting(null);
 
-      if (viewing?.id === expense.id) setViewing(null);
+      if (viewing?.id === expense.id) {
+        setViewing(null);
+      }
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Could not delete expense.",
+        err instanceof Error
+          ? err.message
+          : "Could not delete expense.",
       );
     } finally {
       setSaving(false);
@@ -165,10 +190,12 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
             <p className="text-[11px] font-medium text-muted-foreground">
               Total expenses
             </p>
+
             <p className="text-[26px] font-bold leading-tight text-ink">
               {inr(total)}
             </p>
           </div>
+
           <span className="rounded-full bg-pending-soft px-3 py-1 text-[11px] font-semibold text-pending">
             {shown.length} entries
           </span>
@@ -183,6 +210,7 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
               onChange={(e) => setFrom(e.target.value)}
             />
           </Field>
+
           <Field t="To">
             <input
               type="date"
@@ -194,13 +222,13 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
         </div>
 
         <div className="filter-strip flex gap-2 overflow-x-auto pb-1">
-          {["All", ...expenseCategories].map((c) => (
+          {["All", ...expenseCategories].map((category) => (
             <Chip
-              key={c}
-              active={cat === c}
-              onClick={() => setCat(c)}
+              key={category}
+              active={cat === category}
+              onClick={() => setCat(category)}
             >
-              {c}
+              {category}
             </Chip>
           ))}
         </div>
@@ -213,38 +241,43 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
           )}
 
           {!loading &&
-            shown.map((e) => (
-              <Card key={e.id} className="flex items-center gap-3 p-3">
+            shown.map((expense) => (
+              <Card
+                key={expense.id}
+                className="flex items-center gap-3 p-3"
+              >
                 <span className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-[10px] bg-pending-soft text-pending">
                   <span className="text-sm font-bold leading-none">
-                    {fmtDate(e.date).split(" ")[0]}
+                    {fmtDate(expense.date).split(" ")[0]}
                   </span>
+
                   <span className="text-[8.5px] font-bold uppercase">
-                    {fmtDate(e.date).split(" ")[1]}
+                    {fmtDate(expense.date).split(" ")[1]}
                   </span>
                 </span>
 
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[13px] font-bold text-ink">
-                    {e.description || e.category}
+                    {expense.description || expense.category}
                   </p>
+
                   <p className="truncate text-[11px] text-muted-foreground">
-                    {e.category} · {e.method}
-                    {e.vendor ? ` · ${e.vendor}` : ""}
+                    {expense.category} · {expense.method}
+                    {expense.vendor ? ` · ${expense.vendor}` : ""}
                   </p>
                 </div>
 
                 <div className="shrink-0 text-right">
                   <p className="text-[13px] font-bold text-ink">
-                    {inr(e.amount)}
+                    {inr(expense.amount)}
                   </p>
 
                   <div className="ml-auto mt-0.5 flex justify-end gap-1">
-                    {e.billPath && (
+                    {expense.billPath && (
                       <button
                         type="button"
-                        onClick={() => setViewing(e)}
-                        aria-label={`Open attached bill for ${e.description || e.category}`}
+                        onClick={() => setViewing(expense)}
+                        aria-label={`Open attached bill for ${expense.description || expense.category}`}
                         className="grid h-7 w-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-primary-soft hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
                       >
                         <Paperclip className="h-3.5 w-3.5" />
@@ -253,9 +286,9 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
 
                     <button
                       type="button"
-                      onClick={() => setDeleting(e)}
+                      onClick={() => setDeleting(expense)}
                       disabled={saving}
-                      aria-label={`Delete expense ${e.description || e.category}`}
+                      aria-label={`Delete expense ${expense.description || expense.category}`}
                       className="grid h-7 w-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-expense-soft hover:text-expense focus-visible:outline-2 focus-visible:outline-expense"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -275,6 +308,7 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
 
       {adding && (
         <ExpenseForm
+          demo={demo}
           onClose={() => setAdding(false)}
           onSave={addExpense}
           saving={saving}
@@ -343,13 +377,13 @@ function BillPreview({
     let cancelled = false;
 
     getExpenseBillUrl(expense.billPath!)
-      .then((u) => {
+      .then((downloadUrl) => {
         if (!cancelled) {
-          setUrl(u);
+          setUrl(downloadUrl);
           setLoading(false);
         }
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         if (!cancelled) {
           setError(
             err instanceof Error
@@ -365,7 +399,9 @@ function BillPreview({
     };
   }, [expense.billPath]);
 
-  const kind = billKind(expense.billName || expense.billPath || "");
+  const kind = billKind(
+    expense.billName || expense.billPath || "",
+  );
 
   return (
     <Sheet
@@ -414,7 +450,8 @@ function BillPreview({
           rel="noreferrer"
           className="flex h-11 items-center justify-center gap-2 rounded-[12px] bg-primary text-[13px] font-bold text-primary-foreground"
         >
-          <Download className="h-4 w-4" /> Download
+          <Download className="h-4 w-4" />
+          Download
         </a>
       )}
 
@@ -430,12 +467,14 @@ function BillPreview({
 }
 
 function ExpenseForm({
+  demo,
   onClose,
   onSave,
   saving,
 }: {
+  demo: boolean;
   onClose: () => void;
-  onSave: (e: Expense) => Promise<void>;
+  onSave: (expense: Expense) => Promise<void>;
   saving: boolean;
 }) {
   const [f, setF] = useState({
@@ -450,12 +489,17 @@ function ExpenseForm({
 
   const [bill, setBill] = useState<File | null>(null);
   const [error, setError] = useState("");
+
   const amt = Number(f.amount) || 0;
 
   const set =
-    (k: keyof typeof f) =>
-    (ev: { target: { value: string } }) =>
-      setF({ ...f, [k]: ev.target.value });
+    (key: keyof typeof f) =>
+    (ev: { target: { value: string } }) => {
+      setF((current) => ({
+        ...current,
+        [key]: ev.target.value,
+      }));
+    };
 
   const save = async () => {
     if (!amt || saving) return;
@@ -466,18 +510,22 @@ function ExpenseForm({
       let billPath = "";
       let billName = "";
 
-      if (bill) {
+      if (bill && !demo) {
         billPath = await uploadExpenseBill("pending", bill);
         billName = bill.name;
       }
 
-      await onSave({
+      const expense: Expense = {
         ...f,
         amount: amt,
-        id: "",
+        id: demo
+          ? `demo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+          : "",
         billPath,
         billName,
-      });
+      };
+
+      await onSave(expense);
     } catch (err) {
       setError(
         err instanceof Error
@@ -497,10 +545,10 @@ function ExpenseForm({
             autoFocus
             value={f.amount}
             onChange={(e) =>
-              setF({
-                ...f,
+              setF((current) => ({
+                ...current,
                 amount: e.target.value.replace(/\D/g, ""),
-              })
+              }))
             }
           />
         </Field>
@@ -520,8 +568,8 @@ function ExpenseForm({
             value={f.category}
             onChange={set("category")}
           >
-            {expenseCategories.map((c) => (
-              <option key={c}>{c}</option>
+            {expenseCategories.map((category) => (
+              <option key={category}>{category}</option>
             ))}
           </select>
         </Field>
@@ -532,8 +580,8 @@ function ExpenseForm({
             value={f.method}
             onChange={set("method")}
           >
-            {paymentMethods.map((m) => (
-              <option key={m}>{m}</option>
+            {paymentMethods.map((method) => (
+              <option key={method}>{method}</option>
             ))}
           </select>
         </Field>
@@ -556,21 +604,28 @@ function ExpenseForm({
       </Field>
 
       <Field t="Bill">
-        <label className="flex h-11 cursor-pointer items-center gap-2 rounded-[12px] border border-dashed border-border px-3 text-[13px] text-muted-foreground">
-          <Upload className="h-4 w-4" />
-          <span className="truncate">
-            {bill ? bill.name : "Upload bill photo / PDF"}
-          </span>
+        {demo ? (
+          <p className="rounded-[12px] border border-border px-3 py-3 text-[12px] text-muted-foreground">
+            Bill uploads are unavailable in demo mode.
+          </p>
+        ) : (
+          <label className="flex h-11 cursor-pointer items-center gap-2 rounded-[12px] border border-dashed border-border px-3 text-[13px] text-muted-foreground">
+            <Upload className="h-4 w-4" />
 
-          <input
-            type="file"
-            accept="image/*,application/pdf"
-            className="hidden"
-            onChange={(e) =>
-              setBill(e.target.files?.[0] ?? null)
-            }
-          />
-        </label>
+            <span className="truncate">
+              {bill ? bill.name : "Upload bill photo / PDF"}
+            </span>
+
+            <input
+              type="file"
+              accept="image/*,application/pdf"
+              className="hidden"
+              onChange={(e) =>
+                setBill(e.target.files?.[0] ?? null)
+              }
+            />
+          </label>
+        )}
       </Field>
 
       <Field t="Notes">
