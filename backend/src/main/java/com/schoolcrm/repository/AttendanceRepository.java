@@ -16,23 +16,32 @@ import java.util.Optional;
 public interface AttendanceRepository
         extends JpaRepository<Attendance, Long> {
 
-    // Existing methods
+    // Find attendance records for a specific date
     List<Attendance> findByAttendanceDate(LocalDate attendanceDate);
 
+    // Find attendance records for a student
     List<Attendance> findByStudentId(Long studentId);
 
+    // Find attendance records for a specific date and class
     List<Attendance> findByAttendanceDateAndClassName(
-        LocalDate attendanceDate,
-        String className
+            LocalDate attendanceDate,
+            String className
     );
 
+    // Find a student's attendance record for a date and class
     Optional<Attendance> findByAttendanceDateAndClassNameAndStudentId(
-        LocalDate attendanceDate,
-        String className,
-        Long studentId
+            LocalDate attendanceDate,
+            String className,
+            Long studentId
     );
 
-    // Dashboard: Today's present students
+    // Report: Find attendance records between two dates (inclusive)
+    List<Attendance> findByAttendanceDateBetween(
+            LocalDate startDate,
+            LocalDate endDate
+    );
+
+    // Dashboard: Count students marked PRESENT today
     @Query("""
         SELECT COUNT(a)
         FROM Attendance a
@@ -40,10 +49,10 @@ public interface AttendanceRepository
           AND UPPER(a.status) = 'PRESENT'
     """)
     Long countTodayPresent(
-        @Param("today") LocalDate today
+            @Param("today") LocalDate today
     );
 
-    // Dashboard: Today's present and late students
+    // Dashboard: Count students marked PRESENT or LATE today
     @Query("""
         SELECT COUNT(a)
         FROM Attendance a
@@ -51,16 +60,16 @@ public interface AttendanceRepository
           AND UPPER(a.status) IN ('PRESENT', 'LATE')
     """)
     Long countTodayPresentOrLate(
-        @Param("today") LocalDate today
+            @Param("today") LocalDate today
     );
 
-    // Dashboard: Total attendance records today
+    // Dashboard: Count all attendance records today
     @Query("""
         SELECT COUNT(a)
         FROM Attendance a
         WHERE a.attendanceDate = :today
     """)
     Long countTodayAttendance(
-        @Param("today") LocalDate today
+            @Param("today") LocalDate today
     );
 }
