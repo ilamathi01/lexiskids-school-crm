@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { loadStudents, saveStudents } from "@/lib/student-store";
 import { Search, Phone, MessageCircle, FileText, Pencil, Trash2 } from "lucide-react";
+import { loadStudents, saveStudents } from "@/lib/student-store";
 import { classes, type ClassName, type Student } from "@/data/students";
 import {
   Avatar,
@@ -35,19 +35,18 @@ export function StudentsModule() {
   const isAdmin = hasSessionRole("ADMIN");
   useEffect(() => {
     let active = true;
-    const local = loadStudents();
     const isDemo = hasLocalDemoSession();
     setDemo(isDemo);
     if (isDemo) {
-      setStudents(local);
+      // Demo records are intentionally browser-local and never treated as cloud data.
+      setStudents(loadStudents());
       setLoading(false);
       return;
     }
-    loadStudentProfiles(local)
+    loadStudentProfiles()
       .then((next) => {
         if (active) {
           setStudents(next);
-          saveStudents(next);
         }
       })
       .catch(() => {
@@ -94,13 +93,12 @@ export function StudentsModule() {
       toast.info("Saved in the local demo (not the school database).");
       return;
     }
-    await saveStudentProfile(student);
-    const next = students.some((s) => s.id === student.id)
-      ? students.map((s) => (s.id === student.id ? student : s))
-      : [student, ...students];
-    saveStudents(next);
+    const saved = await saveStudentProfile(student);
+    const next = students.some((s) => s.id === saved.id)
+      ? students.map((s) => (s.id === saved.id ? saved : s))
+      : [saved, ...students];
     setStudents(next);
-    setSelected(student);
+    setSelected(saved);
     setAdding(false);
     void queryClient.invalidateQueries({ queryKey: ["dashboard", "active-student-count"] });
     toast.success("Student saved successfully");
@@ -119,11 +117,6 @@ export function StudentsModule() {
       const next = students.filter((s) => s.id !== student.id);
       setStudents(next);
       setSelected(null);
-      try {
-        saveStudents(next);
-      } catch {
-        toast.warning("Deleted from database, but browser cache could not be updated.");
-      }
       void queryClient.invalidateQueries({ queryKey: ["dashboard", "active-student-count"] });
       toast.success("Student deleted successfully");
     } catch (err) {
@@ -153,7 +146,6 @@ export function StudentsModule() {
       }
       const saved = await archiveStudentProfile(student.id);
       const next = students.map((s) => (s.id === student.id ? saved : s));
-      saveStudents(next);
       setStudents(next);
       setSelected(null);
       setStatus("Left");
