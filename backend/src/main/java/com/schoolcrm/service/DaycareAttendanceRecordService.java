@@ -3,6 +3,8 @@ package com.schoolcrm.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.schoolcrm.entity.DaycareAttendanceRecord;
+import com.schoolcrm.entity.ServicePayment;
+import com.schoolcrm.repository.ServicePaymentRepository;
 import com.schoolcrm.repository.DaycareAttendanceRecordRepository;
 import com.schoolcrm.repository.StudentRepository;
 import org.springframework.stereotype.Service;
@@ -17,14 +19,20 @@ public class DaycareAttendanceRecordService {
     private final DaycareAttendanceRecordRepository repository;
     private final StudentRepository students;
     private final ObjectMapper mapper;
+    private final ServicePaymentRepository payments;
+    private final ServicePaymentService servicePaymentService;
 
     public DaycareAttendanceRecordService(
             DaycareAttendanceRecordRepository repository,
             StudentRepository students,
-            ObjectMapper mapper) {
+            ObjectMapper mapper,
+            ServicePaymentRepository payments,
+            ServicePaymentService servicePaymentService) {
         this.repository = repository;
         this.students = students;
         this.mapper = mapper;
+        this.payments = payments;
+        this.servicePaymentService = servicePaymentService;
     }
 
     @Transactional(readOnly = true)
@@ -72,6 +80,52 @@ public class DaycareAttendanceRecordService {
             if (ex instanceof IllegalArgumentException iae) throw iae;
             throw new IllegalStateException("Unable to persist daycare attendance", ex);
         }
+    }
+
+    /**
+     * Persists the payment and its linked billing record in one database transaction.
+     * The receipt number is the idempotency key so a client retry cannot double-charge.
+     */
+    public JsonNode createPaymentAndBilling(JsonNode request) {
+        if (request == null || !request.isObject()
+                || !request.path("payment").isObject()
+                || !request.path("attendance").isObject()) {
+            throw new IllegalArgumentException("Payment and attendance objects are required");
+        }
+        JsonNode paymentNode = request.path("payment");
+        String receipt = text(paymentNode, "receiptNumber");
+        if (receipt.isBlank() || receipt.length() > 80) {
+            throw new IllegalArgumentException("A valid receiptNumber is required");
+        }
+        String attendanceId = text(request.path("attendance"), "id");
+        if (!receipt.equals(attendanceId)) {
+            throw new IllegalArgumentException("Receipt number must match attendance record id");
+        }
+
+        // If a previous request committed but its response was lost, return the committed record.
+        if (payments.existsByReceiptNumber(receipt)) {
+            return repository.findById(attendanceId)
+                    .map(this::toJson)
+                    .orElseThrow(() -> new IllegalStateException(
+                            "Payment exists without its linked daycare bill; administrator review required"));
+        }
+
+        ServicePayment payment;
+        try {
+            payment = mapper.treeToValue(paymentNode, ServicePayment.class);
+        } catch (Exception ex) {
+            throw new IllegalArgumentException("Invalid daycare payment payload", ex);
+        }
+        if (!"DAYCARE".equalsIgnoreCase(payment.getServiceType())) {
+            throw new IllegalArgumentException("serviceType must be DAYCARE");
+        }
+        createPayment(payment);
+        return createOrReplace(attendanceId, request.path("attendance"));
+    }
+
+    private void createPayment(ServicePayment payment) {
+        // Delegate validation to the existing service while joining this transaction.
+        servicePaymentService.create(payment);
     }
 
     public void delete(String id) {
