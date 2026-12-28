@@ -14,7 +14,7 @@ import { reportToday } from "@/lib/report-period";
 
 // Daycare billing method and automatic amount calculation use saved, not draft, rates.
 export function DaycarePaymentForm({ onClose }: { onClose: () => void }) {
-  const { data, update, settingsReady, settingsConfigured, settingsError } = useCareData();
+  const { data, settingsReady, settingsConfigured, settingsError } = useCareData();
   const { students, ready: studentsReady } = useFeeLedger();
   const [studentId, setStudentId] = useState("");
   const today = reportToday();
@@ -229,18 +229,27 @@ export function DaycarePaymentForm({ onClose }: { onClose: () => void }) {
             const billingDate = details.method === "Monthly" ? `${details.month}-01` : details.date;
             // Validate the local billing rules before recording an irreversible server transaction.
             addDaycarePayment(data, student, details, actualReceived, method, requestId);
-            const response = await apiFetch("/api/service-payments", {
+            const attendance = addDaycarePayment(
+              data, student, details, actualReceived, method, requestId,
+            ).visits.find((visit) => visit.id === requestId);
+            if (!attendance) throw new Error("Unable to prepare the daycare billing record.");
+            const response = await apiFetch("/api/daycare/attendance/payments", {
               method: "POST",
-              body: JSON.stringify({ serviceType: "DAYCARE", studentId: Number(student.id), amount: actualReceived, paymentDate: `${billingDate}T12:00:00`, paymentMethod: method, receiptNumber: requestId, description: `Daycare ${details.method} billing · ${billingDate}` }),
+              body: JSON.stringify({
+                payment: {
+                  serviceType: "DAYCARE",
+                  studentId: Number(student.id),
+                  amount: actualReceived,
+                  paymentDate: `${billingDate}T12:00:00`,
+                  paymentMethod: method,
+                  receiptNumber: requestId,
+                  description: `Daycare ${details.method} billing · ${billingDate}`,
+                },
+                attendance,
+              }),
             });
             const result = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(result.message || `Payment save failed (${response.status}).`);
-            const attendanceSaved = await update((latest) =>
-              addDaycarePayment(latest, student, details, actualReceived, method, requestId),
-            );
-            if (!attendanceSaved) {
-              throw new Error("Payment was received by the payment API, but the linked daycare bill could not be updated. Contact an administrator before retrying.");
-            }
             setSaved(true);
             toast.success("Daycare payment saved to the server.");
             onClose();
