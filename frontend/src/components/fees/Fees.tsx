@@ -5,14 +5,13 @@ import {
   buildFees,
   useFeeLedger,
   type FeeStudent,
-  schoolShare,
   activityMonths,
   type SavedActivity,
 } from "@/lib/fee-store";
 import { reportToday } from "@/lib/report-period";
 import { apiFetch } from "@/lib/session";
 import { toast } from "sonner";
-import { ChevronRight, X, Receipt } from "lucide-react";
+import { X, Receipt } from "lucide-react";
 import { Avatar, Card, Chip, PageHeader, PrimaryButton } from "@/components/shell/ui";
 import { careBalance, careTotals, useCareData } from "@/lib/daycare-store";
 import { LinkedDaycareBills } from "./LinkedDaycareBills";
@@ -22,14 +21,8 @@ import { validateDaycareSettings } from "@/lib/daycare-payment";
 import {
   activities,
   balanceOf,
-  daycareBill,
-  daycareLogs,
   daycareRates,
   feeTypes,
-  fmtTime,
-  hoursBetween,
-  initialActivityPayments,
-  initialFees,
   inr,
   months,
   paymentMethods,
@@ -568,7 +561,7 @@ function ReceiptPreview({ p, f, onClose }: { p: Payment; f: FeeRecord; onClose: 
 /* ---------- Daycare billing ---------- */
 
 function DaycareBilling() {
-  const { data, update } = useCareData();
+  const { data, settingsReady, settingsConfigured, settingsError, saveSettings } = useCareData();
 
   const [draft, setDraft] = useState(data.settings);
 
@@ -588,18 +581,18 @@ function DaycareBilling() {
 
   const [adding, setAdding] = useState(false);
 
-  const [bill, setBill] = useState<(typeof daycareLogs)[number] | null>(null);
-
   const rateField = (k: keyof typeof rates, label: string) => (
     <Label t={label}>
       <input
         className={field}
-        inputMode="numeric"
+        type="number"
+        min="0"
+        step="0.01"
         value={rates[k]}
         onChange={(e) =>
           setRates({
             ...rates,
-            [k]: Number(e.target.value.replace(/\D/g, "")) || 0,
+            [k]: e.target.value === "" ? 0 : Number(e.target.value),
           })
         }
       />
@@ -610,6 +603,9 @@ function DaycareBilling() {
     <>
       <Card className="p-3">
         <p className="mb-2 text-[12px] font-bold text-ink">Rates (₹)</p>
+        {!settingsReady && <p role="status" className="mb-2 text-[12px] text-muted-foreground">Loading saved daycare rates from server…</p>}
+        {settingsReady && !settingsConfigured && !settingsError && <p role="status" className="mb-2 rounded-lg bg-muted p-2 text-[12px] text-ink">Daycare rates are not configured yet. Enter the actual school rates and save them to the server before accepting payments.</p>}
+        {settingsError && <p role="alert" className="mb-2 text-[12px] text-destructive">{settingsError} Rates cannot be treated as configured until the server responds.</p>}
 
         <div className="mb-3 grid grid-cols-2 gap-2">
           <Label t="Billing method">
@@ -694,24 +690,19 @@ function DaycareBilling() {
 
         <PrimaryButton
           className="mt-3"
-          onClick={() => {
+          disabled={!settingsReady || Boolean(settingsError)}
+          onClick={async () => {
             try {
               validateDaycareSettings(draft);
-
-              update((d) => ({
-                ...d,
-                settings: structuredClone(draft),
-              }));
-
+              await saveSettings(structuredClone(draft));
               setRatesError("");
-
-              toast.success("Daycare rates saved successfully.");
+              toast.success("Daycare rates saved to the server.");
             } catch (e) {
               setRatesError(e instanceof Error ? e.message : "Unable to save rates.");
             }
           }}
         >
-          Done
+          Save Rates
         </PrimaryButton>
       </Card>
 
@@ -723,95 +714,6 @@ function DaycareBilling() {
 
       <LinkedDaycareBills />
 
-      <p className="px-1 text-[11px] text-muted-foreground">
-        Sample October logs · previews only, excluded from saved fees and collections.
-      </p>
-
-      <div className="record-grid gap-2.5">
-        {daycareLogs.map((k) => {
-          const b = daycareBill(k.days, rates);
-          const today = k.days[0];
-
-          if (!today) return null;
-
-          return (
-            <Card key={k.studentId} className="p-3">
-              <div className="flex items-center gap-3">
-                <Avatar name={k.name} size={36} />
-
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px] font-bold text-ink">{k.name}</p>
-
-                  <p className="text-[11px] text-muted-foreground">
-                    {k.days.length} days · {b.hours.toFixed(1)} h
-                  </p>
-                </div>
-
-                <p className="text-[15px] font-bold text-daycare">{inr(b.total)}</p>
-              </div>
-
-              <p className="mt-2 rounded-[10px] bg-muted px-3 py-2 text-[11px] text-muted-foreground">
-                Latest: {fmtTime(today.checkIn)} → {fmtTime(today.checkOut)} ·{" "}
-                <b className="text-ink">
-                  {hoursBetween(today.checkIn, today.checkOut).toFixed(1)} h
-                </b>
-              </p>
-
-              <button
-                onClick={() => setBill(k)}
-                className="mt-2 flex h-11 w-full items-center justify-center gap-1 rounded-[12px] bg-daycare-soft text-[13px] font-bold text-daycare"
-              >
-                Generate Monthly Bill
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </Card>
-          );
-        })}
-      </div>
-
-      {bill &&
-        (() => {
-          const b = daycareBill(bill.days, rates);
-
-          return (
-            <Sheet title="Daycare bill · Oct 2026" onClose={() => setBill(null)}>
-              <p className="text-[13px] font-bold text-ink">{bill.name}</p>
-
-              <div>
-                {b.lines.map((l) => (
-                  <Line key={l.label} k={l.label} v={inr(l.amount)} />
-                ))}
-
-                <Line k="Total" v={inr(b.total)} strong />
-              </div>
-
-              <p className="text-[12px] font-bold text-ink">Daily log</p>
-
-              <div className="max-h-48 space-y-1 overflow-y-auto">
-                {bill.days.map((d) => (
-                  <div
-                    key={d.date}
-                    className="flex justify-between rounded-[8px] bg-muted px-3 py-1.5 text-[11px]"
-                  >
-                    <span className="font-semibold text-ink">
-                      {d.date}
-                      {d.type !== "Weekday" ? ` · ${d.type}` : ""}
-                    </span>
-
-                    <span className="text-muted-foreground">
-                      {fmtTime(d.checkIn)}–{fmtTime(d.checkOut)} ·{" "}
-                      {hoursBetween(d.checkIn, d.checkOut).toFixed(1)}h{d.snacks ? " · snacks" : ""}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              <PrimaryButton className="w-full" onClick={() => setBill(null)}>
-                Done
-              </PrimaryButton>
-            </Sheet>
-          );
-        })()}
     </>
   );
 }
@@ -855,7 +757,7 @@ function ExtraCurricular() {
       <Card className="p-3">
         <div className="flex items-center justify-between">
           <p className="text-[12px] font-bold text-ink">Revenue sharing</p>
-          <p className="text-[11px] text-muted-foreground">New payments use the selected provider share. Drawing: Provider 70% · School 30%.</p>
+          <p className="text-[11px] text-muted-foreground">The selected provider/school split is saved with each payment transaction.</p>
         </div>
         <input type="range" min={0} max={100} step={5} value={share} onChange={(e) => setShare(Number(e.target.value))} aria-label="Provider share percentage" className="mt-2 h-8 w-full accent-primary" />
         <div className="mt-2 grid grid-cols-3 gap-2">
@@ -913,7 +815,7 @@ function ActivityPaymentForm({
 
   const amt = Number(f.amount) || 0;
 
-  const activityShare = f.activity === "Drawing" ? 70 : share;
+  const activityShare = share;
 
   const teacherAmount = (amt * activityShare) / 100;
 
