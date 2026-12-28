@@ -52,6 +52,15 @@ public class ReportController {
         return reportService.getFollowUpReport(startDate, endDate);
     }
 
+
+    @GetMapping("/service-payments")
+    public Map<String, Object> getServicePaymentReport(
+            @RequestParam String serviceType,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+        return reportService.getServicePaymentReport(serviceType, startDate, endDate);
+    }
+
     @GetMapping("/attendance")
     public Map<String, Object> getAttendanceReport(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
