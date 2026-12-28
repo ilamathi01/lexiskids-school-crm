@@ -103,6 +103,16 @@ export async function createExpense(
   );
 }
 
+export async function updateExpense(expense: Expense): Promise<Expense> {
+  if (!/^\d+$/.test(expense.id)) throw new Error("Invalid database expense ID.");
+  const response = await apiFetch(`/api/expenses/${encodeURIComponent(expense.id)}`, {
+    method: "PUT",
+    body: JSON.stringify(toBackendPayload(expense)),
+  });
+  if (!response.ok) throw new Error(`Could not update expense (${response.status}).`);
+  return toFrontendExpense((await response.json()) as BackendExpense);
+}
+
 export async function deleteExpense(id: string): Promise<void> {
   if (!/^\d+$/.test(id)) {
     throw new Error("Invalid database expense ID.");
