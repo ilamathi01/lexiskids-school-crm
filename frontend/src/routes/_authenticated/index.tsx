@@ -1,3 +1,4 @@
+
 import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   CountBadge,
@@ -75,6 +76,7 @@ export function CrmScreen({ m, tab }: { m?: string | undefined; tab?: string | u
   const location = useLocation();
   const active = (m && moduleIds.includes(m) ? m : "dashboard") as ModuleId;
   const demo = location.pathname === "/demo";
+
   return (
     <AppShell
       active={active}
@@ -95,7 +97,7 @@ function renderModule(id: ModuleId, tab?: string, demo = false) {
   if (id === "attendance") return <AttendanceModule />;
   if (id === "fees") return <FeesModule key={tab} initialTab={tab} />;
   if (id === "admissions") return <AdmissionsModule key={tab} initialTab={tab} />;
-  if (id === "expenses") return <ExpensesModule />;
+  if (id === "expenses") return <ExpensesModule demo={demo} />;
   if (id === "staff") return <StaffModule />;
   if (id === "calendar") return <CalendarModule />;
   if (id === "reports") return <ReportsModule />;
@@ -107,21 +109,27 @@ function DashboardView({ demo = false }: { demo?: boolean }) {
   const location = useLocation();
   const { students, events, moduleSummary, demoStudents, demoSummary, today, available } =
     useDashboard(location.pathname !== "/demo", demo);
+
   const liveStudents = available && !students.isError ? students.data : undefined;
   const studentCount = String(demo ? (demoStudents.data ?? "—") : (liveStudents ?? "—"));
   const upcomingEvents: CalendarEvent[] = available && !events.isError ? (events.data ?? []) : [];
+
   const saved = demo
     ? demoSummary.data
     : available && !moduleSummary.isError
       ? moduleSummary.data
       : undefined;
+
   const monthLabel = new Date(today + "T00:00:00").toLocaleDateString("en-GB", {
     month: "short",
     year: "numeric",
   });
+
   const count = (n: number | null | undefined) => (n == null ? "—" : String(n));
+
   const money = (n: number | null | undefined) =>
     n == null ? "—" : "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+
   const values: Record<string, string> = {
     "Total students": studentCount,
     "New enquiries": count(saved?.newEnquiries),
@@ -134,6 +142,7 @@ function DashboardView({ demo = false }: { demo?: boolean }) {
     "Daycare collection": money(saved?.daycareCollected),
     "Today's attendance": `${count(saved?.present)} / ${studentCount}`,
   };
+
   return (
     <>
       <DashboardHeader
@@ -192,6 +201,7 @@ function DashboardView({ demo = false }: { demo?: boolean }) {
                 }
               />
             )}
+
             {upcomingEvents.map((event) => (
               <ListRow
                 key={event.id}
