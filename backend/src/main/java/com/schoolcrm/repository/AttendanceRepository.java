@@ -17,7 +17,6 @@ public interface AttendanceRepository
         extends JpaRepository<Attendance, Long> {
 
     // Existing methods
-
     List<Attendance> findByAttendanceDate(LocalDate attendanceDate);
 
     List<Attendance> findByStudentId(Long studentId);
@@ -34,7 +33,6 @@ public interface AttendanceRepository
     );
 
     // Dashboard: Today's present students
-
     @Query("""
         SELECT COUNT(a)
         FROM Attendance a
@@ -45,8 +43,18 @@ public interface AttendanceRepository
         @Param("today") LocalDate today
     );
 
-    // Dashboard: Total attendance records today
+    // Dashboard: Today's present and late students
+    @Query("""
+        SELECT COUNT(a)
+        FROM Attendance a
+        WHERE a.attendanceDate = :today
+          AND UPPER(a.status) IN ('PRESENT', 'LATE')
+    """)
+    Long countTodayPresentOrLate(
+        @Param("today") LocalDate today
+    );
 
+    // Dashboard: Total attendance records today
     @Query("""
         SELECT COUNT(a)
         FROM Attendance a
