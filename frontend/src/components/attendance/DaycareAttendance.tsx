@@ -16,7 +16,7 @@ import {
 import { reportToday } from "@/lib/report-period";
 
 export function DaycareAttendance({ students, date }: { students: Student[]; date: string }) {
-  const { data, update } = useCareData();
+  const { data, update, settingsReady, settingsConfigured, settingsError } = useCareData();
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<CareVisit | null>(null);
@@ -35,7 +35,10 @@ export function DaycareAttendance({ students, date }: { students: Student[]; dat
   const rows = data.visits.filter((v) => !v.billingDetails && (v.date === date || !v.checkOut));
   return (
     <>
-      <PrimaryButton onClick={() => setAdding(true)}>Save Day Care Attendance</PrimaryButton>
+      {!settingsReady && <p role="status" className="text-[12px] text-muted-foreground">Loading daycare rates from server…</p>}
+      {settingsReady && !settingsConfigured && <p role="alert" className="rounded-lg bg-muted p-3 text-[12px] text-ink">Configure daycare rates in Fees → Daycare before recording chargeable attendance.</p>}
+      {settingsError && <p role="alert" className="text-[12px] text-destructive">{settingsError}</p>}
+      <PrimaryButton disabled={!settingsReady || !settingsConfigured || Boolean(settingsError)} onClick={() => setAdding(true)}>Save Day Care Attendance</PrimaryButton>
       <div className="flex flex-wrap items-end gap-3">
         <Field t="Care type">
           <select
@@ -82,6 +85,7 @@ export function DaycareAttendance({ students, date }: { students: Student[]; dat
             key={s.id}
             variant="ghost"
             disabled={
+              !settingsReady || !settingsConfigured || Boolean(settingsError) ||
               date !== reportToday() ||
               data.visits.some((v) => !v.billingDetails && v.studentId === s.id && !v.checkOut)
             }
@@ -147,7 +151,7 @@ export function DaycareAttendance({ students, date }: { students: Student[]; dat
                 <td className="px-3 py-2">
                   <div className="flex gap-1">
                     {!v.checkOut && (
-                      <PrimaryButton onClick={() => run((d) => completeCare(d, v.id))}>
+                      <PrimaryButton disabled={!settingsReady || !settingsConfigured || Boolean(settingsError)} onClick={() => run((d) => completeCare(d, v.id))}>
                         Check Out
                       </PrimaryButton>
                     )}
