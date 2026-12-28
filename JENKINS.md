@@ -1,72 +1,60 @@
-# Jenkins CI/CD — GitHub Actions fully removed
-
-CI/CD for this repository runs exclusively on **Jenkins** (`Jenkinsfile` at
-the repo root). All `.github/workflows` have been deleted, so GitHub Actions
-can never start a job again — no billing, no queued runs, no
-"Actions budget is preventing further use" errors.
-
-## What the Jenkins pipeline does
-
-Build and deploy only — **automated tests are intentionally not run** in the
-pipeline (per product decision):
-
-1. **Frontend build** — `npm ci`, production build, deployment commit
-   marker, artifact archive.
-2. **Backend build** — Maven `clean package -DskipTests` inside the
-   `eclipse-temurin:21-jdk` Docker image, JAR archived (build-time DB/JWT
-   credentials come from your existing repo secrets).
-3. **Deploy to EC2** — master-branch builds only: SSH to the production
-   host, stop-safe deploy with automatic rollback, backend/frontend
-   health checks, and verification that the live site serves the deployed
-   commit.
-
-Deployment therefore relies on post-deploy health checks (backend
-`/api/public/health`, frontend HTTP 200, live commit verification) plus the
-automatic rollback rather than pre-deploy automated tests.
-
-## One-time Jenkins setup
-
-1. **Credentials** (Manage Jenkins → Credentials → add each). Use the
-   **same names and values as your existing GitHub repository secrets**, so
-   nothing has to be re-created — just re-entered once on the Jenkins side:
-
-   | Jenkins credential ID | Kind | GitHub secret it replaces |
-   |-----------------------|------|---------------------------|
-   | `EC2_HOST`            | Secret text | `EC2_HOST` |
-   | `EC2_PORT`            | Secret text | `EC2_PORT` |
-   | `EC2_USER`            | Secret text | `EC2_USER` |
-   | `EC2_SSH_KEY`         | SSH Username with private key (username = `EC2_USER`) | `EC2_SSH_KEY` |
-   | `CI_JWT_SECRET`       | Secret text | `CI_JWT_SECRET` |
-   | `DB_URL`              | Secret text | `DB_URL` |
-   | `DB_USERNAME`         | Secret text | `DB_USERNAME` |
-   | `DB_PASSWORD`         | Secret text | `DB_PASSWORD` |
-
-   The pipeline binds these directly, so the backend stage uses your real
-   `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` and the deploy stage uses your
-   real EC2 values — identical to what Actions did.
-
-   `OPENAI_API_KEY` is only used by the optional AI-repair workflow
-   (`ai-repair.yml`), which stays on GitHub Actions if you ever run it
-   manually; add it as a Jenkins credential too only if you move that
-   job over.
-
-2. **Agent requirements**: any node with Docker (backend stage runs in a
-   container) plus Node.js available on the agent for the frontend stage.
-   No paid or metered services are involved.
-
-3. **Pipeline job**: create a *Multibranch Pipeline* (or Pipeline) job
-   pointing at this repository and the `Jenkinsfile` at the root. Branch
-   deploys to production happen only for `master`.
-
-4. **Backend build credentials**: the backend build only needs `JWT_SECRET`,
-   `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` supplied at build time (Maven
-   packaging does not connect to the database). No test database or
-   PostgreSQL service container is required any more.
-
-## GitHub Actions
-
-**Removed entirely.** The `.github/workflows` directory has been deleted
-from the repository, so GitHub will never start a workflow run for this
-repo again — regardless of billing or budget state. No repository setting
-needs to be changed, though you can also disable Actions under
-Settings → Actions → General as a belt-and-braces measure.
+LexiKids Jenkins CI/CD
+Jenkins is the single CI/CD and production deployment authority for this repository. The pipeline definition is the root-level `Jenkinsfile`.
+Pipeline behavior
+A Jenkins Multibranch Pipeline should scan this repository and load the root `Jenkinsfile`.
+Every branch and pull request: checkout, validate agent tools, frontend `npm ci` + lint + unit tests + production build + production-server HTTP smoke test, isolated PostgreSQL startup, backend Maven `clean verify`, and release artifact archiving.
+`master` only: after every CI stage passes, Jenkins requests a human approval, deploys the exact tested artifacts to EC2, checks backend health (including database connectivity), checks frontend HTTP, verifies the public deployment commit marker, and automatically rolls back on failure.
+A failed lint, unit test, Maven test, build, smoke test, or artifact validation blocks deployment.
+CI uses a disposable PostgreSQL 16 container and a test-only JWT secret. Production DB credentials are never exposed to build/test stages.
+Jenkins agent prerequisites
+The agent executing the pipeline must have:
+Git
+Node.js 22.x and npm 10.x
+Java 21 JDK
+Docker CLI and access to a running Docker daemon
+`curl`, `ssh`, `scp`, `tar`, and standard Bash utilities
+The Docker daemon must permit the Jenkins agent to start and remove containers. Do not grant unrestricted Docker access to untrusted jobs; use a dedicated, protected Jenkins agent.
+Required Jenkins plugins
+Pipeline (Declarative Pipeline)
+Multibranch Pipeline
+Git
+Credentials Binding
+SSH Credentials
+JUnit
+Workspace Cleanup
+Jenkins credentials
+Create these credentials in Manage Jenkins → Credentials. The IDs must match exactly:
+Credential ID	Jenkins kind	Value
+`EC2_HOST`	Secret text	Production EC2 hostname or IP
+`EC2_PORT`	Secret text	SSH port, normally `22`
+`EC2_USER`	Secret text	SSH deployment user, normally `ubuntu`
+`EC2_SSH_KEY`	SSH Username with private key	Private deployment key
+`EC2_KNOWN_HOSTS`	Secret file	Pinned `known_hosts` line for the production host
+`EC2_KNOWN_HOSTS` must be generated and fingerprint-verified by an administrator through a trusted channel. The pipeline uses strict host-key checking; it does not trust an unverified `ssh-keyscan` result at deployment time.
+One-time EC2 prerequisites
+The target host must already have:
+`/home/ubuntu/lexiskids-school-crm/backend/target/`
+`/home/ubuntu/lexiskids-school-crm/frontend/`
+`/home/ubuntu/lexiskids-backups/` (the pipeline creates this if the deploy user has permission)
+`lexiskids-backend.service` and `lexiskids-frontend.service` systemd units
+Backend listening on `127.0.0.1:8080` with `GET /api/public/health`
+Frontend listening on `127.0.0.1:3000`
+The deploy user must write to the application directories and have narrowly scoped passwordless sudo permission to restart/status the two named systemd services. Prefer a dedicated sudoers rule rather than unrestricted sudo.
+Runtime environment variables and database/mail/storage secrets must be configured on EC2 (for example through systemd `EnvironmentFile` with restrictive permissions). They are not copied from Jenkins.
+The backend health endpoint checks PostgreSQL connectivity. A deployment will roll back if the database is unavailable or the frontend/backend health checks fail.
+Configure the Jenkins job
+Create a Multibranch Pipeline job for this Git repository.
+Configure the repository credentials/branch source and enable branch discovery and pull-request discovery as appropriate.
+Set script path to `Jenkinsfile` (the default).
+Configure a repository webhook to notify Jenkins on push/PR events, or enable periodic multibranch indexing as a fallback.
+Protect `master` in source control: require successful Jenkins checks and review before merge.
+Run a non-production branch build first. Validate the PostgreSQL container, frontend tests, Maven tests, and artifact outputs before enabling production credentials/approval.
+Merge to `master`; after CI passes, an authorized Jenkins user must approve the production deployment stage.
+Deployment and rollback notes
+The pipeline deploys the exact artifacts built and tested in the same Jenkins run; it does not rebuild on EC2.
+The pipeline keeps the five most recent deployment backups.
+Database schema migrations are not automatically executed by this pipeline. Apply reviewed, backward-compatible database migrations through the project's approved database migration process before deploying code that requires them. Never run destructive production migrations automatically as part of an unreviewed deploy.
+A rollback restores application artifacts only. It cannot reverse an already-applied database migration; migrations must be backward-compatible and have a separately tested recovery plan.
+The external deployment marker is checked at `https://lexiskidscrm.duckdns.org/deployment.json`. Update `PRODUCTION_BASE_URL` in the Jenkinsfile if the production hostname changes.
+GitHub Actions
+The old misplaced workflow under `frontend/.github/workflows/` has been removed. This repository uses Jenkins only; no GitHub Actions workflow is required for CI/CD.
