@@ -529,7 +529,9 @@ public class ReportService {
             BigDecimal schoolShare = ZERO;
             BigDecimal providerShare = ZERO;
             if ("EXTRA_CURRICULAR".equals(normalizedType)) {
-                schoolShare = payment.getAmount().multiply(payment.getSchoolSharePercent())
+                BigDecimal schoolPercent = payment.getSchoolSharePercent() == null
+                        ? ZERO : payment.getSchoolSharePercent();
+                schoolShare = payment.getAmount().multiply(schoolPercent)
                         .divide(new BigDecimal("100"), 2, java.math.RoundingMode.HALF_UP);
                 providerShare = payment.getAmount().subtract(schoolShare);
                 schoolShareTotal = schoolShareTotal.add(schoolShare);
