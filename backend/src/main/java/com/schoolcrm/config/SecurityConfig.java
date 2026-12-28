@@ -50,7 +50,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PUT, "/api/attendance/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.DELETE, "/api/attendance/**").hasRole("ADMIN")
                 .requestMatchers("/api/parents/**").hasAnyRole("ADMIN", "OFFICE")
-                .requestMatchers("/api/fees/**", "/api/fee-payments/**", "/api/daycare/**").hasAnyRole("ADMIN", "OFFICE")
+                .requestMatchers("/api/fees/**", "/api/fee-payments/**", "/api/daycare/**", "/api/service-payments/**").hasAnyRole("ADMIN", "OFFICE")
                 .requestMatchers("/api/expenses/**", "/api/staff/**", "/api/salaries/**").hasRole("ADMIN")
                 .requestMatchers("/api/enquiries/**", "/api/messages/**").hasAnyRole("ADMIN", "OFFICE")
                 // Calendar is available to all operational roles.
@@ -58,6 +58,8 @@ public class SecurityConfig {
                     .hasAnyRole("ADMIN", "TEACHER", "OFFICE")
 
                 // Teachers may view attendance reports only.
+                .requestMatchers(HttpMethod.GET, "/api/reports/events")
+                    .hasAnyRole("ADMIN", "TEACHER", "OFFICE")
                 .requestMatchers(HttpMethod.GET,
                     "/api/reports/attendance",
                     "/api/reports/attendance/summary"
