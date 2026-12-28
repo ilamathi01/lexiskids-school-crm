@@ -15,7 +15,6 @@ import {
   buildMessage,
   fmtDate,
   followUpStatus,
-  initialEnquiries,
   sources,
   stages,
   templates,
@@ -83,7 +82,8 @@ export function AdmissionsModule({ initialTab }: { initialTab?: string | undefin
     setList((current) => current.map((x) => (x.id === e.id ? e : x)));
 
     try {
-      await saveEnquiry(e);
+      const saved = await saveEnquiry(e);
+      setList((current) => current.map((x) => (x.id === e.id ? saved : x)));
     } catch (error) {
       setList(previous);
       toast.error("Unable to update enquiry");
@@ -93,9 +93,9 @@ export function AdmissionsModule({ initialTab }: { initialTab?: string | undefin
 
   const handleAddEnquiry = async (e: Enquiry) => {
     try {
-      await saveEnquiry(e);
+      const saved = await saveEnquiry(e);
 
-      setList((current) => [e, ...current]);
+      setList((current) => [saved, ...current]);
       setAdding(false);
       setTab("Pipeline");
 
@@ -107,8 +107,8 @@ export function AdmissionsModule({ initialTab }: { initialTab?: string | undefin
   };
   const handleEditEnquiry = async (e: Enquiry) => {
     try {
-      await saveEnquiry(e);
-      setList((current) => current.map((item) => (item.id === e.id ? e : item)));
+      const saved = await saveEnquiry(e);
+      setList((current) => current.map((item) => (item.id === e.id ? saved : item)));
       setEditing(null);
       toast.success("Enquiry updated successfully!");
     } catch (error) {
