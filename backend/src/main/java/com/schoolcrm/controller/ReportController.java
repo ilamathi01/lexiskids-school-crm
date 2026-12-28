@@ -24,6 +24,34 @@ public class ReportController {
         this.reportService = reportService;
     }
 
+    @GetMapping("/admissions")
+    public Map<String, Object> getAdmissionsReport(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+        return reportService.getAdmissionsReport(startDate, endDate);
+    }
+
+    @GetMapping("/enquiries/sources")
+    public Map<String, Object> getEnquirySourceReport(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+        return reportService.getEnquirySourceReport(startDate, endDate);
+    }
+
+    @GetMapping("/enquiries/stages")
+    public Map<String, Object> getEnquiryStageReport(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+        return reportService.getEnquiryStageReport(startDate, endDate);
+    }
+
+    @GetMapping("/enquiries/follow-ups")
+    public Map<String, Object> getFollowUpReport(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+        return reportService.getFollowUpReport(startDate, endDate);
+    }
+
     @GetMapping("/attendance")
     public Map<String, Object> getAttendanceReport(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
