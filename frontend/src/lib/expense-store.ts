@@ -17,18 +17,6 @@ type BackendExpense = {
   vendor?: string | null;
 };
 
-type ExpensePayload = {
-  amount: number;
-  billPath?: string;
-  billName?: string;
-  category: string;
-  description: string;
-  expenseDate: string;
-  notes: string;
-  paymentMethod: string;
-  vendor: string;
-};
-
 function toFrontendExpense(row: BackendExpense): Expense {
   return {
     id: String(row.id),
@@ -44,7 +32,7 @@ function toFrontendExpense(row: BackendExpense): Expense {
   };
 }
 
-function toBackendPayload(expense: Expense): ExpensePayload {
+function toBackendPayload(expense: Expense) {
   return {
     amount: expense.amount,
     category: expense.category,
@@ -58,7 +46,7 @@ function toBackendPayload(expense: Expense): ExpensePayload {
   };
 }
 
-// Demo mode: browser-local records.
+// Demo mode only: browser-local records.
 export function loadExpenses(): Expense[] {
   try {
     const raw = localStorage.getItem(KEY);
@@ -79,11 +67,11 @@ export function saveExpenses(list: Expense[]): void {
   try {
     localStorage.setItem(KEY, JSON.stringify(list));
   } catch {
-    // Preserve the in-memory list if browser storage is unavailable.
+    // Keep the in-memory list if storage is unavailable.
   }
 }
 
-// Production mode: PostgreSQL through Spring Boot.
+// Production: PostgreSQL through Spring Boot.
 export async function fetchExpenses(
   signal?: AbortSignal,
 ): Promise<Expense[]> {
@@ -110,9 +98,9 @@ export async function createExpense(
     throw new Error(`Could not save expense (${response.status}).`);
   }
 
-  const saved = (await response.json()) as BackendExpense;
-
-  return toFrontendExpense(saved);
+  return toFrontendExpense(
+    (await response.json()) as BackendExpense,
+  );
 }
 
 export async function deleteExpense(id: string): Promise<void> {
