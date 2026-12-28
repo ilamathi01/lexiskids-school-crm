@@ -6,12 +6,16 @@ import com.schoolcrm.entity.Expense;
 import com.schoolcrm.entity.Fee;
 import com.schoolcrm.entity.FeePayment;
 import com.schoolcrm.entity.Salary;
+import com.schoolcrm.entity.Student;
+import com.schoolcrm.entity.Enquiry;
 
 import com.schoolcrm.repository.AttendanceRepository;
 import com.schoolcrm.repository.ExpenseRepository;
 import com.schoolcrm.repository.FeePaymentRepository;
 import com.schoolcrm.repository.FeeRepository;
 import com.schoolcrm.repository.SalaryRepository;
+import com.schoolcrm.repository.StudentRepository;
+import com.schoolcrm.repository.EnquiryRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,19 +40,25 @@ public class ReportService {
     private final FeePaymentRepository feePaymentRepository;
     private final ExpenseRepository expenseRepository;
     private final SalaryRepository salaryRepository;
+    private final StudentRepository studentRepository;
+    private final EnquiryRepository enquiryRepository;
 
     public ReportService(
             AttendanceRepository attendanceRepository,
             FeeRepository feeRepository,
             FeePaymentRepository feePaymentRepository,
             ExpenseRepository expenseRepository,
-            SalaryRepository salaryRepository
+            SalaryRepository salaryRepository,
+            StudentRepository studentRepository,
+            EnquiryRepository enquiryRepository
     ) {
         this.attendanceRepository = attendanceRepository;
         this.feeRepository = feeRepository;
         this.feePaymentRepository = feePaymentRepository;
         this.expenseRepository = expenseRepository;
         this.salaryRepository = salaryRepository;
+        this.studentRepository = studentRepository;
+        this.enquiryRepository = enquiryRepository;
     }
 
     // --------------------------------------------------
@@ -360,6 +370,108 @@ public class ReportService {
         report.put("netIncome", netIncome);
 
         return report;
+    }
+
+    // --------------------------------------------------
+    // ADMISSION REPORT
+    // --------------------------------------------------
+
+    public Map<String, Object> getAdmissionsReport(
+            LocalDate startDate, LocalDate endDate
+    ) {
+        validateDates(startDate, endDate);
+        List<Student> students = studentRepository
+                .findByJoiningDateBetweenOrderByJoiningDateDesc(startDate, endDate);
+
+        Map<String, Long> classCounts = students.stream()
+                .collect(Collectors.groupingBy(
+                        student -> student.getClassName() == null || student.getClassName().isBlank()
+                                ? "UNASSIGNED" : student.getClassName().trim(),
+                        LinkedHashMap::new, Collectors.counting()));
+        Map<String, Long> statusCounts = students.stream()
+                .collect(Collectors.groupingBy(
+                        student -> student.getStatus() == null || student.getStatus().isBlank()
+                                ? "UNKNOWN" : student.getStatus().trim().toUpperCase(Locale.ROOT),
+                        LinkedHashMap::new, Collectors.counting()));
+
+        Map<String, Object> report = new LinkedHashMap<>();
+        report.put("startDate", startDate);
+        report.put("endDate", endDate);
+        report.put("admissionCount", students.size());
+        report.put("classCounts", classCounts);
+        report.put("statusCounts", statusCounts);
+        report.put("students", students);
+        return report;
+    }
+
+    // --------------------------------------------------
+    // ENQUIRY SOURCE REPORT
+    // --------------------------------------------------
+
+    public Map<String, Object> getEnquirySourceReport(
+            LocalDate startDate, LocalDate endDate
+    ) {
+        List<Enquiry> enquiries = getEnquiriesForRange(startDate, endDate);
+        Map<String, Long> sourceCounts = enquiries.stream()
+                .collect(Collectors.groupingBy(
+                        enquiry -> enquiry.getSource() == null || enquiry.getSource().isBlank()
+                                ? "UNSPECIFIED" : enquiry.getSource().trim(),
+                        LinkedHashMap::new, Collectors.counting()));
+
+        Map<String, Object> report = new LinkedHashMap<>();
+        report.put("startDate", startDate);
+        report.put("endDate", endDate);
+        report.put("enquiryCount", enquiries.size());
+        report.put("sourceCounts", sourceCounts);
+        return report;
+    }
+
+    // --------------------------------------------------
+    // ENQUIRY STAGE / ADMISSION PIPELINE REPORT
+    // --------------------------------------------------
+
+    public Map<String, Object> getEnquiryStageReport(
+            LocalDate startDate, LocalDate endDate
+    ) {
+        List<Enquiry> enquiries = getEnquiriesForRange(startDate, endDate);
+        Map<String, Long> stageCounts = enquiries.stream()
+                .collect(Collectors.groupingBy(
+                        enquiry -> enquiry.getStage() == null || enquiry.getStage().isBlank()
+                                ? "UNSPECIFIED" : enquiry.getStage().trim(),
+                        LinkedHashMap::new, Collectors.counting()));
+
+        Map<String, Object> report = new LinkedHashMap<>();
+        report.put("startDate", startDate);
+        report.put("endDate", endDate);
+        report.put("enquiryCount", enquiries.size());
+        report.put("stageCounts", stageCounts);
+        return report;
+    }
+
+    // --------------------------------------------------
+    // FOLLOW-UP QUEUE REPORT (CURRENT STATE, NOT AUDIT HISTORY)
+    // --------------------------------------------------
+
+    public Map<String, Object> getFollowUpReport(
+            LocalDate startDate, LocalDate endDate
+    ) {
+        validateDates(startDate, endDate);
+        List<Enquiry> followUps = enquiryRepository
+                .findByNextFollowUpDateBetweenAndFollowUpDoneFalseOrderByNextFollowUpDateAsc(
+                        startDate, endDate);
+
+        Map<String, Object> report = new LinkedHashMap<>();
+        report.put("startDate", startDate);
+        report.put("endDate", endDate);
+        report.put("pendingFollowUpCount", followUps.size());
+        report.put("followUps", followUps);
+        return report;
+    }
+
+    private List<Enquiry> getEnquiriesForRange(LocalDate startDate, LocalDate endDate) {
+        validateDates(startDate, endDate);
+        return enquiryRepository.findByEnquiryDateBetweenOrderByEnquiryDateDesc(
+                startDate, endDate);
     }
 
     // --------------------------------------------------
