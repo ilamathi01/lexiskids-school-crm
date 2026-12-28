@@ -8,4 +8,5 @@ import java.util.Optional;
 public interface FeePaymentReceiptRepository extends JpaRepository<FeePaymentReceipt, Long> {
     List<FeePaymentReceipt> findByFeeIdOrderByPaymentDateDescIdDesc(Long feeId);
     Optional<FeePaymentReceipt> findByReceiptNumber(String receiptNumber);
+    boolean existsByFeeId(Long feeId);
 }
