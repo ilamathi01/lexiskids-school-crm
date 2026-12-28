@@ -3,6 +3,7 @@ package com.schoolcrm.controller;
 
 import com.schoolcrm.entity.Fee;
 import com.schoolcrm.service.FeeService;
+import com.schoolcrm.service.ReportEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -13,9 +14,11 @@ import java.util.List;
 public class FeeController {
 
     private final FeeService service;
+    private final ReportEventPublisher events;
 
-    public FeeController(FeeService service) {
+    public FeeController(FeeService service, ReportEventPublisher events) {
         this.service = service;
+        this.events = events;
     }
 
     @GetMapping
@@ -35,17 +38,22 @@ public class FeeController {
 
     @PostMapping
     public ResponseEntity<Fee> create(@RequestBody Fee fee) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.create(fee));
+        Fee saved = service.create(fee);
+        events.publish();
+        return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
 
     @PutMapping("/{id}")
     public Fee update(@PathVariable Long id, @RequestBody Fee fee) {
-        return service.update(id, fee);
+        Fee saved = service.update(id, fee);
+        events.publish();
+        return saved;
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         service.delete(id);
+        events.publish();
         return ResponseEntity.noContent().build();
     }
 }
