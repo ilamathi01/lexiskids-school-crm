@@ -7,11 +7,16 @@ import java.time.LocalDate;
 public record DashboardSummaryDTO(
     LocalDate date,
     Long totalStudents,
-    Long totalStaff,
-    Long totalEnquiries,
-    Long totalFeeRecords,
-    BigDecimal totalPendingFees,
-    BigDecimal monthlyFeeCollections,
+    Long newEnquiries,
+    Long totalAdmissions,
+    BigDecimal feesCollected,
+    BigDecimal pendingFees,
+    BigDecimal daycareCollection,
+    BigDecimal extraCurricularCollection,
+    BigDecimal monthlyIncome,
     BigDecimal monthlyExpenses,
-    BigDecimal monthlyBalance
+    BigDecimal netIncome,
+    Long todayPresent,
+    Long totalAttendance,
+    Long followUpsDue
 ) {}
