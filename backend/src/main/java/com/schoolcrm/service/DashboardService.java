@@ -1,25 +1,25 @@
 
 package com.schoolcrm.service;
 
-import com.schoolcrm.entity.Fee;
-import com.schoolcrm.entity.FeePayment;
-import com.schoolcrm.repository.EnquiryRepository;
-import com.schoolcrm.repository.ExpenseRepository;
-import com.schoolcrm.repository.FeePaymentRepository;
-import com.schoolcrm.repository.FeeRepository;
-import com.schoolcrm.repository.StaffRepository;
+import com.schoolcrm.dto.DashboardSummaryDTO;
+
 import com.schoolcrm.repository.StudentRepository;
+import com.schoolcrm.repository.StaffRepository;
+import com.schoolcrm.repository.EnquiryRepository;
+import com.schoolcrm.repository.FeeRepository;
+import com.schoolcrm.repository.FeePaymentRepository;
+import com.schoolcrm.repository.ExpenseRepository;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.YearMonth;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 
 @Service
+@Transactional(readOnly = true)
 public class DashboardService {
 
     private final StudentRepository studentRepository;
@@ -45,71 +45,70 @@ public class DashboardService {
         this.expenseRepository = expenseRepository;
     }
 
-    public Map<String, Object> getDashboardSummary() {
+    public DashboardSummaryDTO getDashboardSummary() {
+
         LocalDate today = LocalDate.now();
 
         YearMonth currentMonth = YearMonth.now();
+
         LocalDate monthStart = currentMonth.atDay(1);
-        LocalDate monthEnd = currentMonth.atEndOfMonth();
 
-        List<Fee> fees = feeRepository.findAll();
-        List<FeePayment> payments = feePaymentRepository.findAll();
+        LocalDate nextMonthStart =
+            currentMonth.plusMonths(1).atDay(1);
 
-        BigDecimal totalPendingFees = fees.stream()
-            .map(this::calculateBalance)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        LocalDateTime startDateTime =
+            monthStart.atStartOfDay();
 
-        BigDecimal monthlyCollections = payments.stream()
-            .filter(payment -> payment.getPaymentDate() != null)
-            .filter(payment -> {
-                LocalDate paymentDate =
-                    payment.getPaymentDate().toLocalDate();
+        LocalDateTime endDateTime =
+            nextMonthStart.atStartOfDay();
 
-                return !paymentDate.isBefore(monthStart)
-                    && !paymentDate.isAfter(monthEnd);
-            })
-            .map(FeePayment::getAmount)
-            .filter(amount -> amount != null)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        Long totalStudents = studentRepository.count();
 
-        BigDecimal totalExpenses = expenseRepository
-            .findByExpenseDateBetween(monthStart, monthEnd)
-            .stream()
-            .map(expense -> expense.getAmount())
-            .filter(amount -> amount != null)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        Long totalStaff = staffRepository.count();
 
-        Map<String, Object> dashboard = new LinkedHashMap<>();
+        Long totalEnquiries = enquiryRepository.count();
 
-        dashboard.put("date", today);
-        dashboard.put("totalStudents", studentRepository.count());
-        dashboard.put("totalStaff", staffRepository.count());
-        dashboard.put("totalEnquiries", enquiryRepository.count());
-        dashboard.put("totalFeeRecords", fees.size());
-        dashboard.put("totalPendingFees", totalPendingFees);
-        dashboard.put("monthlyFeeCollections", monthlyCollections);
-        dashboard.put("monthlyExpenses", totalExpenses);
-        dashboard.put(
-            "monthlyBalance",
-            monthlyCollections.subtract(totalExpenses)
+        Long totalFeeRecords = feeRepository.count();
+
+        BigDecimal totalPendingFees =
+            defaultZero(feeRepository.getTotalPendingFees());
+
+        BigDecimal monthlyCollections =
+            defaultZero(
+                feePaymentRepository.getTotalCollection(
+                    startDateTime,
+                    endDateTime
+                )
+            );
+
+        BigDecimal monthlyExpenses =
+            defaultZero(
+                expenseRepository.getTotalExpense(
+                    monthStart,
+                    nextMonthStart
+                )
+            );
+
+        BigDecimal monthlyBalance =
+            monthlyCollections.subtract(monthlyExpenses);
+
+        return new DashboardSummaryDTO(
+            today,
+            totalStudents,
+            totalStaff,
+            totalEnquiries,
+            totalFeeRecords,
+            totalPendingFees,
+            monthlyCollections,
+            monthlyExpenses,
+            monthlyBalance
         );
-
-        return dashboard;
     }
 
-    private BigDecimal calculateBalance(Fee fee) {
-        BigDecimal total = fee.getTotalAmount() == null
-            ? BigDecimal.ZERO : fee.getTotalAmount();
+    private BigDecimal defaultZero(BigDecimal value) {
 
-        BigDecimal discount = fee.getDiscount() == null
-            ? BigDecimal.ZERO : fee.getDiscount();
-
-        BigDecimal paid = fee.getPaidAmount() == null
-            ? BigDecimal.ZERO : fee.getPaidAmount();
-
-        BigDecimal balance = total.subtract(discount).subtract(paid);
-
-        return balance.compareTo(BigDecimal.ZERO) > 0
-            ? balance : BigDecimal.ZERO;
+        return value == null
+            ? BigDecimal.ZERO
+            : value;
     }
 }
