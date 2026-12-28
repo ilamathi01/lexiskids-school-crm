@@ -4,6 +4,7 @@ package com.schoolcrm.controller;
 import com.schoolcrm.dto.FeePaymentRequest;
 import com.schoolcrm.entity.FeePayment;
 import com.schoolcrm.service.FeePaymentService;
+import com.schoolcrm.service.ReportEventPublisher;
 
 import jakarta.validation.Valid;
 
@@ -19,9 +20,11 @@ import java.util.List;
 public class FeePaymentController {
 
     private final FeePaymentService service;
+    private final ReportEventPublisher events;
 
-    public FeePaymentController(FeePaymentService service) {
+    public FeePaymentController(FeePaymentService service, ReportEventPublisher events) {
         this.service = service;
+        this.events = events;
     }
 
     @GetMapping
@@ -57,15 +60,18 @@ public class FeePaymentController {
 
     @PostMapping
     public ResponseEntity<FeePayment> create(@Valid @RequestBody FeePaymentRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-            .body(service.create(toEntity(request)));
+        FeePayment saved = service.create(toEntity(request));
+        events.publish();
+        return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
 
     @PutMapping("/{id}")
     public FeePayment update(
             @PathVariable Long id,
             @Valid @RequestBody FeePaymentRequest request) {
-        return service.update(id, toEntity(request));
+        FeePayment saved = service.update(id, toEntity(request));
+        events.publish();
+        return saved;
     }
 
     private FeePayment toEntity(FeePaymentRequest request) {
@@ -84,6 +90,7 @@ public class FeePaymentController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         service.delete(id);
+        events.publish();
         return ResponseEntity.noContent().build();
     }
 }
