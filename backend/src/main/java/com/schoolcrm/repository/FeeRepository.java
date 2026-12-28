@@ -4,6 +4,10 @@ package com.schoolcrm.repository;
 import com.schoolcrm.entity.Fee;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
+import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
@@ -12,6 +16,11 @@ import java.util.List;
 
 @Repository
 public interface FeeRepository extends JpaRepository<Fee, Long> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT f FROM Fee f WHERE f.id = :id")
+    Optional<Fee> findByIdForUpdate(@Param("id") Long id);
+
 
     // Existing method
     List<Fee> findByStudentId(Long studentId);
