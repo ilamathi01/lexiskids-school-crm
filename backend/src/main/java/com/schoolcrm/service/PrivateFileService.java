@@ -59,10 +59,46 @@ public class PrivateFileService {
                     VALUES (?, ?, ?, ?, ?, ?)
                     """, id, owner, kind, key, inline, Timestamp.from(Instant.now()));
         } catch (DataAccessException exception) {
-            LOG.error("Private file metadata save failed; unreferenced S3 object: {}", key, exception);
+            LOG.error("Private file metadata save failed; cleaning up S3 object: {}", key, exception);
+            try {
+                storage.delete(key);
+            } catch (RuntimeException cleanupFailure) {
+                exception.addSuppressed(cleanupFailure);
+                LOG.error("Could not clean up unreferenced S3 object: {}", key, cleanupFailure);
+            }
             throw exception;
         }
         return id.toString();
+    }
+
+    public void assertOwned(String owner, String kind, String fileId) {
+        UUID id;
+        try {
+            id = UUID.fromString(fileId);
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException("Invalid attachment reference.");
+        }
+        Integer count = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM crm_private_files
+                WHERE id = ? AND owner_name = ? AND file_kind = ?
+                """, Integer.class, id, owner, kind);
+        if (count == null || count == 0) throw new IllegalArgumentException("Attachment not found.");
+    }
+
+    public void deleteOwned(String owner, String kind, String fileId) {
+        UUID id;
+        try {
+            id = UUID.fromString(fileId);
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException("Invalid attachment reference.");
+        }
+        List<String> keys = jdbc.query("""
+                SELECT object_key FROM crm_private_files
+                WHERE id = ? AND owner_name = ? AND file_kind = ?
+                """, (row, index) -> row.getString("object_key"), id, owner, kind);
+        if (keys.isEmpty()) return;
+        storage.delete(keys.get(0));
+        jdbc.update("DELETE FROM crm_private_files WHERE id = ? AND owner_name = ? AND file_kind = ?", id, owner, kind);
     }
 
     public String signedUrl(String owner, String kind, String fileId) {
