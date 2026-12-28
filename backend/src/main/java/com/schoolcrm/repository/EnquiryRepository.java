@@ -35,8 +35,21 @@ public interface EnquiryRepository
         @Param("endDate") LocalDate endDate
     );
 
-    // Dashboard: Today's and overdue follow-ups
+    // Existing dashboard method
     Long countByFollowUpDoneFalseAndNextFollowUpDateLessThanEqual(
         LocalDate date
+    );
+
+    // Dashboard: Count pending and overdue follow-ups.
+    // Lost enquiries are excluded.
+    @Query("""
+        SELECT COUNT(e)
+        FROM Enquiry e
+        WHERE e.followUpDone = false
+          AND e.nextFollowUpDate <= :date
+          AND LOWER(e.stage) <> 'lost'
+    """)
+    Long countOpenFollowUpsDue(
+        @Param("date") LocalDate date
     );
 }
