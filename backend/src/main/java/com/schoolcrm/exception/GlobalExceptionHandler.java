@@ -4,18 +4,23 @@ package com.schoolcrm.exception;
 import com.schoolcrm.service.StudentNotFoundException;
 import com.schoolcrm.service.ParentNotFoundException;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
 import java.util.HashMap;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     // STUDENT NOT FOUND
     @ExceptionHandler(StudentNotFoundException.class)
@@ -112,13 +117,28 @@ public class GlobalExceptionHandler {
                 .body(Map.of("error", "Invalid request"));
     }
 
+    // Explicit HTTP statuses thrown by services (e.g. 404 not found, 409 conflict)
+    // must keep their status and message instead of falling through to the 500 handler.
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, String>> handleResponseStatus(
+            ResponseStatusException ex) {
+
+        String message = ex.getReason() != null
+                ? ex.getReason()
+                : HttpStatus.valueOf(ex.getStatusCode().value()).getReasonPhrase();
+
+        return ResponseEntity
+                .status(ex.getStatusCode())
+                .body(Map.of("error", message));
+    }
+
     // GENERAL EXCEPTION
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, String>> handleGeneralException(
             Exception ex) {
 
-        // Do not expose internal exception details to clients.
-        // Log the exception using a configured logger.
+        // Do not expose internal exception details to clients; log them server-side.
+        log.error("Unhandled exception", ex);
 
         return ResponseEntity
                 .status(HttpStatus.INTERNAL_SERVER_ERROR)
