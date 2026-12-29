@@ -66,11 +66,10 @@ public class ExpenseService {
         Expense updatedExpense = fromRequest(request);
 
         existing.setAmount(updatedExpense.getAmount());
-        boolean attachmentChanged = !java.util.Objects.equals(
-                existing.getBillPath(), updatedExpense.getBillPath());
-        if (attachmentChanged || updatedExpense.getBillName() != null) {
-            existing.setBillName(updatedExpense.getBillName());
-        }
+        // PUT is a full-replacement operation: the request's billName is
+        // authoritative even when it is null. This allows the frontend to
+        // explicitly clear a bill name without changing the attachment path.
+        existing.setBillName(updatedExpense.getBillName());
         existing.setBillPath(updatedExpense.getBillPath());
         existing.setCategory(updatedExpense.getCategory());
         existing.setDescription(updatedExpense.getDescription());
