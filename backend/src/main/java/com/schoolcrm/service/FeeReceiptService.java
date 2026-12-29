@@ -10,6 +10,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class FeeReceiptService {
@@ -51,12 +53,10 @@ public class FeeReceiptService {
                     && java.util.Objects.equals(existing.getNotes(), trimToNull(request.notes()))) {
                 return existing;
             }
-            throw new IllegalArgumentException("Receipt number is already used for a different payment.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Receipt number is already used for a different payment.");
         }
 
-        if (request.amount().scale() > 2) {
-            throw new IllegalArgumentException("Payment amount supports at most two decimal places.");
-        }
         if (request.paymentDate() != null && request.paymentDate().isAfter(LocalDateTime.now())) {
             throw new IllegalArgumentException("Payment date cannot be in the future.");
         }
