@@ -6,12 +6,7 @@ pipeline {
         timestamps()
         disableConcurrentBuilds()
         timeout(time: 90, unit: 'MINUTES')
-        buildDiscarder(
-            logRotator(
-                numToKeepStr: '20',
-                artifactNumToKeepStr: '10'
-            )
-        )
+        buildDiscarder(logRotator(numToKeepStr: '20', artifactNumToKeepStr: '10'))
     }
 
     triggers {
@@ -20,36 +15,27 @@ pipeline {
 
     environment {
         AWS_DEFAULT_REGION = 'ap-south-1'
-
         APP_NAME = 'lexiskids-school-crm'
         APP_DIR = '/opt/lexiskids'
         DOMAIN = 'lexiskidscrm.duckdns.org'
-
         DB_NAME = 'school_crm'
         DB_USER = 'school_crm'
-
         PARAM_PREFIX = '/lexiskids/prod'
-
         BACKEND_PORT = '8080'
         FRONTEND_PORT = '3000'
     }
 
     stages {
-
         stage('Checkout') {
             steps {
                 checkout scm
-
                 script {
                     env.COMMIT_ID = sh(
                         script: 'git rev-parse --short=12 HEAD',
                         returnStdout: true
                     ).trim()
 
-                    env.RELEASE_KEY =
-                        "${env.BUILD_NUMBER}-${env.COMMIT_ID}"
-
-                    echo "Application: ${env.APP_NAME}"
+                    env.RELEASE_KEY = "${env.BUILD_NUMBER}-${env.COMMIT_ID}"
                     echo "Release: ${env.RELEASE_KEY}"
                 }
             }
@@ -67,33 +53,28 @@ pipeline {
                         }
                     done
 
-                    java -version
-                    node --version
-                    npm --version
-                    aws --version
-
                     node -e '
-                      const major = Number(process.versions.node.split(".")[0]);
-                      if (major !== 24) {
-                        console.error("Node.js 24 required");
+                      if (Number(process.versions.node.split(".")[0]) !== 24) {
+                        console.error("Node.js 24 is required");
                         process.exit(1);
                       }
                     '
 
                     java -version 2>&1 | grep -q '21\\.' || {
-                        echo "Java 21 required"
+                        echo "Java 21 is required"
                         exit 1
                     }
+
+                    aws --version
                 '''
             }
         }
 
-        stage('Frontend Install and Tests') {
+        stage('Frontend Tests') {
             steps {
                 dir('frontend') {
                     sh '''
                         set -eu
-
                         npm ci
                         npm run lint
                         npm run test
@@ -107,11 +88,8 @@ pipeline {
                 dir('frontend') {
                     sh '''
                         set -eu
-
                         npm run build
-
                         test -s .output/server/index.mjs
-
                         tar -czf ../frontend-build.tar.gz .output
                     '''
                 }
@@ -125,14 +103,10 @@ pipeline {
                         set -eu
 
                         chmod +x mvnw
-
                         ./mvnw --batch-mode clean verify
 
                         JAR_FILE="$(
-                            find target \
-                              -maxdepth 1 \
-                              -type f \
-                              -name '*.jar' \
+                            find target -maxdepth 1 -type f -name '*.jar' \
                               ! -name '*-plain.jar' \
                               ! -name '*-sources.jar' \
                               ! -name '*-javadoc.jar' \
@@ -140,9 +114,7 @@ pipeline {
                         )"
 
                         test -n "$JAR_FILE"
-
                         cp "$JAR_FILE" target/lexiskids-app.jar
-
                         test -s target/lexiskids-app.jar
                     '''
                 }
@@ -155,26 +127,19 @@ pipeline {
                     set -eu
 
                     rm -rf release
-
-                    mkdir -p \
-                      release/backend \
-                      release/frontend \
-                      release/migrations
+                    mkdir -p release/backend release/frontend release/migrations
 
                     cp backend/target/lexiskids-app.jar \
                        release/backend/lexiskids-app.jar
 
-                    tar -xzf frontend-build.tar.gz \
-                        -C release/frontend
+                    tar -xzf frontend-build.tar.gz -C release/frontend
 
                     cp backend/src/main/resources/db/manual/*.sql \
                        release/migrations/
 
                     printf '%s\\n' "$COMMIT_ID" > release/COMMIT
 
-                    tar -czf lexiskids-release.tar.gz \
-                        -C release .
-
+                    tar -czf lexiskids-release.tar.gz -C release .
                     sha256sum lexiskids-release.tar.gz \
                         > lexiskids-release.sha256
                 '''
@@ -193,70 +158,33 @@ pipeline {
 
             steps {
                 withCredentials([
-                    string(
-                        credentialsId: 'AWS_ACCESS_KEY_ID',
-                        variable: 'AWS_ACCESS_KEY_ID'
-                    ),
-                    string(
-                        credentialsId: 'AWS_SECRET_ACCESS_KEY',
-                        variable: 'AWS_SECRET_ACCESS_KEY'
-                    ),
-                    string(
-                        credentialsId: 'EC2_INSTANCE_ID',
-                        variable: 'EC2_INSTANCE_ID'
-                    ),
-                    string(
-                        credentialsId: 'DEPLOY_BUCKET',
-                        variable: 'DEPLOY_BUCKET'
-                    ),
-                    string(
-                        credentialsId: 'APP_S3_BUCKET',
-                        variable: 'APP_S3_BUCKET'
-                    ),
-                    string(
-                        credentialsId: 'DB_PASSWORD',
-                        variable: 'DB_PASSWORD'
-                    ),
-                    string(
-                        credentialsId: 'JWT_SECRET',
-                        variable: 'JWT_SECRET'
-                    ),
-                    string(
-                        credentialsId: 'MAIL_USERNAME',
-                        variable: 'MAIL_USERNAME'
-                    ),
-                    string(
-                        credentialsId: 'MAIL_PASSWORD',
-                        variable: 'MAIL_PASSWORD'
-                    ),
-                    string(
-                        credentialsId: 'MAIL_FROM',
-                        variable: 'MAIL_FROM'
-                    ),
-                    string(
-                        credentialsId: 'LETSENCRYPT_EMAIL',
-                        variable: 'LETSENCRYPT_EMAIL'
-                    )
+                    string(credentialsId: 'AWS_ACCESS_KEY_ID', variable: 'AWS_ACCESS_KEY_ID'),
+                    string(credentialsId: 'AWS_SECRET_ACCESS_KEY', variable: 'AWS_SECRET_ACCESS_KEY'),
+                    string(credentialsId: 'EC2_INSTANCE_ID', variable: 'EC2_INSTANCE_ID'),
+                    string(credentialsId: 'DEPLOY_BUCKET', variable: 'DEPLOY_BUCKET'),
+                    string(credentialsId: 'APP_S3_BUCKET', variable: 'APP_S3_BUCKET'),
+                    string(credentialsId: 'DB_PASSWORD', variable: 'DB_PASSWORD'),
+                    string(credentialsId: 'JWT_SECRET', variable: 'JWT_SECRET'),
+                    string(credentialsId: 'MAIL_USERNAME', variable: 'MAIL_USERNAME'),
+                    string(credentialsId: 'MAIL_PASSWORD', variable: 'MAIL_PASSWORD'),
+                    string(credentialsId: 'MAIL_FROM', variable: 'MAIL_FROM'),
+                    string(credentialsId: 'LETSENCRYPT_EMAIL', variable: 'LETSENCRYPT_EMAIL')
                 ]) {
-
                     sh '''
                         set -eu
                         set +x
 
-                        export AWS_ACCESS_KEY_ID
-                        export AWS_SECRET_ACCESS_KEY
-                        export AWS_DEFAULT_REGION
+                        export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_DEFAULT_REGION
 
                         aws sts get-caller-identity >/dev/null
 
-                        # Save secrets in encrypted Parameter Store.
+                        # Store application secrets in Parameter Store.
                         put_secret() {
                             aws ssm put-parameter \
                               --name "$PARAM_PREFIX/$1" \
                               --type SecureString \
                               --value "$2" \
-                              --overwrite \
-                              >/dev/null
+                              --overwrite >/dev/null
                         }
 
                         put_secret DB_PASSWORD "$DB_PASSWORD"
@@ -270,34 +198,81 @@ pipeline {
 
                         RELEASE_PREFIX="releases/$RELEASE_KEY"
 
-                        aws s3 cp \
-                          lexiskids-release.tar.gz \
+                        aws s3 cp lexiskids-release.tar.gz \
                           "s3://$DEPLOY_BUCKET/$RELEASE_PREFIX/lexiskids-release.tar.gz"
 
-                        aws s3 cp \
-                          lexiskids-release.sha256 \
+                        aws s3 cp lexiskids-release.sha256 \
                           "s3://$DEPLOY_BUCKET/$RELEASE_PREFIX/lexiskids-release.sha256"
 
-                        # Create EC2 deployment script.
+                        # EC2 deployment script.
                         cat > deploy-ec2.sh <<'REMOTE'
 #!/usr/bin/env bash
-
 set -Eeuo pipefail
 
 REGION="ap-south-1"
 APP_DIR="/opt/lexiskids"
 DOMAIN="lexiskidscrm.duckdns.org"
-
 DB_NAME="school_crm"
 DB_USER="school_crm"
-
 PARAM_PREFIX="/lexiskids/prod"
-
 BACKEND_PORT="8080"
 FRONTEND_PORT="3000"
 
 RELEASE_KEY="${1:?Release key required}"
 COMMIT_ID="${2:?Commit ID required}"
+
+export DEBIAN_FRONTEND=noninteractive
+
+echo "Installing base packages..."
+
+apt-get update
+apt-get install -y ca-certificates curl unzip tar jq nginx \
+    postgresql postgresql-contrib openjdk-21-jre-headless \
+    certbot python3-certbot-nginx
+
+# AWS CLI must be installed before retrieving Parameter Store secrets.
+if ! command -v aws >/dev/null 2>&1; then
+    ARCH="$(dpkg --print-architecture)"
+
+    case "$ARCH" in
+        amd64) AWS_ARCH="x86_64" ;;
+        arm64) AWS_ARCH="aarch64" ;;
+        *) echo "Unsupported architecture: $ARCH"; exit 1 ;;
+    esac
+
+    curl -fsSL \
+      "https://awscli.amazonaws.com/awscli-exe-linux-${AWS_ARCH}.zip" \
+      -o /tmp/awscliv2.zip
+
+    unzip -q /tmp/awscliv2.zip -d /tmp
+    /tmp/aws/install
+    rm -rf /tmp/aws /tmp/awscliv2.zip
+fi
+
+# Install Node.js 24.
+if ! command -v node >/dev/null 2>&1 || \
+   ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) === 24 ? 0 : 1)'; then
+
+    curl -fsSL https://deb.nodesource.com/setup_24.x \
+      -o /tmp/nodesource_setup.sh
+
+    bash /tmp/nodesource_setup.sh
+    apt-get install -y nodejs
+    rm -f /tmp/nodesource_setup.sh
+fi
+
+java -version
+node --version
+aws --version
+
+# SSM Agent must already be installed and registered.
+if ! systemctl is-active --quiet amazon-ssm-agent; then
+    echo "SSM Agent is not active or registered."
+    exit 1
+fi
+
+# Confirm EC2 instance role access.
+aws sts get-caller-identity >/dev/null
 
 get_secret() {
     aws ssm get-parameter \
@@ -317,107 +292,18 @@ APP_S3_BUCKET="$(get_secret APP_S3_BUCKET)"
 DEPLOY_BUCKET="$(get_secret DEPLOY_BUCKET)"
 LETSENCRYPT_EMAIL="$(get_secret LETSENCRYPT_EMAIL)"
 
-export DEBIAN_FRONTEND=noninteractive
+systemctl enable --now postgresql nginx
 
-echo "Installing server packages..."
-
-apt-get update
-
-apt-get install -y \
-    ca-certificates \
-    curl \
-    unzip \
-    tar \
-    jq \
-    nginx \
-    postgresql \
-    postgresql-contrib \
-    openjdk-21-jre-headless \
-    certbot \
-    python3-certbot-nginx
-
-# Install AWS CLI v2.
-if ! command -v aws >/dev/null 2>&1; then
-
-    ARCH="$(dpkg --print-architecture)"
-
-    case "$ARCH" in
-        amd64)
-            AWS_ARCH="x86_64"
-            ;;
-        arm64)
-            AWS_ARCH="aarch64"
-            ;;
-        *)
-            echo "Unsupported EC2 architecture: $ARCH"
-            exit 1
-            ;;
-    esac
-
-    curl -fsSL \
-      "https://awscli.amazonaws.com/awscli-exe-linux-${AWS_ARCH}.zip" \
-      -o /tmp/awscliv2.zip
-
-    unzip -q /tmp/awscliv2.zip -d /tmp
-
-    /tmp/aws/install
-
-    rm -rf /tmp/aws /tmp/awscliv2.zip
-fi
-
-# Install Node.js 24.
-if ! command -v node >/dev/null 2>&1 || \
-   ! node -e '
-      process.exit(
-        Number(process.versions.node.split(".")[0]) === 24 ? 0 : 1
-      )
-   '; then
-
-    curl -fsSL \
-      https://deb.nodesource.com/setup_24.x \
-      -o /tmp/nodesource_setup.sh
-
-    bash /tmp/nodesource_setup.sh
-
-    apt-get install -y nodejs
-
-    rm -f /tmp/nodesource_setup.sh
-fi
-
-java -version
-node --version
-aws --version
-
-# The instance must already be registered with SSM.
-if ! systemctl is-active --quiet amazon-ssm-agent; then
-    echo "SSM Agent is not active."
-    exit 1
-fi
-
-# Verify EC2 instance role and AWS access.
-aws sts get-caller-identity >/dev/null
-
-systemctl enable --now postgresql
-systemctl enable --now nginx
-
-# Create application user.
+# Application user and directories.
 if ! id lexiskids >/dev/null 2>&1; then
-    useradd \
-      --system \
-      --home-dir "$APP_DIR" \
-      --shell /usr/sbin/nologin \
-      lexiskids
+    useradd --system --home-dir "$APP_DIR" \
+      --shell /usr/sbin/nologin lexiskids
 fi
 
-install -d \
-    -o lexiskids \
-    -g lexiskids \
-    -m 0750 \
-    "$APP_DIR" \
-    "$APP_DIR/releases" \
-    "$APP_DIR/shared"
+install -d -o lexiskids -g lexiskids -m 0750 \
+    "$APP_DIR" "$APP_DIR/releases" "$APP_DIR/shared"
 
-# Configure PostgreSQL role.
+# PostgreSQL role.
 sudo -u postgres psql \
   -v ON_ERROR_STOP=1 \
   --set=db_password="$DB_PASSWORD" <<'SQL'
@@ -436,50 +322,38 @@ WITH LOGIN PASSWORD :'db_password';
 
 SQL
 
-# Create database only if missing.
+# Create database if absent.
 DB_EXISTS="$(
-    sudo -u postgres psql \
-      -tAc "SELECT 1 FROM pg_database WHERE datname = '$DB_NAME'"
+    sudo -u postgres psql -tAc \
+      "SELECT 1 FROM pg_database WHERE datname = 'school_crm'"
 )"
 
 if [ "$DB_EXISTS" != "1" ]; then
-    sudo -u postgres createdb \
-      --owner="$DB_USER" \
-      "$DB_NAME"
+    sudo -u postgres createdb --owner="$DB_USER" "$DB_NAME"
 fi
 
-# Require an existing baseline schema.
+# Fail safely if the existing baseline schema is not present.
 BASELINE_TABLES="$(
-    sudo -u postgres psql \
-      -d "$DB_NAME" \
-      -tAc "
+    sudo -u postgres psql -d "$DB_NAME" -tAc "
         SELECT COUNT(*)
         FROM information_schema.tables
         WHERE table_schema = 'public'
-          AND table_name IN (
-            'crm_students',
-            'crm_staff',
-            'crm_fee'
-          )
-      "
+          AND table_name IN ('crm_students', 'crm_staff', 'crm_fee')
+    "
 )"
 
 if [ "${BASELINE_TABLES//[[:space:]]/}" != "3" ]; then
-    echo "ERROR: Existing database baseline schema is missing."
-    echo "Restore the verified database schema before deployment."
+    echo "ERROR: Required baseline tables are missing."
+    echo "A verified initial schema must be restored before deployment."
     exit 1
 fi
 
-# Migration tracking table.
-sudo -u postgres psql \
-  -d "$DB_NAME" \
-  -v ON_ERROR_STOP=1 <<'SQL'
-
+# Migration tracking.
+sudo -u postgres psql -d "$DB_NAME" -v ON_ERROR_STOP=1 <<'SQL'
 CREATE TABLE IF NOT EXISTS public.schema_migrations (
     version VARCHAR(255) PRIMARY KEY,
     applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-
 SQL
 
 # Application environment file.
@@ -490,28 +364,23 @@ DB_URL=jdbc:postgresql://127.0.0.1:5432/$DB_NAME
 DB_USERNAME=$DB_USER
 DB_PASSWORD=$DB_PASSWORD
 DDL_AUTO=validate
-
 JWT_SECRET=$JWT_SECRET
 JWT_EXPIRATION_MS=3600000
-
 AWS_REGION=$REGION
 AWS_S3_BUCKET=$APP_S3_BUCKET
-
 MAIL_HOST=smtp.gmail.com
 MAIL_PORT=587
 MAIL_USERNAME=$MAIL_USERNAME
 MAIL_PASSWORD=$MAIL_PASSWORD
 MAIL_FROM=$MAIL_FROM
-
 PORT=$BACKEND_PORT
 EOF
 
 chmod 600 /etc/lexiskids.env
 chown root:root /etc/lexiskids.env
 
-# Download release.
+# Download and verify release.
 RELEASE_DIR="$APP_DIR/releases/$RELEASE_KEY"
-
 mkdir -p "$RELEASE_DIR"
 
 aws s3 cp \
@@ -523,33 +392,30 @@ aws s3 cp \
   /tmp/lexiskids-release.sha256
 
 cd /tmp
-
 sha256sum -c lexiskids-release.sha256
 
-tar -xzf lexiskids-release.tar.gz \
-    -C "$RELEASE_DIR"
+tar -xzf lexiskids-release.tar.gz -C "$RELEASE_DIR"
 
 test -s "$RELEASE_DIR/backend/lexiskids-app.jar"
 test -s "$RELEASE_DIR/frontend/.output/server/index.mjs"
 
 chown -R lexiskids:lexiskids "$RELEASE_DIR"
 
-# Apply only unapplied migrations.
+# Apply migrations in filename order.
+# Migration SQL and history insert run in the SAME transaction.
 for migration in "$RELEASE_DIR"/migrations/*.sql; do
-
     [ -f "$migration" ] || continue
 
     VERSION="$(basename "$migration")"
 
+    if ! [[ "$VERSION" =~ ^[A-Za-z0-9_.-]+\\.sql$ ]]; then
+        echo "Invalid migration filename: $VERSION"
+        exit 1
+    fi
+
     APPLIED="$(
-        sudo -u postgres psql \
-          -d "$DB_NAME" \
-          -v version="$VERSION" \
-          -tAc "
-            SELECT 1
-            FROM public.schema_migrations
-            WHERE version = :'version'
-          "
+        sudo -u postgres psql -d "$DB_NAME" -tAc \
+          "SELECT 1 FROM public.schema_migrations WHERE version = '$VERSION'"
     )"
 
     if [ "$APPLIED" = "1" ]; then
@@ -559,29 +425,29 @@ for migration in "$RELEASE_DIR"/migrations/*.sql; do
 
     echo "Applying migration: $VERSION"
 
+    COMBINED_SQL="$(mktemp)"
+    cat "$migration" > "$COMBINED_SQL"
+
+    printf "\\nINSERT INTO public.schema_migrations(version) VALUES ('%s');\\n" \
+      "$VERSION" >> "$COMBINED_SQL"
+
     sudo -u postgres psql \
       -d "$DB_NAME" \
       -v ON_ERROR_STOP=1 \
       --single-transaction \
-      -f "$migration"
+      -f "$COMBINED_SQL"
 
-    sudo -u postgres psql \
-      -d "$DB_NAME" \
-      -v ON_ERROR_STOP=1 \
-      -v version="$VERSION" \
-      -c "
-        INSERT INTO public.schema_migrations(version)
-        VALUES (:'version')
-      "
+    rm -f "$COMBINED_SQL"
 done
 
+# Remember previous release for application rollback.
 PREVIOUS_RELEASE=""
 
 if [ -L "$APP_DIR/current" ]; then
     PREVIOUS_RELEASE="$(readlink -f "$APP_DIR/current" || true)"
 fi
 
-# Backend systemd service.
+# Backend service.
 cat > /etc/systemd/system/lexiskids-backend.service <<EOF
 [Unit]
 Description=LexisKids CRM Backend
@@ -605,7 +471,7 @@ PrivateTmp=true
 WantedBy=multi-user.target
 EOF
 
-# Frontend systemd service.
+# Frontend service.
 cat > /etc/systemd/system/lexiskids-frontend.service <<EOF
 [Unit]
 Description=LexisKids CRM Frontend
@@ -633,7 +499,6 @@ cat > /etc/nginx/sites-available/lexiskids <<EOF
 server {
     listen 80;
     listen [::]:80;
-
     server_name $DOMAIN;
 
     client_max_body_size 12m;
@@ -641,11 +506,10 @@ server {
     location /api/ {
         proxy_pass http://127.0.0.1:$BACKEND_PORT;
         proxy_http_version 1.1;
-
-        proxy_set_header Host \$host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header Host \\$host;
+        proxy_set_header X-Real-IP \\$remote_addr;
+        proxy_set_header X-Forwarded-For \\$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \\$scheme;
     }
 
     location /actuator/ {
@@ -655,40 +519,33 @@ server {
     location / {
         proxy_pass http://127.0.0.1:$FRONTEND_PORT;
         proxy_http_version 1.1;
-
-        proxy_set_header Host \$host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header Host \\$host;
+        proxy_set_header X-Real-IP \\$remote_addr;
+        proxy_set_header X-Forwarded-For \\$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \\$scheme;
     }
 }
 EOF
 
-ln -sfn \
-  /etc/nginx/sites-available/lexiskids \
-  /etc/nginx/sites-enabled/lexiskids
+ln -sfn /etc/nginx/sites-available/lexiskids \
+    /etc/nginx/sites-enabled/lexiskids
 
 rm -f /etc/nginx/sites-enabled/default
 
 nginx -t
 systemctl reload nginx
-
 systemctl daemon-reload
 
-systemctl enable \
-    lexiskids-backend \
-    lexiskids-frontend
+systemctl enable lexiskids-backend lexiskids-frontend
 
-# Atomic application release switch.
+# Atomic symlink switch.
 ln -sfn "$RELEASE_DIR" "$APP_DIR/current.next"
 mv -Tf "$APP_DIR/current.next" "$APP_DIR/current"
 
 rollback() {
-    echo "Deployment failed. Restoring previous release."
+    echo "Application health check failed."
 
-    if [ -n "$PREVIOUS_RELEASE" ] && \
-       [ -d "$PREVIOUS_RELEASE" ]; then
-
+    if [ -n "$PREVIOUS_RELEASE" ] && [ -d "$PREVIOUS_RELEASE" ]; then
         ln -sfn "$PREVIOUS_RELEASE" "$APP_DIR/current.rollback"
         mv -Tf "$APP_DIR/current.rollback" "$APP_DIR/current"
 
@@ -697,7 +554,7 @@ rollback() {
 
         echo "Previous application release restored."
     else
-        echo "No previous release available."
+        echo "No previous release exists."
     fi
 }
 
@@ -708,47 +565,32 @@ BACKEND_OK=0
 FRONTEND_OK=0
 
 for attempt in $(seq 1 36); do
-
     if curl -fsS \
-      "http://127.0.0.1:$BACKEND_PORT/actuator/health" \
-      >/dev/null; then
+      "http://127.0.0.1:$BACKEND_PORT/actuator/health" >/dev/null; then
         BACKEND_OK=1
     fi
 
     if curl -fsS \
-      "http://127.0.0.1:$FRONTEND_PORT/" \
-      >/dev/null; then
+      "http://127.0.0.1:$FRONTEND_PORT/" >/dev/null; then
         FRONTEND_OK=1
     fi
 
-    if [ "$BACKEND_OK" -eq 1 ] && \
-       [ "$FRONTEND_OK" -eq 1 ]; then
+    if [ "$BACKEND_OK" -eq 1 ] && [ "$FRONTEND_OK" -eq 1 ]; then
         break
     fi
 
     sleep 5
 done
 
-if [ "$BACKEND_OK" -ne 1 ] || \
-   [ "$FRONTEND_OK" -ne 1 ]; then
-
-    journalctl \
-      -u lexiskids-backend \
-      -n 100 \
-      --no-pager || true
-
-    journalctl \
-      -u lexiskids-frontend \
-      -n 100 \
-      --no-pager || true
-
+if [ "$BACKEND_OK" -ne 1 ] || [ "$FRONTEND_OK" -ne 1 ]; then
+    journalctl -u lexiskids-backend -n 100 --no-pager || true
+    journalctl -u lexiskids-frontend -n 100 --no-pager || true
     rollback
     exit 1
 fi
 
-# HTTPS setup.
+# HTTPS certificate setup.
 if [ ! -s "/etc/letsencrypt/live/$DOMAIN/fullchain.pem" ]; then
-
     certbot --nginx \
       --non-interactive \
       --agree-tos \
@@ -759,23 +601,17 @@ fi
 
 systemctl enable --now certbot.timer
 
-# Keep recent releases for application rollback.
-find "$APP_DIR/releases" \
-  -mindepth 1 \
-  -maxdepth 1 \
-  -type d \
-  -printf '%T@ %p\\n' |
-  sort -rn |
-  tail -n +6 |
-  cut -d' ' -f2- |
-  while read -r old_release; do
-      [ "$old_release" = "$RELEASE_DIR" ] || \
-        rm -rf "$old_release"
-  done
+# Retain the five most recent releases.
+find "$APP_DIR/releases" -mindepth 1 -maxdepth 1 \
+    -type d -printf '%T@ %p\\n' |
+    sort -rn |
+    tail -n +6 |
+    cut -d' ' -f2- |
+    while read -r old_release; do
+        [ "$old_release" = "$RELEASE_DIR" ] || rm -rf "$old_release"
+    done
 
-rm -f \
-  /tmp/lexiskids-release.tar.gz \
-  /tmp/lexiskids-release.sha256
+rm -f /tmp/lexiskids-release.tar.gz /tmp/lexiskids-release.sha256
 
 echo "Deployment completed: $RELEASE_KEY"
 echo "Commit: $COMMIT_ID"
@@ -784,15 +620,15 @@ REMOTE
 
                         chmod 700 deploy-ec2.sh
 
-                        aws s3 cp \
-                          deploy-ec2.sh \
+                        aws s3 cp deploy-ec2.sh \
                           "s3://$DEPLOY_BUCKET/$RELEASE_PREFIX/deploy-ec2.sh"
 
-                        SSM_COMMAND="aws s3 cp s3://$DEPLOY_BUCKET/$RELEASE_PREFIX/deploy-ec2.sh /tmp/deploy-ec2.sh --region $AWS_DEFAULT_REGION && chmod 700 /tmp/deploy-ec2.sh && bash /tmp/deploy-ec2.sh $RELEASE_KEY $COMMIT_ID"
+                        # Bootstrap AWS CLI before attempting S3 download on EC2.
+                        BOOTSTRAP_COMMAND="set -eu; apt-get update; apt-get install -y curl unzip; if ! command -v aws >/dev/null 2>&1; then ARCH=\\$(dpkg --print-architecture); if [ \\$ARCH = amd64 ]; then AWS_ARCH=x86_64; elif [ \\$ARCH = arm64 ]; then AWS_ARCH=aarch64; else exit 1; fi; curl -fsSL https://awscli.amazonaws.com/awscli-exe-linux-\\$AWS_ARCH.zip -o /tmp/awscliv2.zip; unzip -q /tmp/awscliv2.zip -d /tmp; /tmp/aws/install; fi; aws s3 cp s3://$DEPLOY_BUCKET/$RELEASE_PREFIX/deploy-ec2.sh /tmp/deploy-ec2.sh --region $AWS_DEFAULT_REGION; chmod 700 /tmp/deploy-ec2.sh; bash /tmp/deploy-ec2.sh $RELEASE_KEY $COMMIT_ID"
 
                         PARAMETERS="$(
                             jq -n \
-                              --arg command "$SSM_COMMAND" \
+                              --arg command "$BOOTSTRAP_COMMAND" \
                               '{commands: [$command]}'
                         )"
 
@@ -811,7 +647,6 @@ REMOTE
                         STATUS="Pending"
 
                         for attempt in $(seq 1 90); do
-
                             STATUS="$(
                                 aws ssm get-command-invocation \
                                   --command-id "$COMMAND_ID" \
@@ -826,14 +661,12 @@ REMOTE
                                 Success)
                                     break
                                     ;;
-
                                 Failed|Cancelled|TimedOut|Cancelling|Undeliverable|Terminated)
                                     aws ssm get-command-invocation \
                                       --command-id "$COMMAND_ID" \
                                       --instance-id "$EC2_INSTANCE_ID" \
                                       --query 'StandardErrorContent' \
                                       --output text || true
-
                                     exit 1
                                     ;;
                             esac
@@ -859,7 +692,7 @@ REMOTE
 
     post {
         success {
-            echo 'LexisKids CRM CI/CD pipeline completed successfully.'
+            echo 'LexisKids CRM deployment completed successfully.'
         }
 
         failure {
