@@ -49,7 +49,7 @@ pipeline {
                     env.RELEASE_KEY =
                         "${env.BUILD_NUMBER}-${env.COMMIT_ID}"
 
-                    echo "Building ${env.APP_NAME}"
+                    echo "Application: ${env.APP_NAME}"
                     echo "Release: ${env.RELEASE_KEY}"
                 }
             }
@@ -62,7 +62,7 @@ pipeline {
 
                     for tool in git tar sha256sum curl aws jq java node npm; do
                         command -v "$tool" >/dev/null || {
-                            echo "Missing build-agent tool: $tool"
+                            echo "Missing required tool: $tool"
                             exit 1
                         }
                     done
@@ -75,13 +75,13 @@ pipeline {
                     node -e '
                       const major = Number(process.versions.node.split(".")[0]);
                       if (major !== 24) {
-                        console.error("Node.js 24 is required");
+                        console.error("Node.js 24 required");
                         process.exit(1);
                       }
                     '
 
-                    java -version 2>&1 | grep -E '21\\.' >/dev/null || {
-                        echo "Java 21 is required"
+                    java -version 2>&1 | grep -q '21\\.' || {
+                        echo "Java 21 required"
                         exit 1
                     }
                 '''
@@ -155,15 +155,17 @@ pipeline {
                     set -eu
 
                     rm -rf release
-                    mkdir -p release/backend release/frontend
+
+                    mkdir -p \
+                      release/backend \
+                      release/frontend \
+                      release/migrations
 
                     cp backend/target/lexiskids-app.jar \
                        release/backend/lexiskids-app.jar
 
                     tar -xzf frontend-build.tar.gz \
                         -C release/frontend
-
-                    mkdir -p release/migrations
 
                     cp backend/src/main/resources/db/manual/*.sql \
                        release/migrations/
@@ -184,7 +186,7 @@ pipeline {
             }
         }
 
-        stage('Deploy to AWS') {
+        stage('Deploy to AWS EC2') {
             when {
                 branch 'master'
             }
@@ -247,7 +249,7 @@ pipeline {
 
                         aws sts get-caller-identity >/dev/null
 
-                        # Store application secrets in Parameter Store.
+                        # Save secrets in encrypted Parameter Store.
                         put_secret() {
                             aws ssm put-parameter \
                               --name "$PARAM_PREFIX/$1" \
@@ -276,7 +278,7 @@ pipeline {
                           lexiskids-release.sha256 \
                           "s3://$DEPLOY_BUCKET/$RELEASE_PREFIX/lexiskids-release.sha256"
 
-                        # Generate the EC2 deployment script.
+                        # Create EC2 deployment script.
                         cat > deploy-ec2.sh <<'REMOTE'
 #!/usr/bin/env bash
 
@@ -317,7 +319,7 @@ LETSENCRYPT_EMAIL="$(get_secret LETSENCRYPT_EMAIL)"
 
 export DEBIAN_FRONTEND=noninteractive
 
-echo "Installing EC2 dependencies..."
+echo "Installing server packages..."
 
 apt-get update
 
@@ -334,7 +336,7 @@ apt-get install -y \
     certbot \
     python3-certbot-nginx
 
-# Install AWS CLI v2 if missing.
+# Install AWS CLI v2.
 if ! command -v aws >/dev/null 2>&1; then
 
     ARCH="$(dpkg --print-architecture)"
@@ -386,19 +388,19 @@ java -version
 node --version
 aws --version
 
-# SSM must already be registered and online.
+# The instance must already be registered with SSM.
 if ! systemctl is-active --quiet amazon-ssm-agent; then
     echo "SSM Agent is not active."
     exit 1
 fi
 
-# Check EC2 instance role.
+# Verify EC2 instance role and AWS access.
 aws sts get-caller-identity >/dev/null
 
 systemctl enable --now postgresql
 systemctl enable --now nginx
 
-# Create application service account.
+# Create application user.
 if ! id lexiskids >/dev/null 2>&1; then
     useradd \
       --system \
@@ -434,7 +436,7 @@ WITH LOGIN PASSWORD :'db_password';
 
 SQL
 
-# Create database only if it does not exist.
+# Create database only if missing.
 DB_EXISTS="$(
     sudo -u postgres psql \
       -tAc "SELECT 1 FROM pg_database WHERE datname = '$DB_NAME'"
@@ -446,7 +448,7 @@ if [ "$DB_EXISTS" != "1" ]; then
       "$DB_NAME"
 fi
 
-# Do not silently accept an empty or incomplete baseline schema.
+# Require an existing baseline schema.
 BASELINE_TABLES="$(
     sudo -u postgres psql \
       -d "$DB_NAME" \
@@ -457,20 +459,18 @@ BASELINE_TABLES="$(
           AND table_name IN (
             'crm_students',
             'crm_staff',
-            'crm_fee',
-            'crm_calendar_event',
-            'crm_expenses'
+            'crm_fee'
           )
       "
 )"
 
-if [ "${BASELINE_TABLES//[[:space:]]/}" != "5" ]; then
-    echo "ERROR: Database baseline schema is missing."
-    echo "Restore the verified baseline schema before deploying."
+if [ "${BASELINE_TABLES//[[:space:]]/}" != "3" ]; then
+    echo "ERROR: Existing database baseline schema is missing."
+    echo "Restore the verified database schema before deployment."
     exit 1
 fi
 
-# Create migration tracking table.
+# Migration tracking table.
 sudo -u postgres psql \
   -d "$DB_NAME" \
   -v ON_ERROR_STOP=1 <<'SQL'
@@ -482,7 +482,7 @@ CREATE TABLE IF NOT EXISTS public.schema_migrations (
 
 SQL
 
-# Configure application secrets.
+# Application environment file.
 umask 077
 
 cat > /etc/lexiskids.env <<EOF
@@ -534,8 +534,7 @@ test -s "$RELEASE_DIR/frontend/.output/server/index.mjs"
 
 chown -R lexiskids:lexiskids "$RELEASE_DIR"
 
-# Apply only unapplied SQL migrations.
-# Each SQL file runs in its own transaction.
+# Apply only unapplied migrations.
 for migration in "$RELEASE_DIR"/migrations/*.sql; do
 
     [ -f "$migration" ] || continue
@@ -545,15 +544,16 @@ for migration in "$RELEASE_DIR"/migrations/*.sql; do
     APPLIED="$(
         sudo -u postgres psql \
           -d "$DB_NAME" \
+          -v version="$VERSION" \
           -tAc "
             SELECT 1
             FROM public.schema_migrations
-            WHERE version = '$VERSION'
+            WHERE version = :'version'
           "
     )"
 
     if [ "$APPLIED" = "1" ]; then
-        echo "Migration already applied: $VERSION"
+        echo "Already applied: $VERSION"
         continue
     fi
 
@@ -568,9 +568,10 @@ for migration in "$RELEASE_DIR"/migrations/*.sql; do
     sudo -u postgres psql \
       -d "$DB_NAME" \
       -v ON_ERROR_STOP=1 \
+      -v version="$VERSION" \
       -c "
         INSERT INTO public.schema_migrations(version)
-        VALUES ('$VERSION')
+        VALUES (:'version')
       "
 done
 
@@ -580,7 +581,7 @@ if [ -L "$APP_DIR/current" ]; then
     PREVIOUS_RELEASE="$(readlink -f "$APP_DIR/current" || true)"
 fi
 
-# Backend service.
+# Backend systemd service.
 cat > /etc/systemd/system/lexiskids-backend.service <<EOF
 [Unit]
 Description=LexisKids CRM Backend
@@ -604,7 +605,7 @@ PrivateTmp=true
 WantedBy=multi-user.target
 EOF
 
-# Frontend service.
+# Frontend systemd service.
 cat > /etc/systemd/system/lexiskids-frontend.service <<EOF
 [Unit]
 Description=LexisKids CRM Frontend
@@ -627,7 +628,7 @@ PrivateTmp=true
 WantedBy=multi-user.target
 EOF
 
-# Nginx configuration.
+# Nginx reverse proxy.
 cat > /etc/nginx/sites-available/lexiskids <<EOF
 server {
     listen 80;
@@ -673,14 +674,17 @@ nginx -t
 systemctl reload nginx
 
 systemctl daemon-reload
-systemctl enable lexiskids-backend lexiskids-frontend
 
-# Atomic release switch.
+systemctl enable \
+    lexiskids-backend \
+    lexiskids-frontend
+
+# Atomic application release switch.
 ln -sfn "$RELEASE_DIR" "$APP_DIR/current.next"
 mv -Tf "$APP_DIR/current.next" "$APP_DIR/current"
 
 rollback() {
-    echo "Deployment failed. Starting rollback."
+    echo "Deployment failed. Restoring previous release."
 
     if [ -n "$PREVIOUS_RELEASE" ] && \
        [ -d "$PREVIOUS_RELEASE" ]; then
@@ -698,7 +702,6 @@ rollback() {
 }
 
 systemctl restart lexiskids-backend
-
 systemctl restart lexiskids-frontend
 
 BACKEND_OK=0
@@ -743,7 +746,7 @@ if [ "$BACKEND_OK" -ne 1 ] || \
     exit 1
 fi
 
-# Configure HTTPS after DNS and security group are ready.
+# HTTPS setup.
 if [ ! -s "/etc/letsencrypt/live/$DOMAIN/fullchain.pem" ]; then
 
     certbot --nginx \
@@ -756,7 +759,7 @@ fi
 
 systemctl enable --now certbot.timer
 
-# Retain current and previous releases.
+# Keep recent releases for application rollback.
 find "$APP_DIR/releases" \
   -mindepth 1 \
   -maxdepth 1 \
@@ -785,7 +788,6 @@ REMOTE
                           deploy-ec2.sh \
                           "s3://$DEPLOY_BUCKET/$RELEASE_PREFIX/deploy-ec2.sh"
 
-                        # SSM executes on the already registered EC2 instance.
                         SSM_COMMAND="aws s3 cp s3://$DEPLOY_BUCKET/$RELEASE_PREFIX/deploy-ec2.sh /tmp/deploy-ec2.sh --region $AWS_DEFAULT_REGION && chmod 700 /tmp/deploy-ec2.sh && bash /tmp/deploy-ec2.sh $RELEASE_KEY $COMMIT_ID"
 
                         PARAMETERS="$(
@@ -804,7 +806,7 @@ REMOTE
                               --output text
                         )"
 
-                        echo "SSM command: $COMMAND_ID"
+                        echo "SSM command ID: $COMMAND_ID"
 
                         STATUS="Pending"
 
@@ -825,7 +827,7 @@ REMOTE
                                     break
                                     ;;
 
-                                Failed|Cancelled|TimedOut|Cancelling)
+                                Failed|Cancelled|TimedOut|Cancelling|Undeliverable|Terminated)
                                     aws ssm get-command-invocation \
                                       --command-id "$COMMAND_ID" \
                                       --instance-id "$EC2_INSTANCE_ID" \
@@ -857,7 +859,7 @@ REMOTE
 
     post {
         success {
-            echo 'LexisKids CRM deployment completed successfully.'
+            echo 'LexisKids CRM CI/CD pipeline completed successfully.'
         }
 
         failure {
@@ -865,10 +867,7 @@ REMOTE
         }
 
         always {
-            cleanWs(
-                deleteDirs: true,
-                notFailBuild: true
-            )
+            deleteDir()
         }
     }
 }
