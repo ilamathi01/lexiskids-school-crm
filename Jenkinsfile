@@ -163,7 +163,7 @@ pipeline {
                             -print -quit
                     )"
 
-                    printf '%s\\n' "$COMMIT_ID" > release/COMMIT
+                    printf '%s\n' "$COMMIT_ID" > release/COMMIT
 
                     tar -czf lexiskids-release.tar.gz \
                         -C release .
@@ -181,7 +181,11 @@ pipeline {
 
         stage('Deploy to AWS EC2') {
             when {
-                branch 'master'
+                expression {
+                    def branchName = (env.BRANCH_NAME ?: env.GIT_BRANCH ?: env.GIT_LOCAL_BRANCH ?: '').trim()
+                    branchName = branchName.replaceFirst(/^origin\//, '')
+                    branchName == 'master'
+                }
             }
 
             steps {
@@ -399,9 +403,9 @@ DB_EXISTS="$(
 )"
 
 if [ "$DB_EXISTS" != "1" ]; then
-    runuser -u postgres -- createdb \
-        --owner="$DB_USER" \
-        "$DB_NAME"
+    echo "ERROR: Database $DB_NAME does not exist."
+    echo "Restore a verified PostgreSQL baseline backup before deployment."
+    exit 1
 fi
 
 # Validate baseline schema.
@@ -435,8 +439,12 @@ runuser -u postgres -- psql \
 
 CREATE TABLE IF NOT EXISTS public.schema_migrations (
     version VARCHAR(255) PRIMARY KEY,
+    checksum CHAR(64),
     applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE public.schema_migrations
+    ADD COLUMN IF NOT EXISTS checksum CHAR(64);
 
 SQL
 
@@ -489,8 +497,31 @@ tar -xzf lexiskids-release.tar.gz \
 
 test -s "$RELEASE_DIR/backend/lexiskids-app.jar"
 test -s "$RELEASE_DIR/frontend/.output/server/index.mjs"
+test -s "$RELEASE_DIR/COMMIT"
 
 chown -R lexiskids:lexiskids "$RELEASE_DIR"
+
+# Back up the database before applying any migration.
+BACKUP_DIR="$APP_DIR/backups"
+install -d -o postgres -g postgres -m 0700 "$BACKUP_DIR"
+BACKUP_FILE="$BACKUP_DIR/${DB_NAME}-${RELEASE_KEY}.dump"
+
+runuser -u postgres -- pg_dump \
+    --format=custom \
+    --no-owner \
+    --no-acl \
+    --file="$BACKUP_FILE" \
+    "$DB_NAME"
+
+chown postgres:postgres "$BACKUP_FILE"
+chmod 0600 "$BACKUP_FILE"
+
+# Retain the latest seven database backups.
+find "$BACKUP_DIR" -maxdepth 1 -type f -name 'school_crm-*.dump' \
+    -printf '%T@ %p\n' | sort -rn | tail -n +8 | cut -d' ' -f2- | \
+    while IFS= read -r old_backup; do
+        [ -n "$old_backup" ] && rm -f -- "$old_backup"
+    done
 
 # Apply unapplied SQL migrations.
 for migration in "$RELEASE_DIR"/migrations/*.sql; do
@@ -504,17 +535,36 @@ for migration in "$RELEASE_DIR"/migrations/*.sql; do
         exit 1
     fi
 
+    CHECKSUM="$(sha256sum "$migration" | awk '{print $1}')"
+
+    STORED_CHECKSUM="$(
+        runuser -u postgres -- psql \
+            -d "$DB_NAME" \
+            -v ON_ERROR_STOP=1 \
+            -tAc "SELECT COALESCE(checksum, '') FROM public.schema_migrations WHERE version = '$VERSION'"
+    )"
+
     APPLIED="$(
         runuser -u postgres -- psql \
             -d "$DB_NAME" \
-            -tAc "
-                SELECT 1
-                FROM public.schema_migrations
-                WHERE version = '$VERSION'
-            "
+            -v ON_ERROR_STOP=1 \
+            -tAc "SELECT 1 FROM public.schema_migrations WHERE version = '$VERSION'"
     )"
 
     if [ "$APPLIED" = "1" ]; then
+        if [ -n "$(printf '%s' "$STORED_CHECKSUM" | tr -d '[:space:]')" ] && \
+           [ "$(printf '%s' "$STORED_CHECKSUM" | tr -d '[:space:]')" != "$CHECKSUM" ]; then
+            echo "ERROR: Applied migration was modified: $VERSION"
+            exit 1
+        fi
+
+        if [ -z "$(printf '%s' "$STORED_CHECKSUM" | tr -d '[:space:]')" ]; then
+            runuser -u postgres -- psql \
+                -d "$DB_NAME" \
+                -v ON_ERROR_STOP=1 \
+                -c "UPDATE public.schema_migrations SET checksum = '$CHECKSUM' WHERE version = '$VERSION'"
+        fi
+
         echo "Already applied: $VERSION"
         continue
     fi
@@ -522,11 +572,10 @@ for migration in "$RELEASE_DIR"/migrations/*.sql; do
     echo "Applying migration: $VERSION"
 
     COMBINED_SQL="$(mktemp)"
-
     cat "$migration" > "$COMBINED_SQL"
 
-    printf "\\nINSERT INTO public.schema_migrations(version) VALUES ('%s');\\n" \
-        "$VERSION" >> "$COMBINED_SQL"
+    printf "\nINSERT INTO public.schema_migrations(version, checksum) VALUES ('%s', '%s');\n" \
+        "$VERSION" "$CHECKSUM" >> "$COMBINED_SQL"
 
     runuser -u postgres -- psql \
         -d "$DB_NAME" \
@@ -718,18 +767,24 @@ fi
 
 systemctl enable --now certbot.timer
 
-# Keep recent releases.
-find "$APP_DIR/releases" \
-    -mindepth 1 \
-    -maxdepth 1 \
-    -type d \
-    -printf '%T@ %p\\n' |
-    sort -rn |
-    tail -n +6 |
-    cut -d' ' -f2- |
-    while read -r old_release; do
-        [ "$old_release" = "$RELEASE_DIR" ] || rm -rf "$old_release"
-    done
+# Keep the newest five release directories; preserve the active release.
+mapfile -d '' OLD_RELEASES < <(
+    find "$APP_DIR/releases" \
+        -mindepth 1 \
+        -maxdepth 1 \
+        -type d \
+        -printf '%T@ %p\0' |
+        sort -z -rn |
+        cut -z -d' ' -f2- |
+        tail -z -n +6
+)
+
+for old_release in "${OLD_RELEASES[@]}"; do
+    if [ "$old_release" != "$RELEASE_DIR" ] && \
+       [ "$old_release" != "$PREVIOUS_RELEASE" ]; then
+        rm -rf -- "$old_release"
+    fi
+done
 
 rm -f \
     /tmp/lexiskids-release.tar.gz \
@@ -749,7 +804,7 @@ REMOTE
                         # Fixed bootstrap:
                         # no nested heredoc and no local shell variable expansion.
                         BOOTSTRAP_COMMAND="$(
-                            printf '%s\\n' \
+                            printf '%s\n' \
                                 'set -eu' \
                                 'export DEBIAN_FRONTEND=noninteractive' \
                                 'apt-get update' \
