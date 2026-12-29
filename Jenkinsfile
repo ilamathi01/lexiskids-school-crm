@@ -527,7 +527,10 @@ chown -R lexiskids:lexiskids "$RELEASE_DIR"
 # Keep database backups outside APP_DIR. The APP_DIR parent is owned by
 # lexiskids and is not traversable by the postgres service account.
 BACKUP_DIR="/var/backups/lexiskids"
-install -d -o postgres -g postgres -m 0700 /var/backups "$BACKUP_DIR"
+# Do not change ownership or permissions on the system /var/backups directory.
+# Only the application-specific child directory belongs to postgres.
+install -d -o root -g root -m 0755 /var/backups
+install -d -o postgres -g postgres -m 0700 "$BACKUP_DIR"
 BACKUP_FILE="$BACKUP_DIR/${DB_NAME}-${RELEASE_KEY}.dump"
 
 runuser -u postgres -- pg_dump \
@@ -793,16 +796,20 @@ if [ "$BACKEND_OK" -ne 1 ] || [ "$FRONTEND_OK" -ne 1 ]; then
 fi
 
 # HTTPS.
-if [ ! -s "/etc/letsencrypt/live/$DOMAIN/fullchain.pem" ]; then
+# Reconcile the Nginx TLS configuration on every deployment.
+# The HTTP server block above is rewritten on each release; running Certbot
+# every time ensures an existing certificate's HTTPS redirect/server block
+# is restored instead of silently leaving the site HTTP-only.
+certbot --nginx \
+    --non-interactive \
+    --agree-tos \
+    --redirect \
+    --keep-until-expiring \
+    --email "$LETSENCRYPT_EMAIL" \
+    -d "$DOMAIN"
 
-    certbot --nginx \
-        --non-interactive \
-        --agree-tos \
-        --redirect \
-        --email "$LETSENCRYPT_EMAIL" \
-        -d "$DOMAIN"
-fi
-
+nginx -t
+systemctl reload nginx
 systemctl enable --now certbot.timer
 
 # Keep the newest five release directories; preserve the active release.
