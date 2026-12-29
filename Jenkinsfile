@@ -448,29 +448,51 @@ ALTER TABLE public.schema_migrations
 
 SQL
 
-# Application environment.
-umask 077
+# Write systemd EnvironmentFile values with correct escaping.
+# Export only the values needed by the writer; never print them to logs.
+export DB_PASSWORD JWT_SECRET MAIL_USERNAME MAIL_PASSWORD MAIL_FROM
+export APP_S3_BUCKET DB_NAME DB_USER REGION BACKEND_PORT
 
-cat > /etc/lexiskids.env <<EOF
-DB_URL=jdbc:postgresql://127.0.0.1:5432/$DB_NAME
-DB_USERNAME=$DB_USER
-DB_PASSWORD=$DB_PASSWORD
-DDL_AUTO=validate
+python3 - <<'PYENV'
+import os
+from pathlib import Path
 
-JWT_SECRET=$JWT_SECRET
-JWT_EXPIRATION_MS=3600000
+keys = [
+    "DB_URL", "DB_USERNAME", "DB_PASSWORD", "DDL_AUTO",
+    "JWT_SECRET", "JWT_EXPIRATION_MS", "AWS_REGION", "AWS_S3_BUCKET",
+    "MAIL_HOST", "MAIL_PORT", "MAIL_USERNAME", "MAIL_PASSWORD",
+    "MAIL_FROM", "PORT",
+]
 
-AWS_REGION=$REGION
-AWS_S3_BUCKET=$APP_S3_BUCKET
+values = {
+    "DB_URL": f"jdbc:postgresql://127.0.0.1:5432/{os.environ['DB_NAME']}",
+    "DB_USERNAME": os.environ["DB_USER"],
+    "DB_PASSWORD": os.environ["DB_PASSWORD"],
+    "DDL_AUTO": "validate",
+    "JWT_SECRET": os.environ["JWT_SECRET"],
+    "JWT_EXPIRATION_MS": "3600000",
+    "AWS_REGION": os.environ["REGION"],
+    "AWS_S3_BUCKET": os.environ["APP_S3_BUCKET"],
+    "MAIL_HOST": "smtp.gmail.com",
+    "MAIL_PORT": "587",
+    "MAIL_USERNAME": os.environ["MAIL_USERNAME"],
+    "MAIL_PASSWORD": os.environ["MAIL_PASSWORD"],
+    "MAIL_FROM": os.environ["MAIL_FROM"],
+    "PORT": os.environ["BACKEND_PORT"],
+}
 
-MAIL_HOST=smtp.gmail.com
-MAIL_PORT=587
-MAIL_USERNAME=$MAIL_USERNAME
-MAIL_PASSWORD=$MAIL_PASSWORD
-MAIL_FROM=$MAIL_FROM
+lines = []
+for key in keys:
+    value = values[key]
+    if "\n" in value or "\r" in value or "\x00" in value:
+        raise SystemExit(f"ERROR: {key} contains an unsupported control character")
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+    lines.append(f'{key}="{escaped}"')
 
-PORT=$BACKEND_PORT
-EOF
+path = Path("/etc/lexiskids.env")
+path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+os.chmod(path, 0o600)
+PYENV
 
 chmod 600 /etc/lexiskids.env
 chown root:root /etc/lexiskids.env
@@ -502,8 +524,10 @@ test -s "$RELEASE_DIR/COMMIT"
 chown -R lexiskids:lexiskids "$RELEASE_DIR"
 
 # Back up the database before applying any migration.
-BACKUP_DIR="$APP_DIR/backups"
-install -d -o postgres -g postgres -m 0700 "$BACKUP_DIR"
+# Keep database backups outside APP_DIR. The APP_DIR parent is owned by
+# lexiskids and is not traversable by the postgres service account.
+BACKUP_DIR="/var/backups/lexiskids"
+install -d -o postgres -g postgres -m 0700 /var/backups "$BACKUP_DIR"
 BACKUP_FILE="$BACKUP_DIR/${DB_NAME}-${RELEASE_KEY}.dump"
 
 runuser -u postgres -- pg_dump \
@@ -515,13 +539,27 @@ runuser -u postgres -- pg_dump \
 
 chown postgres:postgres "$BACKUP_FILE"
 chmod 0600 "$BACKUP_FILE"
+test -s "$BACKUP_FILE"
 
-# Retain the latest seven database backups.
-find "$BACKUP_DIR" -maxdepth 1 -type f -name 'school_crm-*.dump' \
-    -printf '%T@ %p\n' | sort -rn | tail -n +8 | cut -d' ' -f2- | \
-    while IFS= read -r old_backup; do
-        [ -n "$old_backup" ] && rm -f -- "$old_backup"
-    done
+# Validate that the custom-format archive is readable before migrations.
+runuser -u postgres -- pg_restore --list "$BACKUP_FILE" >/dev/null
+
+# Retain the latest seven database backups. NUL delimiters avoid path parsing issues.
+mapfile -d '' OLD_BACKUPS < <(
+    find "$BACKUP_DIR" \
+        -mindepth 1 \
+        -maxdepth 1 \
+        -type f \
+        -name 'school_crm-*.dump' \
+        -printf '%T@ %p\0' |
+        sort -z -rn |
+        cut -z -d' ' -f2- |
+        tail -z -n +8
+)
+
+for old_backup in "${OLD_BACKUPS[@]}"; do
+    [ "$old_backup" = "$BACKUP_FILE" ] || rm -f -- "$old_backup"
+done
 
 # Apply unapplied SQL migrations.
 for migration in "$RELEASE_DIR"/migrations/*.sql; do
@@ -825,6 +863,7 @@ REMOTE
                                 --instance-ids "$EC2_INSTANCE_ID" \
                                 --document-name AWS-RunShellScript \
                                 --comment "LexisKids deployment $RELEASE_KEY" \
+                                --timeout-seconds 3600 \
                                 --parameters "$PARAMETERS" \
                                 --query 'Command.CommandId' \
                                 --output text
@@ -834,7 +873,7 @@ REMOTE
 
                         STATUS="Pending"
 
-                        for attempt in $(seq 1 90); do
+                        for attempt in $(seq 1 360); do
 
                             STATUS="$(
                                 aws ssm get-command-invocation \
