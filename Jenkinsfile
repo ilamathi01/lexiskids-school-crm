@@ -39,8 +39,6 @@ pipeline {
 
                     env.RELEASE_KEY =
                         "${env.BUILD_NUMBER}-${env.COMMIT_ID}"
-
-                    echo "Release: ${env.RELEASE_KEY}"
                 }
             }
         }
@@ -58,8 +56,7 @@ pipeline {
                     done
 
                     node -e '
-                      const major = Number(process.versions.node.split(".")[0]);
-                      if (major !== 24) {
+                      if (Number(process.versions.node.split(".")[0]) !== 24) {
                         console.error("Node.js 24 is required");
                         process.exit(1);
                       }
@@ -81,7 +78,6 @@ pipeline {
                 dir('frontend') {
                     sh '''
                         set -eu
-
                         npm ci
                         npm run lint
                         npm run test
@@ -161,7 +157,11 @@ pipeline {
                         -name '*.sql' \
                         -exec cp {} release/migrations/ \\;
 
-                    test -n "$(find release/migrations -name '*.sql' -print -quit)"
+                    test -n "$(
+                        find release/migrations \
+                            -name '*.sql' \
+                            -print -quit
+                    )"
 
                     printf '%s\\n' "$COMMIT_ID" > release/COMMIT
 
@@ -186,50 +186,17 @@ pipeline {
 
             steps {
                 withCredentials([
-                    string(
-                        credentialsId: 'AWS_ACCESS_KEY_ID',
-                        variable: 'AWS_ACCESS_KEY_ID'
-                    ),
-                    string(
-                        credentialsId: 'AWS_SECRET_ACCESS_KEY',
-                        variable: 'AWS_SECRET_ACCESS_KEY'
-                    ),
-                    string(
-                        credentialsId: 'EC2_INSTANCE_ID',
-                        variable: 'EC2_INSTANCE_ID'
-                    ),
-                    string(
-                        credentialsId: 'DEPLOY_BUCKET',
-                        variable: 'DEPLOY_BUCKET'
-                    ),
-                    string(
-                        credentialsId: 'APP_S3_BUCKET',
-                        variable: 'APP_S3_BUCKET'
-                    ),
-                    string(
-                        credentialsId: 'DB_PASSWORD',
-                        variable: 'DB_PASSWORD'
-                    ),
-                    string(
-                        credentialsId: 'JWT_SECRET',
-                        variable: 'JWT_SECRET'
-                    ),
-                    string(
-                        credentialsId: 'MAIL_USERNAME',
-                        variable: 'MAIL_USERNAME'
-                    ),
-                    string(
-                        credentialsId: 'MAIL_PASSWORD',
-                        variable: 'MAIL_PASSWORD'
-                    ),
-                    string(
-                        credentialsId: 'MAIL_FROM',
-                        variable: 'MAIL_FROM'
-                    ),
-                    string(
-                        credentialsId: 'LETSENCRYPT_EMAIL',
-                        variable: 'LETSENCRYPT_EMAIL'
-                    )
+                    string(credentialsId: 'AWS_ACCESS_KEY_ID', variable: 'AWS_ACCESS_KEY_ID'),
+                    string(credentialsId: 'AWS_SECRET_ACCESS_KEY', variable: 'AWS_SECRET_ACCESS_KEY'),
+                    string(credentialsId: 'EC2_INSTANCE_ID', variable: 'EC2_INSTANCE_ID'),
+                    string(credentialsId: 'DEPLOY_BUCKET', variable: 'DEPLOY_BUCKET'),
+                    string(credentialsId: 'APP_S3_BUCKET', variable: 'APP_S3_BUCKET'),
+                    string(credentialsId: 'DB_PASSWORD', variable: 'DB_PASSWORD'),
+                    string(credentialsId: 'JWT_SECRET', variable: 'JWT_SECRET'),
+                    string(credentialsId: 'MAIL_USERNAME', variable: 'MAIL_USERNAME'),
+                    string(credentialsId: 'MAIL_PASSWORD', variable: 'MAIL_PASSWORD'),
+                    string(credentialsId: 'MAIL_FROM', variable: 'MAIL_FROM'),
+                    string(credentialsId: 'LETSENCRYPT_EMAIL', variable: 'LETSENCRYPT_EMAIL')
                 ]) {
 
                     sh '''
@@ -242,7 +209,6 @@ pipeline {
 
                         aws sts get-caller-identity >/dev/null
 
-                        # Save application secrets in Parameter Store.
                         put_secret() {
                             aws ssm put-parameter \
                                 --name "$PARAM_PREFIX/$1" \
@@ -270,7 +236,7 @@ pipeline {
                             lexiskids-release.sha256 \
                             "s3://$DEPLOY_BUCKET/$RELEASE_PREFIX/lexiskids-release.sha256"
 
-                        # Generate EC2 deployment script.
+                        # Generate deployment script.
                         cat > deploy-ec2.sh <<'REMOTE'
 #!/usr/bin/env bash
 
@@ -293,7 +259,7 @@ COMMIT_ID="${2:?Commit ID required}"
 
 export DEBIAN_FRONTEND=noninteractive
 
-echo "Installing application dependencies..."
+echo "Installing server dependencies..."
 
 apt-get update
 
@@ -310,8 +276,9 @@ apt-get install -y \
     certbot \
     python3-certbot-nginx
 
-# AWS CLI installation.
+# AWS CLI is required before Parameter Store access.
 if ! command -v aws >/dev/null 2>&1; then
+    echo "AWS CLI is missing. Installing..."
 
     ARCH="$(dpkg --print-architecture)"
 
@@ -339,7 +306,7 @@ if ! command -v aws >/dev/null 2>&1; then
     rm -rf /tmp/aws /tmp/awscliv2.zip
 fi
 
-# Node.js 24 installation.
+# Node.js 24.
 if ! command -v node >/dev/null 2>&1 || \
    ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) === 24 ? 0 : 1)'; then
 
@@ -358,13 +325,13 @@ java -version
 node --version
 aws --version
 
-# SSM agent must already be registered.
+# SSM Agent must already be online.
 if ! systemctl is-active --quiet amazon-ssm-agent; then
     echo "ERROR: SSM Agent is not active."
     exit 1
 fi
 
-# Verify EC2 instance role.
+# Verify instance role.
 aws sts get-caller-identity >/dev/null
 
 get_secret() {
@@ -388,7 +355,7 @@ LETSENCRYPT_EMAIL="$(get_secret LETSENCRYPT_EMAIL)"
 systemctl enable --now postgresql
 systemctl enable --now nginx
 
-# Application account.
+# Create application user.
 if ! id lexiskids >/dev/null 2>&1; then
     useradd \
         --system \
@@ -405,7 +372,7 @@ install -d \
     "$APP_DIR/releases" \
     "$APP_DIR/shared"
 
-# PostgreSQL role setup.
+# PostgreSQL role.
 runuser -u postgres -- psql \
     -v ON_ERROR_STOP=1 \
     --set=db_password="$DB_PASSWORD" <<'SQL'
@@ -426,7 +393,6 @@ WITH LOGIN PASSWORD :'db_password';
 
 SQL
 
-# Create database if absent.
 DB_EXISTS="$(
     runuser -u postgres -- psql \
         -tAc "SELECT 1 FROM pg_database WHERE datname = 'school_crm'"
@@ -438,7 +404,7 @@ if [ "$DB_EXISTS" != "1" ]; then
         "$DB_NAME"
 fi
 
-# Verify baseline schema before applying incremental migrations.
+# Validate baseline schema.
 BASELINE_TABLES="$(
     runuser -u postgres -- psql \
         -d "$DB_NAME" \
@@ -457,8 +423,8 @@ BASELINE_TABLES="$(
 )"
 
 if [ "${BASELINE_TABLES//[[:space:]]/}" != "5" ]; then
-    echo "ERROR: Required baseline database tables are missing."
-    echo "Restore a verified baseline schema before deployment."
+    echo "ERROR: Baseline schema is missing."
+    echo "Restore a verified database baseline before deployment."
     exit 1
 fi
 
@@ -474,7 +440,7 @@ CREATE TABLE IF NOT EXISTS public.schema_migrations (
 
 SQL
 
-# Environment configuration.
+# Application environment.
 umask 077
 
 cat > /etc/lexiskids.env <<EOF
@@ -501,7 +467,7 @@ EOF
 chmod 600 /etc/lexiskids.env
 chown root:root /etc/lexiskids.env
 
-# Download release.
+# Download and verify release.
 RELEASE_DIR="$APP_DIR/releases/$RELEASE_KEY"
 
 mkdir -p "$RELEASE_DIR"
@@ -526,7 +492,7 @@ test -s "$RELEASE_DIR/frontend/.output/server/index.mjs"
 
 chown -R lexiskids:lexiskids "$RELEASE_DIR"
 
-# Apply pending migrations in filename order.
+# Apply unapplied SQL migrations.
 for migration in "$RELEASE_DIR"/migrations/*.sql; do
 
     [ -f "$migration" ] || continue
@@ -549,13 +515,12 @@ for migration in "$RELEASE_DIR"/migrations/*.sql; do
     )"
 
     if [ "$APPLIED" = "1" ]; then
-        echo "Migration already applied: $VERSION"
+        echo "Already applied: $VERSION"
         continue
     fi
 
     echo "Applying migration: $VERSION"
 
-    # Execute migration and record it in one transaction.
     COMBINED_SQL="$(mktemp)"
 
     cat "$migration" > "$COMBINED_SQL"
@@ -573,14 +538,13 @@ for migration in "$RELEASE_DIR"/migrations/*.sql; do
 
 done
 
-# Save previous application release.
 PREVIOUS_RELEASE=""
 
 if [ -L "$APP_DIR/current" ]; then
     PREVIOUS_RELEASE="$(readlink -f "$APP_DIR/current" || true)"
 fi
 
-# Backend systemd configuration.
+# Backend systemd service.
 cat > /etc/systemd/system/lexiskids-backend.service <<EOF
 [Unit]
 Description=LexisKids CRM Backend
@@ -604,7 +568,7 @@ PrivateTmp=true
 WantedBy=multi-user.target
 EOF
 
-# Frontend systemd configuration.
+# Frontend systemd service.
 cat > /etc/systemd/system/lexiskids-frontend.service <<EOF
 [Unit]
 Description=LexisKids CRM Frontend
@@ -627,12 +591,11 @@ PrivateTmp=true
 WantedBy=multi-user.target
 EOF
 
-# Nginx reverse proxy.
+# Nginx.
 cat > /etc/nginx/sites-available/lexiskids <<EOF
 server {
     listen 80;
     listen [::]:80;
-
     server_name $DOMAIN;
 
     client_max_body_size 12m;
@@ -671,12 +634,11 @@ rm -f /etc/nginx/sites-enabled/default
 
 nginx -t
 systemctl reload nginx
-
 systemctl daemon-reload
 
 systemctl enable lexiskids-backend lexiskids-frontend
 
-# Atomic application release switch.
+# Switch application release atomically.
 ln -sfn "$RELEASE_DIR" "$APP_DIR/current.next"
 mv -Tf "$APP_DIR/current.next" "$APP_DIR/current"
 
@@ -694,7 +656,7 @@ rollback() {
 
         echo "Previous application release restored."
     else
-        echo "No previous application release exists."
+        echo "No previous release available."
     fi
 }
 
@@ -756,12 +718,12 @@ fi
 
 systemctl enable --now certbot.timer
 
-# Retain recent releases.
+# Keep recent releases.
 find "$APP_DIR/releases" \
     -mindepth 1 \
     -maxdepth 1 \
     -type d \
-    -printf '%T@ %p\n' |
+    -printf '%T@ %p\\n' |
     sort -rn |
     tail -n +6 |
     cut -d' ' -f2- |
@@ -784,38 +746,17 @@ REMOTE
                             deploy-ec2.sh \
                             "s3://$DEPLOY_BUCKET/$RELEASE_PREFIX/deploy-ec2.sh"
 
-                        # Bootstrap AWS CLI before downloading deployment script.
+                        # Fixed bootstrap:
+                        # no nested heredoc and no local shell variable expansion.
                         BOOTSTRAP_COMMAND="$(
-                            cat <<EOF
-set -eu
-export DEBIAN_FRONTEND=noninteractive
-
-apt-get update
-apt-get install -y curl unzip
-
-if ! command -v aws >/dev/null 2>&1; then
-    ARCH=\\$(dpkg --print-architecture)
-
-    case "\\$ARCH" in
-        amd64) AWS_ARCH=x86_64 ;;
-        arm64) AWS_ARCH=aarch64 ;;
-        *) exit 1 ;;
-    esac
-
-    curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-\\$AWS_ARCH.zip" -o /tmp/awscliv2.zip
-    unzip -q /tmp/awscliv2.zip -d /tmp
-    /tmp/aws/install
-fi
-
-aws s3 cp \
-    "s3://$DEPLOY_BUCKET/$RELEASE_PREFIX/deploy-ec2.sh" \
-    /tmp/deploy-ec2.sh \
-    --region $AWS_DEFAULT_REGION
-
-chmod 700 /tmp/deploy-ec2.sh
-
-bash /tmp/deploy-ec2.sh "$RELEASE_KEY" "$COMMIT_ID"
-EOF
+                            printf '%s\\n' \
+                                'set -eu' \
+                                'export DEBIAN_FRONTEND=noninteractive' \
+                                'apt-get update' \
+                                'apt-get install -y awscli' \
+                                "aws s3 cp 's3://$DEPLOY_BUCKET/$RELEASE_PREFIX/deploy-ec2.sh' /tmp/deploy-ec2.sh --region '$AWS_DEFAULT_REGION'" \
+                                'chmod 700 /tmp/deploy-ec2.sh' \
+                                "bash /tmp/deploy-ec2.sh '$RELEASE_KEY' '$COMMIT_ID'"
                         )"
 
                         PARAMETERS="$(
@@ -887,7 +828,7 @@ EOF
 
     post {
         success {
-            echo 'LexisKids CRM pipeline completed successfully.'
+            echo 'LexisKids CRM CI/CD pipeline completed successfully.'
         }
 
         failure {
