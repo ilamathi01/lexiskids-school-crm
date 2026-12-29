@@ -7,6 +7,7 @@ import com.schoolcrm.repository.ExpenseRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -58,13 +59,16 @@ public class ExpenseService {
         return expenseRepository.save(expense);
     }
 
+    @Transactional
     public Expense updateExpense(Long id, ExpenseRequest request) {
-        Expense existing = getExpenseById(id);
+        Expense existing = expenseRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Expense not found."));
         Expense updatedExpense = fromRequest(request);
 
         existing.setAmount(updatedExpense.getAmount());
-        if (updatedExpense.getBillName() != null
-                || !java.util.Objects.equals(existing.getBillPath(), updatedExpense.getBillPath())) {
+        boolean attachmentChanged = !java.util.Objects.equals(
+                existing.getBillPath(), updatedExpense.getBillPath());
+        if (attachmentChanged || updatedExpense.getBillName() != null) {
             existing.setBillName(updatedExpense.getBillName());
         }
         existing.setBillPath(updatedExpense.getBillPath());
