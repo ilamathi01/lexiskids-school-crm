@@ -13,62 +13,33 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Set;
 
 @Service
 public class ExpenseService {
 
-    private static final Set<String> PAYMENT_METHODS = Set.of(
-            "Cash",
-            "UPI",
-            "Bank Transfer",
-            "Cheque",
-            "Card"
-    );
-
     private final ExpenseRepository expenseRepository;
-    private final ReportEventPublisher reportEventPublisher;
 
-    public ExpenseService(
-            ExpenseRepository expenseRepository,
-            ReportEventPublisher reportEventPublisher) {
-
+    public ExpenseService(ExpenseRepository expenseRepository) {
         this.expenseRepository = expenseRepository;
-        this.reportEventPublisher = reportEventPublisher;
     }
 
-    @Transactional(readOnly = true)
     public List<Expense> getAllExpenses() {
         return expenseRepository.findAll();
     }
 
-    @Transactional(readOnly = true)
     public Expense getExpenseById(Long id) {
-        validateId(id);
-
         return expenseRepository.findById(id)
                 .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "Expense not found."
-                        ));
+                    new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Expense not found."
+                    ));
     }
 
-    @Transactional(readOnly = true)
     public List<Expense> getByCategory(String category) {
-
-        if (category == null || category.isBlank()) {
-            throw new IllegalArgumentException(
-                    "Expense category is required."
-            );
-        }
-
-        return expenseRepository.findByCategoryIgnoreCase(
-                category.trim()
-        );
+        return expenseRepository.findByCategoryIgnoreCase(category);
     }
 
-    @Transactional(readOnly = true)
     public List<Expense> getByDateRange(
             LocalDate startDate,
             LocalDate endDate) {
@@ -81,31 +52,21 @@ public class ExpenseService {
         );
     }
 
-    @Transactional(readOnly = true)
     public BigDecimal getTotalExpense(
             LocalDate startDate,
             LocalDate endDate) {
 
         validateDates(startDate, endDate);
 
-        BigDecimal total = expenseRepository.getTotalExpense(
+        return expenseRepository.getTotalExpense(
                 startDate,
                 endDate
         );
-
-        return total == null ? BigDecimal.ZERO : total;
     }
 
-    @Transactional
     public Expense createExpense(ExpenseRequest request) {
-
         Expense expense = fromRequest(request);
-
-        Expense saved = expenseRepository.save(expense);
-
-        reportEventPublisher.publish();
-
-        return saved;
+        return expenseRepository.save(expense);
     }
 
     @Transactional
@@ -113,18 +74,19 @@ public class ExpenseService {
             Long id,
             ExpenseRequest request) {
 
-        validateId(id);
-
         Expense existing = expenseRepository.findById(id)
                 .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "Expense not found."
-                        ));
+                    new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Expense not found."
+                    ));
 
         Expense updatedExpense = fromRequest(request);
 
         existing.setAmount(updatedExpense.getAmount());
+
+        // PUT is a full-replacement operation.
+        // The request's billName is authoritative even when null.
         existing.setBillName(updatedExpense.getBillName());
         existing.setBillPath(updatedExpense.getBillPath());
         existing.setCategory(updatedExpense.getCategory());
@@ -134,44 +96,34 @@ public class ExpenseService {
         existing.setPaymentMethod(updatedExpense.getPaymentMethod());
         existing.setVendor(updatedExpense.getVendor());
 
-        Expense saved = expenseRepository.save(existing);
-
-        reportEventPublisher.publish();
-
-        return saved;
+        return expenseRepository.save(existing);
     }
 
-    @Transactional
     public void deleteExpense(Long id) {
-
-        Expense expense = getExpenseById(id);
-
-        expenseRepository.delete(expense);
-
-        reportEventPublisher.publish();
+        expenseRepository.delete(getExpenseById(id));
     }
 
     private Expense fromRequest(ExpenseRequest request) {
 
         if (request == null) {
             throw new IllegalArgumentException(
-                    "Expense request is required."
+                "Expense request is required."
             );
         }
 
-        if (request.amount() == null
-                || request.amount().signum() <= 0) {
+        if (request.amount() == null ||
+                request.amount().signum() <= 0) {
 
             throw new IllegalArgumentException(
-                    "Expense amount must be greater than zero."
+                "Expense amount must be greater than zero."
             );
         }
 
-        if (request.category() == null
-                || request.category().isBlank()) {
+        if (request.category() == null ||
+                request.category().isBlank()) {
 
             throw new IllegalArgumentException(
-                    "Expense category is required."
+                "Expense category is required."
             );
         }
 
@@ -181,16 +133,16 @@ public class ExpenseService {
         expense.setCategory(request.category().trim());
 
         expense.setExpenseDate(
-                request.expenseDate() == null
-                        ? LocalDate.now()
-                        : request.expenseDate()
+            request.expenseDate() == null
+                ? LocalDate.now()
+                : request.expenseDate()
         );
 
         expense.setDescription(trim(request.description()));
         expense.setVendor(trim(request.vendor()));
 
         expense.setPaymentMethod(
-                normalizePaymentMethod(request.paymentMethod())
+            normalizePaymentMethod(request.paymentMethod())
         );
 
         expense.setBillName(trim(request.billName()));
@@ -208,9 +160,16 @@ public class ExpenseService {
 
         String value = method.trim();
 
-        if (!PAYMENT_METHODS.contains(value)) {
+        if (!java.util.Set.of(
+                "Cash",
+                "UPI",
+                "Bank Transfer",
+                "Cheque",
+                "Card"
+        ).contains(value)) {
+
             throw new IllegalArgumentException(
-                    "Unsupported expense payment method."
+                "Unsupported expense payment method."
             );
         }
 
@@ -227,21 +186,12 @@ public class ExpenseService {
             LocalDate startDate,
             LocalDate endDate) {
 
-        if (startDate == null
-                || endDate == null
-                || startDate.isAfter(endDate)) {
+        if (startDate == null ||
+                endDate == null ||
+                startDate.isAfter(endDate)) {
 
             throw new IllegalArgumentException(
-                    "Valid start and end dates are required."
-            );
-        }
-    }
-
-    private void validateId(Long id) {
-
-        if (id == null || id <= 0) {
-            throw new IllegalArgumentException(
-                    "Valid expense ID is required."
+                "Valid start and end dates are required"
             );
         }
     }
