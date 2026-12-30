@@ -23,7 +23,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @EnableMethodSecurity
 public class SecurityConfig {
 
-    @Value("${app.cors.allowed-origins:http://localhost:5173,http://127.0.0.1:5173}")
+    @Value("${app.cors.allowed-origins}")
     private String allowedOrigins;
 
     @Bean
@@ -33,173 +33,112 @@ public class SecurityConfig {
     ) throws Exception {
 
         http
-            .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+            .cors(cors ->
+                cors.configurationSource(corsConfigurationSource())
+            )
 
-            // Safe only while authentication uses bearer tokens,
-            // not automatically attached authentication cookies.
+            // Bearer-token authentication; no authentication cookies.
             .csrf(csrf -> csrf.disable())
 
             .sessionManagement(session ->
-                session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                session.sessionCreationPolicy(
+                    SessionCreationPolicy.STATELESS
+                )
             )
 
             .authorizeHttpRequests(auth -> auth
 
-                .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-
-                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-
-                .requestMatchers(
-                    HttpMethod.GET,
-                    "/",
-                    "/api/public/health"
+                .dispatcherTypeMatchers(
+                    DispatcherType.ERROR
                 ).permitAll()
 
+                .requestMatchers(
+                    HttpMethod.OPTIONS,
+                    "/**"
+                ).permitAll()
+
+                // Public authentication endpoints
                 .requestMatchers(
                     HttpMethod.POST,
                     "/api/auth/login",
                     "/api/auth/register",
-                    "/api/auth/verify-otp",
                     "/api/auth/forgot-password",
-                    "/api/auth/verify-reset-otp",
-                    "/api/auth/reset-password"
+                    "/api/auth/reset-password",
+                    "/api/auth/verify-otp"
                 ).permitAll()
 
-                // Admin-only APIs
+                // Admin-only endpoints
                 .requestMatchers("/api/admin/**")
                     .hasRole("ADMIN")
 
-                // Teacher APIs
-                .requestMatchers("/api/teacher/**")
-                    .hasAnyRole("ADMIN", "TEACHER")
+                // Staff endpoints
+                .requestMatchers("/api/staff/**")
+                    .hasRole("ADMIN")
 
-                // Office APIs
-                .requestMatchers("/api/office/**")
-                    .hasAnyRole("ADMIN", "OFFICE")
-
-                // Dashboard
-                .requestMatchers(
-                    HttpMethod.GET,
-                    "/api/dashboard/summary"
-                ).hasAnyRole("ADMIN", "TEACHER", "OFFICE")
-
-                // Student and attendance read access
-                .requestMatchers(
-                    HttpMethod.GET,
-                    "/api/students/**",
-                    "/api/attendance/**"
-                ).hasAnyRole("ADMIN", "TEACHER", "OFFICE")
-
-                .requestMatchers(
-                    HttpMethod.POST,
-                    "/api/attendance/class-register"
-                ).hasAnyRole("ADMIN", "TEACHER", "OFFICE")
-
-                // Student write access
-                .requestMatchers(
-                    HttpMethod.POST,
-                    "/api/students/**"
-                ).hasAnyRole("ADMIN", "OFFICE")
-
-                .requestMatchers(
-                    HttpMethod.PUT,
-                    "/api/students/**"
-                ).hasAnyRole("ADMIN", "OFFICE")
-
-                .requestMatchers(
-                    HttpMethod.PATCH,
-                    "/api/students/*/archive"
-                ).hasRole("ADMIN")
-
-                .requestMatchers(
-                    HttpMethod.DELETE,
-                    "/api/students/**"
-                ).hasRole("ADMIN")
-
-                // Attendance modifications
-                .requestMatchers(
-                    HttpMethod.PUT,
-                    "/api/attendance/**"
-                ).hasRole("ADMIN")
-
-                .requestMatchers(
-                    HttpMethod.DELETE,
-                    "/api/attendance/**"
-                ).hasRole("ADMIN")
-
-                // Parent APIs
-                .requestMatchers("/api/parents/**")
-                    .hasAnyRole("ADMIN", "OFFICE")
-
-                // Financial and operational APIs
+                // Financial operations
                 .requestMatchers(
                     "/api/fees/**",
                     "/api/fee-payments/**",
-                    "/api/daycare/**",
-                    "/api/service-payments/**"
-                ).hasAnyRole("ADMIN", "OFFICE")
-
-                .requestMatchers(
                     "/api/expenses/**",
-                    "/api/staff/**",
                     "/api/salaries/**"
-                ).hasRole("ADMIN")
-
-                .requestMatchers(
-                    "/api/enquiries/**",
-                    "/api/messages/**"
                 ).hasAnyRole("ADMIN", "OFFICE")
 
-                // Calendar read access
+                // Student read access
                 .requestMatchers(
                     HttpMethod.GET,
-                    "/api/calendar/**"
+                    "/api/students/**"
                 ).hasAnyRole("ADMIN", "TEACHER", "OFFICE")
 
-                // Attendance reports
-                .requestMatchers(
-                    HttpMethod.GET,
-                    "/api/reports/events",
-                    "/api/reports/attendance",
-                    "/api/reports/attendance/summary"
-                ).hasAnyRole("ADMIN", "TEACHER", "OFFICE")
-
-                // Other reports are restricted
-                .requestMatchers(
-                    HttpMethod.GET,
-                    "/api/reports/**"
-                ).hasAnyRole("ADMIN", "OFFICE")
-
-                // Calendar modifications
+                // Student creation and updates
                 .requestMatchers(
                     HttpMethod.POST,
-                    "/api/calendar/**"
+                    "/api/students/**"
                 ).hasAnyRole("ADMIN", "OFFICE")
 
                 .requestMatchers(
                     HttpMethod.PUT,
-                    "/api/calendar/**"
+                    "/api/students/**"
                 ).hasAnyRole("ADMIN", "OFFICE")
 
                 .requestMatchers(
                     HttpMethod.DELETE,
-                    "/api/calendar/**"
+                    "/api/students/**"
                 ).hasRole("ADMIN")
 
-                // Tuition programs
+                // Attendance
                 .requestMatchers(
-                    HttpMethod.GET,
-                    "/api/tuition/programs"
-                ).hasAnyRole("ADMIN", "OFFICE", "TEACHER")
+                    "/api/attendance/**"
+                ).hasAnyRole("ADMIN", "TEACHER", "OFFICE")
 
-                // Default: authenticated operational roles only
-                .anyRequest()
-                    .hasAnyRole("ADMIN", "TEACHER", "OFFICE")
+                // Parent operations
+                .requestMatchers(
+                    "/api/parents/**"
+                ).hasAnyRole("ADMIN", "OFFICE")
+
+                // Dashboard
+                .requestMatchers(
+                    "/api/dashboard/**"
+                ).hasAnyRole("ADMIN", "TEACHER", "OFFICE")
+
+                // Reports
+                .requestMatchers(
+                    "/api/reports/**"
+                ).hasAnyRole("ADMIN", "OFFICE")
+
+                // Calendar
+                .requestMatchers(
+                    "/api/calendar/**"
+                ).hasAnyRole("ADMIN", "TEACHER", "OFFICE")
+
+                // All remaining endpoints require authentication
+                .anyRequest().authenticated()
             )
 
             .oauth2ResourceServer(oauth2 ->
                 oauth2.jwt(jwt ->
-                    jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)
+                    jwt.jwtAuthenticationConverter(
+                        jwtAuthenticationConverter
+                    )
                 )
             )
 
@@ -212,18 +151,21 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
 
-        List<String> origins = Arrays.stream(allowedOrigins.split(","))
+        List<String> origins = Arrays.stream(
+                allowedOrigins.split(",")
+            )
             .map(String::trim)
             .filter(origin -> !origin.isEmpty())
             .toList();
 
         if (origins.isEmpty()) {
             throw new IllegalStateException(
-                "At least one CORS origin must be configured."
+                "CORS allowed origins must be configured."
             );
         }
 
-        CorsConfiguration configuration = new CorsConfiguration();
+        CorsConfiguration configuration =
+            new CorsConfiguration();
 
         configuration.setAllowedOrigins(origins);
 
@@ -238,7 +180,8 @@ public class SecurityConfig {
 
         configuration.setAllowedHeaders(List.of(
             "Authorization",
-            "Content-Type"
+            "Content-Type",
+            "Accept"
         ));
 
         configuration.setExposedHeaders(List.of(
@@ -252,7 +195,10 @@ public class SecurityConfig {
         UrlBasedCorsConfigurationSource source =
             new UrlBasedCorsConfigurationSource();
 
-        source.registerCorsConfiguration("/**", configuration);
+        source.registerCorsConfiguration(
+            "/**",
+            configuration
+        );
 
         return source;
     }
