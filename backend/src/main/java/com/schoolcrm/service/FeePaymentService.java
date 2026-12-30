@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class FeePaymentService {
@@ -20,126 +21,167 @@ public class FeePaymentService {
 
     private final FeePaymentRepository paymentRepository;
     private final FeeStructureRepository structureRepository;
+    private final ReportEventPublisher reportEventPublisher;
 
     public FeePaymentService(
             FeePaymentRepository paymentRepository,
-            FeeStructureRepository structureRepository) {
+            FeeStructureRepository structureRepository,
+            ReportEventPublisher reportEventPublisher) {
+
         this.paymentRepository = paymentRepository;
         this.structureRepository = structureRepository;
+        this.reportEventPublisher = reportEventPublisher;
     }
 
+    @Transactional(readOnly = true)
     public List<FeePayment> getAll() {
         return paymentRepository.findAll();
     }
 
+    @Transactional(readOnly = true)
     public FeePayment getById(Long id) {
+        validateId(id);
+
         return paymentRepository.findById(id)
-            .orElseThrow(() ->
-                new IllegalArgumentException("Payment not found: " + id));
+                .orElseThrow(() ->
+                        new IllegalArgumentException(
+                                "Payment not found: " + id));
     }
 
+    @Transactional(readOnly = true)
     public List<FeePayment> getByStudent(Long studentId) {
+        validateId(studentId);
         return paymentRepository.findByStudentId(studentId);
     }
 
+    @Transactional(readOnly = true)
     public List<FeePayment> getByFeeStructure(Long feeStructureId) {
+        validateId(feeStructureId);
         return paymentRepository.findByFeeStructureId(feeStructureId);
     }
 
     @Transactional
     public FeePayment create(FeePayment payment) {
 
-        payment.setId(null);
         validate(payment);
 
+        payment.setId(null);
+
         FeeStructure structure =
-            getStructure(payment.getFeeStructureId());
+                getStructureForUpdate(payment.getFeeStructureId());
 
-        validateStudentOwnership(structure, payment.getStudentId());
+        validateStudentOwnership(
+                structure,
+                payment.getStudentId());
 
-        BigDecimal alreadyPaid = getTotalPaid(
-            payment.getFeeStructureId());
+        BigDecimal alreadyPaid =
+                getTotalPaid(payment.getFeeStructureId());
 
         BigDecimal balance =
-            calculateRemainingBalance(structure, alreadyPaid);
+                calculateRemainingBalance(structure, alreadyPaid);
 
         if (payment.getAmount().compareTo(balance) > 0) {
             throw new IllegalArgumentException(
-                "Payment exceeds remaining balance: " + balance);
+                    "Payment exceeds remaining balance: " + balance);
         }
 
         if (payment.getPaymentDate() == null) {
             payment.setPaymentDate(LocalDateTime.now());
         }
 
-        return paymentRepository.save(payment);
+        FeePayment saved = paymentRepository.save(payment);
+
+        reportEventPublisher.publish();
+
+        return saved;
     }
 
     @Transactional
     public FeePayment update(Long id, FeePayment input) {
 
-        FeePayment current = getById(id);
-
+        validateId(id);
         validate(input);
 
-        FeeStructure structure =
-            getStructure(input.getFeeStructureId());
+        FeePayment current = getById(id);
 
-        validateStudentOwnership(structure, input.getStudentId());
+        FeeStructure structure =
+                getStructureForUpdate(input.getFeeStructureId());
+
+        validateStudentOwnership(
+                structure,
+                input.getStudentId());
 
         BigDecimal alreadyPaid;
 
-        if (current.getFeeStructureId()
-                .equals(input.getFeeStructureId())) {
+        if (Objects.equals(
+                current.getFeeStructureId(),
+                input.getFeeStructureId())) {
 
             BigDecimal totalPaid =
-                getTotalPaid(current.getFeeStructureId());
+                    getTotalPaid(current.getFeeStructureId());
 
             alreadyPaid = totalPaid.subtract(current.getAmount());
 
         } else {
 
-            alreadyPaid = getTotalPaid(input.getFeeStructureId());
+            alreadyPaid =
+                    getTotalPaid(input.getFeeStructureId());
         }
 
         BigDecimal balance =
-            calculateRemainingBalance(structure, alreadyPaid);
+                calculateRemainingBalance(structure, alreadyPaid);
 
         if (input.getAmount().compareTo(balance) > 0) {
             throw new IllegalArgumentException(
-                "Payment exceeds remaining balance: " + balance);
+                    "Payment exceeds remaining balance: " + balance);
         }
 
         current.setAmount(input.getAmount());
         current.setNotes(input.getNotes());
 
         current.setPaymentDate(
-            input.getPaymentDate() == null
-                ? LocalDateTime.now()
-                : input.getPaymentDate());
+                input.getPaymentDate() == null
+                        ? LocalDateTime.now()
+                        : input.getPaymentDate());
 
         current.setPaymentMethod(input.getPaymentMethod());
         current.setReceiptNumber(input.getReceiptNumber());
         current.setTransactionReference(
-            input.getTransactionReference());
+                input.getTransactionReference());
 
         current.setFeeStructureId(input.getFeeStructureId());
         current.setStudentId(input.getStudentId());
 
-        return paymentRepository.save(current);
+        FeePayment saved = paymentRepository.save(current);
+
+        reportEventPublisher.publish();
+
+        return saved;
     }
 
     @Transactional
     public void delete(Long id) {
-        paymentRepository.delete(getById(id));
+
+        FeePayment payment = getById(id);
+
+        paymentRepository.delete(payment);
+
+        reportEventPublisher.publish();
     }
 
+    @Transactional(readOnly = true)
     public BigDecimal getPaidAmount(Long feeStructureId) {
+
+        validateId(feeStructureId);
         getStructure(feeStructureId);
+
         return getTotalPaid(feeStructureId);
     }
 
+    @Transactional(readOnly = true)
     public BigDecimal getBalance(Long feeStructureId) {
+
+        validateId(feeStructureId);
 
         FeeStructure structure = getStructure(feeStructureId);
 
@@ -153,82 +195,110 @@ public class FeePaymentService {
             BigDecimal alreadyPaid) {
 
         BigDecimal totalFee = structure.getAmount();
-        BigDecimal discount = zeroIfNull(structure.getDiscount());
+        BigDecimal discount = zeroIfNull(
+                structure.getDiscount());
         BigDecimal paid = zeroIfNull(alreadyPaid);
 
-        if (totalFee == null || totalFee.compareTo(ZERO) < 0) {
+        if (totalFee == null
+                || totalFee.compareTo(ZERO) < 0) {
             throw new IllegalStateException(
-                "Invalid fee structure amount");
+                    "Invalid fee structure amount");
         }
 
         if (discount.compareTo(ZERO) < 0
                 || discount.compareTo(totalFee) > 0) {
             throw new IllegalStateException(
-                "Invalid fee structure discount");
+                    "Invalid fee structure discount");
         }
 
         if (paid.compareTo(ZERO) < 0) {
             throw new IllegalStateException(
-                "Invalid total paid amount");
+                    "Invalid total paid amount");
         }
 
-        BigDecimal payableAmount = totalFee.subtract(discount);
+        BigDecimal payableAmount =
+                totalFee.subtract(discount);
 
-        BigDecimal balance = payableAmount.subtract(paid);
+        BigDecimal balance =
+                payableAmount.subtract(paid);
 
         return balance.max(ZERO);
     }
 
     private BigDecimal getTotalPaid(Long feeStructureId) {
+
         return zeroIfNull(
-            paymentRepository.getTotalPaidByFeeStructureId(
-                feeStructureId));
+                paymentRepository.getTotalPaidByFeeStructureId(
+                        feeStructureId));
     }
 
     private void validateStudentOwnership(
             FeeStructure structure,
             Long studentId) {
 
-        if (!structure.getStudentId().equals(studentId)) {
+        if (!Objects.equals(
+                structure.getStudentId(),
+                studentId)) {
+
             throw new IllegalArgumentException(
-                "Fee structure does not belong to this student");
+                    "Fee structure does not belong to this student");
         }
     }
 
     private FeeStructure getStructure(Long id) {
+
         return structureRepository.findById(id)
-            .orElseThrow(() ->
-                new IllegalArgumentException(
-                    "Fee structure not found: " + id));
+                .orElseThrow(() ->
+                        new IllegalArgumentException(
+                                "Fee structure not found: " + id));
+    }
+
+    private FeeStructure getStructureForUpdate(Long id) {
+
+        return structureRepository.findByIdForUpdate(id)
+                .orElseThrow(() ->
+                        new IllegalArgumentException(
+                                "Fee structure not found: " + id));
     }
 
     private BigDecimal zeroIfNull(BigDecimal value) {
         return value == null ? ZERO : value;
     }
 
+    private void validateId(Long id) {
+
+        if (id == null || id <= 0) {
+            throw new IllegalArgumentException(
+                    "Valid ID is required");
+        }
+    }
+
     private void validate(FeePayment payment) {
 
         if (payment == null) {
             throw new IllegalArgumentException(
-                "Payment details are required");
+                    "Payment details are required");
         }
 
         if (payment.getAmount() == null
                 || payment.getAmount().compareTo(ZERO) <= 0) {
+
             throw new IllegalArgumentException(
-                "Payment amount must be greater than zero");
+                    "Payment amount must be greater than zero");
         }
 
         if (payment.getPaymentMethod() == null
                 || payment.getPaymentMethod().isBlank()) {
+
             throw new IllegalArgumentException(
-                "Payment method is required");
+                    "Payment method is required");
         }
 
         if (payment.getStudentId() == null
                 || payment.getFeeStructureId() == null) {
+
             throw new IllegalArgumentException(
-                "studentId and feeStructureId are required");
+                    "studentId and feeStructureId are required");
         }
     }
 }
