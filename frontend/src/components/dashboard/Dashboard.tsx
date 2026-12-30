@@ -17,9 +17,7 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 
-// --------------------------------------------------
 // TYPES
-// --------------------------------------------------
 
 export type DashLink = {
   m: string;
@@ -34,9 +32,7 @@ export type Tone =
   | "primary"
   | "expense";
 
-// --------------------------------------------------
 // STYLES
-// --------------------------------------------------
 
 const focusCls =
   "block cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
@@ -44,7 +40,6 @@ const focusCls =
 const clickCls =
   `transition-[box-shadow,border-color,background-color] duration-200 hover:border-primary/40 hover:bg-primary-soft/30 hover:shadow-lg ${focusCls}`;
 
-// Static mode: no hover colour, border or shadow change.
 const clickClsInstant = focusCls;
 
 const toneSoft: Record<Tone, string> = {
@@ -74,9 +69,7 @@ const toneText: Record<Tone, string> = {
   expense: "text-expense",
 };
 
-// --------------------------------------------------
 // CARD NAVIGATION
-// --------------------------------------------------
 
 function CardLink({
   to,
@@ -105,9 +98,7 @@ function CardLink({
   );
 }
 
-// --------------------------------------------------
 // DASHBOARD HEADER
-// --------------------------------------------------
 
 export function DashboardHeader({
   greeting,
@@ -127,7 +118,6 @@ export function DashboardHeader({
   return (
     <header className="dashboard-header bg-header md:rounded-[16px] rounded-b-[16px] pb-[64px] pt-8 text-primary-foreground">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
-
         <div className="min-w-0">
           <p className="text-xs font-medium text-header-sub">
             {greeting}
@@ -170,15 +160,12 @@ export function DashboardHeader({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-
       </div>
     </header>
   );
 }
 
-// --------------------------------------------------
 // NET INCOME CARD
-// --------------------------------------------------
 
 export function NetIncomeCard({
   to,
@@ -215,7 +202,6 @@ export function NetIncomeCard({
   const last = pts[pts.length - 1] ?? [0, 0];
 
   const isNegative = change.trim().startsWith("-");
-
   const isUnavailable = change.trim() === "—";
 
   return (
@@ -226,9 +212,7 @@ export function NetIncomeCard({
       className="income-card relative -mt-[48px] rounded-[18px] border border-border bg-card p-4 shadow-card"
     >
       <div className="flex justify-between gap-2">
-
         <div className="min-w-0">
-
           <p className="text-[11px] font-medium text-muted-foreground">
             Net income · {month}
           </p>
@@ -250,11 +234,9 @@ export function NetIncomeCard({
               ? "—"
               : `${isNegative ? "▼" : "▲"} ${change.replace(/^[+-]/, "")}`}
           </span>
-
         </div>
 
         <div className="flex shrink-0 flex-col items-end">
-
           <p className="text-[11px] font-semibold text-income">
             Income {income}
           </p>
@@ -289,16 +271,13 @@ export function NetIncomeCard({
               />
             </svg>
           )}
-
         </div>
       </div>
     </CardLink>
   );
 }
 
-// --------------------------------------------------
 // SUMMARY CARD
-// --------------------------------------------------
 
 export function SummaryCard({
   label,
@@ -338,9 +317,7 @@ export function SummaryCard({
   );
 }
 
-// --------------------------------------------------
 // DASHBOARD SECTION
-// --------------------------------------------------
 
 export function DashboardSection({
   title,
@@ -362,15 +339,11 @@ export function DashboardSection({
   );
 }
 
-// --------------------------------------------------
 // DASHBOARD CARD
-// --------------------------------------------------
 
 export const DashboardCard = ListRow;
 
-// --------------------------------------------------
 // LIST ROW
-// --------------------------------------------------
 
 export function ListRow({
   leading,
@@ -406,9 +379,7 @@ export function ListRow({
   );
 }
 
-// --------------------------------------------------
 // COUNT BADGE
-// --------------------------------------------------
 
 export function CountBadge({
   value,
@@ -426,9 +397,7 @@ export function CountBadge({
   );
 }
 
-// --------------------------------------------------
 // DATE BADGE
-// --------------------------------------------------
 
 export function DateBadge({
   day,
@@ -439,7 +408,6 @@ export function DateBadge({
 }) {
   return (
     <span className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-[10px] bg-primary-soft text-primary">
-
       <span className="text-sm font-bold leading-none">
         {day}
       </span>
@@ -447,7 +415,6 @@ export function DateBadge({
       <span className="text-[8.5px] font-bold">
         {month}
       </span>
-
     </span>
   );
 }
