@@ -16,27 +16,41 @@ import java.util.List;
 public interface ExpenseRepository
         extends JpaRepository<Expense, Long> {
 
-    // Existing: Find expenses by category
-
+    // Find expenses by category
     List<Expense> findByCategoryIgnoreCase(String category);
 
-    // Existing: Find expenses between dates
-
+    // Find expenses between dates
     List<Expense> findByExpenseDateBetween(
-        LocalDate startDate,
-        LocalDate endDate
+            LocalDate startDate,
+            LocalDate endDate
     );
 
-    // Dashboard: Calculate monthly expenses
-
+    // Monthly expense total.
+    // Start date inclusive, end date exclusive.
     @Query("""
         SELECT COALESCE(SUM(e.amount), 0)
         FROM Expense e
         WHERE e.expenseDate >= :startDate
           AND e.expenseDate < :endDate
+          AND e.amount > 0
     """)
     BigDecimal getTotalExpense(
-        @Param("startDate") LocalDate startDate,
-        @Param("endDate") LocalDate endDate
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate
+    );
+
+    // Total expenses for a category within a date range
+    @Query("""
+        SELECT COALESCE(SUM(e.amount), 0)
+        FROM Expense e
+        WHERE e.expenseDate >= :startDate
+          AND e.expenseDate < :endDate
+          AND LOWER(TRIM(e.category)) = LOWER(TRIM(:category))
+          AND e.amount > 0
+    """)
+    BigDecimal getTotalExpenseByCategory(
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate,
+            @Param("category") String category
     );
 }
