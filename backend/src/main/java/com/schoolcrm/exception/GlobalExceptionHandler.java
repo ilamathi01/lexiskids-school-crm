@@ -2,6 +2,7 @@
 package com.schoolcrm.exception;
 
 import java.time.Instant;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -30,6 +31,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -76,7 +78,7 @@ public class GlobalExceptionHandler {
                 HttpStatus.BAD_REQUEST,
                 "Invalid request parameters",
                 request,
-                null
+                Map.of()
         );
     }
 
@@ -89,7 +91,7 @@ public class GlobalExceptionHandler {
                 HttpStatus.BAD_REQUEST,
                 "Invalid request body",
                 request,
-                null
+                Map.of()
         );
     }
 
@@ -102,7 +104,7 @@ public class GlobalExceptionHandler {
                 HttpStatus.BAD_REQUEST,
                 "Required request parameter is missing",
                 request,
-                null
+                Map.of()
         );
     }
 
@@ -119,7 +121,7 @@ public class GlobalExceptionHandler {
                 HttpStatus.UNAUTHORIZED,
                 "Invalid username or password",
                 request,
-                null
+                Map.of()
         );
     }
 
@@ -132,7 +134,7 @@ public class GlobalExceptionHandler {
                 HttpStatus.UNAUTHORIZED,
                 "Authentication failed",
                 request,
-                null
+                Map.of()
         );
     }
 
@@ -149,7 +151,7 @@ public class GlobalExceptionHandler {
                 HttpStatus.FORBIDDEN,
                 "Access denied",
                 request,
-                null
+                Map.of()
         );
     }
 
@@ -166,20 +168,23 @@ public class GlobalExceptionHandler {
                 HttpStatus.NOT_FOUND,
                 "Requested resource not found",
                 request,
-                null
+                Map.of()
         );
     }
 
-    @ExceptionHandler(NoHandlerFoundException.class)
+    @ExceptionHandler({
+            NoHandlerFoundException.class,
+            NoResourceFoundException.class
+    })
     public ResponseEntity<ApiError> handleNotFound(
-            NoHandlerFoundException exception,
+            Exception exception,
             HttpServletRequest request) {
 
         return buildResponse(
                 HttpStatus.NOT_FOUND,
                 "Resource not found",
                 request,
-                null
+                Map.of()
         );
     }
 
@@ -196,7 +201,7 @@ public class GlobalExceptionHandler {
                 HttpStatus.METHOD_NOT_ALLOWED,
                 "HTTP method not supported",
                 request,
-                null
+                Map.of()
         );
     }
 
@@ -213,7 +218,7 @@ public class GlobalExceptionHandler {
                 HttpStatus.BAD_REQUEST,
                 "Invalid request",
                 request,
-                null
+                Map.of()
         );
     }
 
@@ -230,7 +235,7 @@ public class GlobalExceptionHandler {
                 HttpStatus.CONFLICT,
                 "Operation cannot be completed in the current state",
                 request,
-                null
+                Map.of()
         );
     }
 
@@ -245,14 +250,15 @@ public class GlobalExceptionHandler {
 
         logger.warn(
                 "Database integrity violation. Path: {}",
-                request.getRequestURI()
+                request.getRequestURI(),
+                exception
         );
 
         return buildResponse(
                 HttpStatus.CONFLICT,
                 "Request conflicts with existing data",
                 request,
-                null
+                Map.of()
         );
     }
 
@@ -275,7 +281,7 @@ public class GlobalExceptionHandler {
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "An unexpected error occurred",
                 request,
-                null
+                Map.of()
         );
     }
 
@@ -289,15 +295,20 @@ public class GlobalExceptionHandler {
             HttpServletRequest request,
             Map<String, String> validationErrors) {
 
+        Map<String, String> safeErrors =
+                validationErrors == null
+                        ? Map.of()
+                        : Collections.unmodifiableMap(
+                                new LinkedHashMap<>(validationErrors)
+                        );
+
         ApiError error = new ApiError(
                 Instant.now(),
                 status.value(),
                 status.getReasonPhrase(),
                 message,
                 request.getRequestURI(),
-                validationErrors == null
-                        ? Map.of()
-                        : Map.copyOf(validationErrors)
+                safeErrors
         );
 
         return ResponseEntity
