@@ -1,0 +1,4 @@
+CREATE SCHEMA IF NOT EXISTS auth_service;
+CREATE SCHEMA IF NOT EXISTS academic_service;
+CREATE SCHEMA IF NOT EXISTS finance_service;
+CREATE SCHEMA IF NOT EXISTS hr_service;
