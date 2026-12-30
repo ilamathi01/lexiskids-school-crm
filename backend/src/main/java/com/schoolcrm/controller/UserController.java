@@ -8,17 +8,13 @@ import com.schoolcrm.service.AuthService;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.NotNull;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-
 import org.springframework.security.access.prepost.PreAuthorize;
-
 import org.springframework.validation.annotation.Validated;
-
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -38,29 +34,32 @@ public class UserController {
         this.authService = authService;
     }
 
-    // =====================================================
-    // GET ALL USERS
-    // ADMIN ONLY
-    // =====================================================
-
+    /**
+     * Retrieve all users.
+     * ADMIN only.
+     */
     @GetMapping
     public ResponseEntity<List<Map<String, Object>>> getAllUsers() {
 
-        List<Map<String, Object>> users =
-                authService.listUsers();
+        List<Map<String, Object>> users = authService.listUsers();
 
         return ResponseEntity.ok(users);
     }
 
-    // =====================================================
-    // UPDATE USER ROLE
-    // ADMIN ONLY
-    // =====================================================
-
+    /**
+     * Update a user's role.
+     * ADMIN only.
+     */
     @PatchMapping("/{userId}/role")
     public ResponseEntity<ApiResponse> updateUserRole(
-            @PathVariable @Positive Long userId,
-            @Valid @RequestBody UpdateRoleRequest request) {
+            @PathVariable("userId")
+            @Positive(message = "User ID must be greater than zero")
+            Long userId,
+
+            @Valid
+            @RequestBody
+            UpdateRoleRequest request
+    ) {
 
         String message = authService.updateUserRole(
                 userId,
@@ -68,22 +67,24 @@ public class UserController {
         );
 
         return ResponseEntity.ok(
-                new ApiResponse(
-                        true,
-                        message
-                )
+                new ApiResponse(true, message)
         );
     }
 
-    // =====================================================
-    // UPDATE USER STATUS
-    // ADMIN ONLY
-    // =====================================================
-
+    /**
+     * Update a user's active status.
+     * ADMIN only.
+     */
     @PatchMapping("/{userId}/status")
     public ResponseEntity<ApiResponse> updateUserStatus(
-            @PathVariable @Positive Long userId,
-            @Valid @RequestBody UpdateStatusRequest request) {
+            @PathVariable("userId")
+            @Positive(message = "User ID must be greater than zero")
+            Long userId,
+
+            @Valid
+            @RequestBody
+            UpdateStatusRequest request
+    ) {
 
         String message = authService.updateUserStatus(
                 userId,
@@ -91,17 +92,13 @@ public class UserController {
         );
 
         return ResponseEntity.ok(
-                new ApiResponse(
-                        true,
-                        message
-                )
+                new ApiResponse(true, message)
         );
     }
 
-    // =====================================================
-    // REQUEST DTOs
-    // =====================================================
-
+    /**
+     * Role update request.
+     */
     public record UpdateRoleRequest(
 
             @NotBlank(message = "Role is required")
@@ -115,6 +112,9 @@ public class UserController {
     ) {
     }
 
+    /**
+     * User status update request.
+     */
     public record UpdateStatusRequest(
 
             @NotNull(message = "Active status is required")
@@ -123,10 +123,9 @@ public class UserController {
     ) {
     }
 
-    // =====================================================
-    // API RESPONSE
-    // =====================================================
-
+    /**
+     * Standard response for update operations.
+     */
     public record ApiResponse(
             boolean success,
             String message
