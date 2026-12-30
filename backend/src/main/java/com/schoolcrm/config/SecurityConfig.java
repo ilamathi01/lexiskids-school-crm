@@ -1,4 +1,3 @@
-
 package com.schoolcrm.config;
 
 import java.util.Arrays;
@@ -23,94 +22,113 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @EnableMethodSecurity
 public class SecurityConfig {
 
-    @Value("${app.cors.allowed-origins}")
-    private String allowedOrigins;
+    private final List<String> allowedOrigins;
+
+    public SecurityConfig(
+            @Value("${app.cors.allowed-origins}") String allowedOrigins
+    ) {
+        this.allowedOrigins = Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(origin -> !origin.isEmpty())
+                .distinct()
+                .toList();
+
+        if (this.allowedOrigins.isEmpty()) {
+            throw new IllegalStateException(
+                    "APP_CORS_ALLOWED_ORIGINS must be configured"
+            );
+        }
+
+        if (this.allowedOrigins.contains("*")) {
+            throw new IllegalStateException(
+                    "Wildcard CORS origins are not permitted"
+            );
+        }
+    }
 
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             JwtAuthenticationConverter jwtAuthenticationConverter,
             AuthenticationEntryPointConfig authenticationEntryPoint,
-            AccessDeniedHandlerConfig accessDeniedHandler
+            AccessDeniedHandlerConfig accessDeniedHandler,
+            CorsConfigurationSource corsConfigurationSource
     ) throws Exception {
 
         http
-            .cors(cors -> cors.configurationSource(
-                corsConfigurationSource()
-            ))
+            .cors(cors -> cors.configurationSource(corsConfigurationSource))
 
-            // API uses Authorization: Bearer <JWT>, not cookie authentication.
+            // JWT is sent through Authorization header, not cookies.
             .csrf(csrf -> csrf.disable())
 
             .sessionManagement(session -> session
-                .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                    .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
             )
 
             .exceptionHandling(exception -> exception
-                .authenticationEntryPoint(authenticationEntryPoint)
-                .accessDeniedHandler(accessDeniedHandler)
+                    .authenticationEntryPoint(authenticationEntryPoint)
+                    .accessDeniedHandler(accessDeniedHandler)
             )
 
             .authorizeHttpRequests(auth -> auth
 
-                // Public login endpoint only.
-                .requestMatchers(
-                    HttpMethod.POST,
-                    "/api/auth/login"
-                ).permitAll()
+                    // Public login endpoint.
+                    .requestMatchers(
+                            HttpMethod.POST,
+                            "/api/auth/login"
+                    ).permitAll()
 
-                // Health endpoint.
-                .requestMatchers(
-                    HttpMethod.GET,
-                    "/actuator/health"
-                ).permitAll()
+                    // Health check.
+                    .requestMatchers(
+                            HttpMethod.GET,
+                            "/actuator/health"
+                    ).permitAll()
 
-                // Administrator-only APIs.
-                .requestMatchers("/api/admin/**")
-                    .hasRole("ADMIN")
+                    // Admin-only endpoints.
+                    .requestMatchers(
+                            "/api/admin/**",
+                            "/api/users/**",
+                            "/api/settings/**"
+                    ).hasRole("ADMIN")
 
-                .requestMatchers("/api/users/**")
-                    .hasRole("ADMIN")
-
-                .requestMatchers("/api/settings/**")
-                    .hasRole("ADMIN")
-
-                // Reports.
-                .requestMatchers("/api/reports/**")
+                    // Reports.
+                    .requestMatchers("/api/reports/**")
                     .hasAnyRole("ADMIN", "OFFICE")
 
-                // Students.
-                .requestMatchers("/api/students/**")
+                    // Students.
+                    .requestMatchers("/api/students/**")
                     .hasAnyRole("ADMIN", "TEACHER", "OFFICE")
 
-                // Teachers.
-                .requestMatchers("/api/teachers/**")
+                    // Teachers.
+                    .requestMatchers("/api/teachers/**")
                     .hasAnyRole("ADMIN", "OFFICE")
 
-                // Parents.
-                .requestMatchers("/api/parents/**")
+                    // Parents.
+                    .requestMatchers("/api/parents/**")
                     .hasAnyRole("ADMIN", "OFFICE")
 
-                // Attendance.
-                .requestMatchers("/api/attendance/**")
+                    // Attendance.
+                    .requestMatchers("/api/attendance/**")
                     .hasAnyRole("ADMIN", "TEACHER", "OFFICE")
 
-                // Fees.
-                .requestMatchers("/api/fees/**")
+                    // Fees.
+                    .requestMatchers("/api/fees/**")
                     .hasAnyRole("ADMIN", "OFFICE")
 
-                // Calendar.
-                .requestMatchers("/api/calendar/**")
+                    // Calendar.
+                    .requestMatchers("/api/calendar/**")
                     .hasAnyRole("ADMIN", "TEACHER", "OFFICE")
 
-                // All remaining endpoints require authentication.
-                .anyRequest().authenticated()
+                    // Unknown endpoints are denied by default.
+                    .anyRequest().denyAll()
             )
 
             .oauth2ResourceServer(oauth2 -> oauth2
-                .jwt(jwt -> jwt
-                    .jwtAuthenticationConverter(jwtAuthenticationConverter)
-                )
+                    .jwt(jwt -> jwt
+                            .jwtAuthenticationConverter(
+                                    jwtAuthenticationConverter
+                            )
+                    )
             );
 
         return http.build();
@@ -119,52 +137,39 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
 
-        List<String> origins = Arrays.stream(
-                allowedOrigins.split(",")
-            )
-            .map(String::trim)
-            .filter(origin -> !origin.isEmpty())
-            .toList();
-
-        if (origins.isEmpty()) {
-            throw new IllegalStateException(
-                "APP_CORS_ALLOWED_ORIGINS must be configured"
-            );
-        }
-
         CorsConfiguration configuration = new CorsConfiguration();
 
-        configuration.setAllowedOrigins(origins);
+        configuration.setAllowedOrigins(allowedOrigins);
 
         configuration.setAllowedMethods(
-            List.of(
-                "GET",
-                "POST",
-                "PUT",
-                "PATCH",
-                "DELETE",
-                "OPTIONS"
-            )
+                List.of(
+                        "GET",
+                        "POST",
+                        "PUT",
+                        "PATCH",
+                        "DELETE",
+                        "OPTIONS"
+                )
         );
 
         configuration.setAllowedHeaders(
-            List.of(
-                "Authorization",
-                "Content-Type",
-                "Accept",
-                "Origin"
-            )
+                List.of(
+                        "Authorization",
+                        "Content-Type",
+                        "Accept",
+                        "Origin"
+                )
         );
 
         configuration.setExposedHeaders(
-            List.of("Authorization")
+                List.of("Authorization")
         );
 
         configuration.setAllowCredentials(false);
         configuration.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source =
-            new UrlBasedCorsConfigurationSource();
+                new UrlBasedCorsConfigurationSource();
 
         source.registerCorsConfiguration("/**", configuration);
 
