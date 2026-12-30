@@ -251,6 +251,7 @@ export function DaycarePaymentForm({ onClose }: { onClose: () => void }) {
             const result = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(result.message || `Payment save failed (${response.status}).`);
             setSaved(true);
+            window.dispatchEvent(new Event("lexis-fees-updated"));
             toast.success("Daycare payment saved to the server.");
             onClose();
           } catch (e) { setError(e instanceof Error ? e.message : "Unable to save payment."); }
