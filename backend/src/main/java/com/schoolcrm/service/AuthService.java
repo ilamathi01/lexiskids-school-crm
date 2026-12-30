@@ -29,6 +29,7 @@ import org.springframework.util.StringUtils;
 import com.schoolcrm.dto.LoginRequest;
 import com.schoolcrm.dto.LoginResponse;
 import com.schoolcrm.entity.AuthUser;
+import com.schoolcrm.exception.ResourceNotFoundException;
 import com.schoolcrm.repository.AuthUserRepository;
 
 @Service
@@ -40,7 +41,6 @@ public class AuthService {
     private static final String KEY_ID = "school-crm-hs256";
     private static final String ISSUER = "school-crm";
     private static final String AUDIENCE = "school-crm-api";
-
     private static final String ADMIN_ROLE = "ADMIN";
 
     private static final Set<String> ALLOWED_ROLES =
@@ -64,7 +64,7 @@ public class AuthService {
     }
 
     // =====================================================
-    // LOGIN
+    // USER LOGIN
     // =====================================================
 
     @Transactional(readOnly = true)
@@ -137,7 +137,7 @@ public class AuthService {
 
         String token = jwtEncoder
                 .encode(
-                    JwtEncoderParameters.from(header, claims)
+                        JwtEncoderParameters.from(header, claims)
                 )
                 .getTokenValue();
 
@@ -195,13 +195,19 @@ public class AuthService {
 
         AuthUser user = userRepository.findById(userId)
                 .orElseThrow(() ->
-                        new IllegalArgumentException(
-                                "User not found"));
+                        new ResourceNotFoundException(
+                                "User",
+                                "id",
+                                userId
+                        ));
 
         String currentUsername = getAuthenticatedUsername();
 
         // Prevent administrator from changing their own role.
-        if (isSameUsername(user.getUsername(), currentUsername)) {
+        if (isSameUsername(
+                user.getUsername(),
+                currentUsername)) {
+
             throw new AccessDeniedException(
                     "You cannot change your own role");
         }
@@ -241,8 +247,11 @@ public class AuthService {
 
         AuthUser user = userRepository.findById(userId)
                 .orElseThrow(() ->
-                        new IllegalArgumentException(
-                                "User not found"));
+                        new ResourceNotFoundException(
+                                "User",
+                                "id",
+                                userId
+                        ));
 
         String currentUsername = getAuthenticatedUsername();
 
@@ -283,7 +292,7 @@ public class AuthService {
     }
 
     // =====================================================
-    // SECURITY HELPERS
+    // VALIDATION HELPERS
     // =====================================================
 
     private void validateUserId(Long userId) {
@@ -293,6 +302,10 @@ public class AuthService {
                     "Invalid user ID");
         }
     }
+
+    // =====================================================
+    // AUTHENTICATED USER HELPER
+    // =====================================================
 
     private String getAuthenticatedUsername() {
 
@@ -320,6 +333,7 @@ public class AuthService {
 
         if (!StringUtils.hasText(firstUsername)
                 || !StringUtils.hasText(secondUsername)) {
+
             return false;
         }
 
@@ -327,10 +341,16 @@ public class AuthService {
                 secondUsername.trim());
     }
 
+    // =====================================================
+    // LAST ACTIVE ADMIN PROTECTION
+    // =====================================================
+
     private void ensureAnotherActiveAdminExists() {
 
         long activeAdminCount =
-                userRepository.countByRoleAndActiveTrue(ADMIN_ROLE);
+                userRepository.countByRoleAndActiveTrue(
+                        ADMIN_ROLE
+                );
 
         if (activeAdminCount <= 1) {
             throw new IllegalStateException(
