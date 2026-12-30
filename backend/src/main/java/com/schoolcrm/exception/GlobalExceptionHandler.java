@@ -107,7 +107,7 @@ public class GlobalExceptionHandler {
     }
 
     // =====================================================
-    // AUTHENTICATION ERRORS - 401
+    // AUTHENTICATION - 401
     // =====================================================
 
     @ExceptionHandler(BadCredentialsException.class)
@@ -137,7 +137,7 @@ public class GlobalExceptionHandler {
     }
 
     // =====================================================
-    // AUTHORIZATION ERRORS - 403
+    // AUTHORIZATION - 403
     // =====================================================
 
     @ExceptionHandler(AccessDeniedException.class)
@@ -156,6 +156,19 @@ public class GlobalExceptionHandler {
     // =====================================================
     // RESOURCE NOT FOUND - 404
     // =====================================================
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<ApiError> handleResourceNotFound(
+            ResourceNotFoundException exception,
+            HttpServletRequest request) {
+
+        return buildResponse(
+                HttpStatus.NOT_FOUND,
+                "Requested resource not found",
+                request,
+                null
+        );
+    }
 
     @ExceptionHandler(NoHandlerFoundException.class)
     public ResponseEntity<ApiError> handleNotFound(
@@ -188,7 +201,7 @@ public class GlobalExceptionHandler {
     }
 
     // =====================================================
-    // INVALID RESOURCE ID / ARGUMENT - 400
+    // INVALID REQUEST - 400
     // =====================================================
 
     @ExceptionHandler(IllegalArgumentException.class)
@@ -199,6 +212,23 @@ public class GlobalExceptionHandler {
         return buildResponse(
                 HttpStatus.BAD_REQUEST,
                 "Invalid request",
+                request,
+                null
+        );
+    }
+
+    // =====================================================
+    // BUSINESS STATE CONFLICT - 409
+    // =====================================================
+
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<ApiError> handleIllegalState(
+            IllegalStateException exception,
+            HttpServletRequest request) {
+
+        return buildResponse(
+                HttpStatus.CONFLICT,
+                "Operation cannot be completed in the current state",
                 request,
                 null
         );
@@ -227,7 +257,7 @@ public class GlobalExceptionHandler {
     }
 
     // =====================================================
-    // UNEXPECTED ERRORS - 500
+    // UNEXPECTED SERVER ERRORS - 500
     // =====================================================
 
     @ExceptionHandler(Exception.class)
