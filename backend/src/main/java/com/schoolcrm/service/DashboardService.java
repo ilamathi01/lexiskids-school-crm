@@ -25,12 +25,11 @@ import java.time.ZoneId;
 public class DashboardService {
 
     private static final String DAYCARE = "DAYCARE";
-
     private static final String EXTRA_CURRICULAR =
-        "EXTRA_CURRICULAR";
+            "EXTRA_CURRICULAR";
 
     private static final ZoneId APP_ZONE =
-        ZoneId.of("Asia/Kolkata");
+            ZoneId.of("Asia/Kolkata");
 
     private final StudentRepository studentRepository;
     private final StaffRepository staffRepository;
@@ -41,14 +40,14 @@ public class DashboardService {
     private final ExpenseRepository expenseRepository;
 
     public DashboardService(
-        StudentRepository studentRepository,
-        StaffRepository staffRepository,
-        EnquiryRepository enquiryRepository,
-        AttendanceRepository attendanceRepository,
-        FeeRepository feeRepository,
-        FeePaymentRepository feePaymentRepository,
-        ExpenseRepository expenseRepository
-    ) {
+            StudentRepository studentRepository,
+            StaffRepository staffRepository,
+            EnquiryRepository enquiryRepository,
+            AttendanceRepository attendanceRepository,
+            FeeRepository feeRepository,
+            FeePaymentRepository feePaymentRepository,
+            ExpenseRepository expenseRepository) {
+
         this.studentRepository = studentRepository;
         this.staffRepository = staffRepository;
         this.enquiryRepository = enquiryRepository;
@@ -60,7 +59,6 @@ public class DashboardService {
 
     public DashboardSummaryDTO getDashboardSummary() {
 
-        // 1. Application date (India timezone)
         LocalDate today = LocalDate.now(APP_ZONE);
 
         YearMonth currentMonth = YearMonth.from(today);
@@ -68,130 +66,128 @@ public class DashboardService {
         LocalDate monthStart = currentMonth.atDay(1);
 
         LocalDate nextMonthStart =
-            currentMonth.plusMonths(1).atDay(1);
+                currentMonth.plusMonths(1).atDay(1);
 
         LocalDateTime startDateTime =
-            monthStart.atStartOfDay();
+                monthStart.atStartOfDay();
 
         LocalDateTime endDateTime =
-            nextMonthStart.atStartOfDay();
+                nextMonthStart.atStartOfDay();
 
-        // 2. Active students
+        // Active students
         Long totalStudents =
-            studentRepository.countByStatusIgnoreCase("Active");
+                studentRepository.countByStatusIgnoreCase("Active");
 
-        // 3. Total staff
+        // Total staff
         Long totalStaff =
-            staffRepository.count();
+                staffRepository.count();
 
-        // 4. Current month enquiries
+        // Monthly enquiries
         Long newEnquiries =
-            enquiryRepository.countMonthlyEnquiries(
-                monthStart,
-                nextMonthStart
-            );
+                enquiryRepository.countMonthlyEnquiries(
+                        monthStart,
+                        nextMonthStart
+                );
 
-        // 5. Current month admissions
+        // Monthly admissions
         Long totalAdmissions =
-            studentRepository.countAdmissions(
-                monthStart,
-                nextMonthStart
-            );
+                studentRepository.countAdmissions(
+                        monthStart,
+                        nextMonthStart
+                );
 
-        // 6. Total fee records
+        // Total fee records
         Long totalFeeRecords =
-            feeRepository.count();
+                feeRepository.count();
 
-        // 7. Total outstanding fees
+        // Pending fees
         BigDecimal pendingFees = defaultZero(
-            feeRepository.getTotalPendingFees()
+                feeRepository.getTotalPendingFees()
         );
 
-        // 8. All fee collections during current month
-        // Includes school, daycare and extra-curricular payments.
+        // All fee collections during current month
         BigDecimal feesCollected = defaultZero(
-            feePaymentRepository.getTotalCollection(
-                startDateTime,
-                endDateTime
-            )
+                feePaymentRepository.getTotalCollection(
+                        startDateTime,
+                        endDateTime
+                )
         );
 
-        // 9. Daycare collection (subset of feesCollected)
+        // Daycare collection
         BigDecimal daycareCollection = defaultZero(
-            feePaymentRepository.getCollectionByFeeType(
-                startDateTime,
-                endDateTime,
-                DAYCARE
-            )
+                feePaymentRepository.getCollectionByFeeType(
+                        startDateTime,
+                        endDateTime,
+                        DAYCARE
+                )
         );
 
-        // 10. Extra-curricular collection (subset of feesCollected)
+        // Extra-curricular collection
         BigDecimal extraCurricularCollection = defaultZero(
-            feePaymentRepository.getCollectionByFeeType(
-                startDateTime,
-                endDateTime,
-                EXTRA_CURRICULAR
-            )
+                feePaymentRepository.getCollectionByFeeType(
+                        startDateTime,
+                        endDateTime,
+                        EXTRA_CURRICULAR
+                )
         );
 
-        // 11. Total monthly income
-        // Do NOT add daycare and extra-curricular again.
+        // Avoid double-counting category collections.
         BigDecimal monthlyIncome = feesCollected;
 
-        // 12. Monthly expenses
+        // Monthly expenses
         BigDecimal monthlyExpenses = defaultZero(
-            expenseRepository.getTotalExpense(
-                monthStart,
-                nextMonthStart
-            )
+                expenseRepository.getTotalExpense(
+                        monthStart,
+                        nextMonthStart
+                )
         );
 
-        // 13. Net income
+        // Net income
         BigDecimal netIncome =
-            monthlyIncome.subtract(monthlyExpenses);
+                monthlyIncome.subtract(monthlyExpenses);
 
-        // 14. Today's present + late students
+        // Today's attendance
         Long todayPresent =
-            attendanceRepository.countTodayPresentOrLate(today);
+                attendanceRepository.countTodayPresentOrLate(today);
 
-        // 15. Today's attendance records
         Long totalAttendance =
-            attendanceRepository.countTodayAttendance(today);
+                attendanceRepository.countTodayAttendance(today);
 
-        // 16. Pending follow-ups
-        // Excludes completed and Lost enquiries.
+        // Pending follow-ups
         Long followUpsDue =
-            enquiryRepository.countOpenFollowUpsDue(today);
+                enquiryRepository.countOpenFollowUpsDue(today);
 
         return new DashboardSummaryDTO(
-            today,
-            totalStudents,
-            totalStaff,
-            defaultLong(newEnquiries),
-            defaultLong(totalAdmissions),
-            defaultLong(totalFeeRecords),
-            pendingFees,
-            feesCollected,
-            daycareCollection,
-            extraCurricularCollection,
-            monthlyIncome,
-            monthlyExpenses,
-            netIncome,
-            defaultLong(todayPresent),
-            defaultLong(totalAttendance),
-            defaultLong(followUpsDue)
+                today,
+                defaultLong(totalStudents),
+                defaultLong(totalStaff),
+                defaultLong(newEnquiries),
+                defaultLong(totalAdmissions),
+                defaultLong(totalFeeRecords),
+                pendingFees,
+                feesCollected,
+                daycareCollection,
+                extraCurricularCollection,
+                monthlyIncome,
+                monthlyExpenses,
+                netIncome,
+                defaultLong(todayPresent),
+                defaultLong(totalAttendance),
+                defaultLong(followUpsDue)
         );
     }
 
     private BigDecimal defaultZero(BigDecimal value) {
+
         return value == null
-            ? BigDecimal.ZERO
-            : value;
+                ? BigDecimal.ZERO
+                : value;
     }
 
     private Long defaultLong(Long value) {
+
         return value == null
-            ? 0L
-            : value;
+                ? 0L
+                : value;
     }
 }
