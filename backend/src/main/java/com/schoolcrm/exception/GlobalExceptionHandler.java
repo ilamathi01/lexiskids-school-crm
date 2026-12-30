@@ -1,155 +1,259 @@
 
 package com.schoolcrm.exception;
 
-import com.schoolcrm.service.StudentNotFoundException;
-import com.schoolcrm.service.ParentNotFoundException;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolationException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
+
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.AuthenticationException;
+
+import org.springframework.validation.FieldError;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.bind.MethodArgumentNotValidException;
-import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.web.server.ResponseStatusException;
 
-import java.util.Map;
-import java.util.HashMap;
+import org.springframework.web.servlet.NoHandlerFoundException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    private static final Logger logger =
+        LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    // STUDENT NOT FOUND
-    @ExceptionHandler(StudentNotFoundException.class)
-    public ResponseEntity<Map<String, String>> handleStudentNotFound(
-            StudentNotFoundException ex) {
+    // -------------------------------------------------
+    // VALIDATION ERRORS - 400
+    // -------------------------------------------------
 
-        return ResponseEntity
-                .status(HttpStatus.NOT_FOUND)
-                .body(Map.of("error", ex.getMessage()));
-    }
-
-    // PARENT NOT FOUND
-    @ExceptionHandler(ParentNotFoundException.class)
-    public ResponseEntity<Map<String, String>> handleParentNotFound(
-            ParentNotFoundException ex) {
-
-        return ResponseEntity
-                .status(HttpStatus.NOT_FOUND)
-                .body(Map.of("error", ex.getMessage()));
-    }
-
-    // STAFF NOT FOUND
-    @ExceptionHandler(StaffNotFoundException.class)
-    public ResponseEntity<Map<String, String>> handleStaffNotFound(
-            StaffNotFoundException ex) {
-
-        return ResponseEntity
-                .status(HttpStatus.NOT_FOUND)
-                .body(Map.of("error", ex.getMessage()));
-    }
-
-    @ExceptionHandler(StaffInUseException.class)
-    public ResponseEntity<Map<String, String>> handleStaffInUse(StaffInUseException ex) {
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", ex.getMessage()));
-    }
-
-    @ExceptionHandler(StudentInUseException.class)
-    public ResponseEntity<Map<String, String>> handleStudentInUse(StudentInUseException ex) {
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", ex.getMessage()));
-    }
-
-    @ExceptionHandler(PayslipConflictException.class)
-    public ResponseEntity<Map<String, String>> handlePayslipConflict(PayslipConflictException ex) {
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", ex.getMessage()));
-    }
-
-    // DUPLICATE EMAIL
-    @ExceptionHandler(DuplicateEmailException.class)
-    public ResponseEntity<Map<String, String>> handleDuplicateEmail(
-            DuplicateEmailException ex) {
-
-        return ResponseEntity
-                .status(HttpStatus.CONFLICT)
-                .body(Map.of("error", ex.getMessage()));
-    }
-
-    // VALIDATION ERRORS
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Map<String, Object>> handleValidation(
-            MethodArgumentNotValidException ex) {
+    public ResponseEntity<ApiError> handleValidationErrors(
+            MethodArgumentNotValidException exception,
+            HttpServletRequest request) {
 
-        Map<String, String> errors = new HashMap<>();
+        Map<String, String> errors = new LinkedHashMap<>();
 
-        ex.getBindingResult().getFieldErrors().forEach(error ->
-                errors.put(
-                        error.getField(),
-                        error.getDefaultMessage()
-                )
+        for (FieldError fieldError :
+                exception.getBindingResult().getFieldErrors()) {
+
+            errors.putIfAbsent(
+                fieldError.getField(),
+                fieldError.getDefaultMessage()
+            );
+        }
+
+        return buildResponse(
+            HttpStatus.BAD_REQUEST,
+            "Validation failed",
+            request,
+            errors
         );
-
-        Map<String, Object> response = new HashMap<>();
-        response.put("error", "Validation failed");
-        response.put("fields", errors);
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
 
-    // INVALID JSON
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ApiError> handleConstraintViolation(
+            ConstraintViolationException exception,
+            HttpServletRequest request) {
+
+        return buildResponse(
+            HttpStatus.BAD_REQUEST,
+            "Invalid request parameters",
+            request,
+            null
+        );
+    }
+
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<Map<String, String>> handleInvalidJson(
-            HttpMessageNotReadableException ex) {
+    public ResponseEntity<ApiError> handleInvalidRequestBody(
+            HttpMessageNotReadableException exception,
+            HttpServletRequest request) {
 
-        return ResponseEntity
-                .badRequest()
-                .body(Map.of("error", "Invalid request body"));
+        return buildResponse(
+            HttpStatus.BAD_REQUEST,
+            "Invalid request body",
+            request,
+            null
+        );
     }
 
-    // BAD REQUEST
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Map<String, String>> handleBadRequest(
-            IllegalArgumentException ex) {
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ApiError> handleMissingParameter(
+            MissingServletRequestParameterException exception,
+            HttpServletRequest request) {
 
-        return ResponseEntity
-                .badRequest()
-                .body(Map.of("error", "Invalid request"));
+        return buildResponse(
+            HttpStatus.BAD_REQUEST,
+            "Required request parameter is missing",
+            request,
+            null
+        );
     }
 
-    // Explicit HTTP statuses thrown by services (e.g. 404 not found, 409 conflict)
-    // must keep their status and message instead of falling through to the 500 handler.
-    @ExceptionHandler(ResponseStatusException.class)
-    public ResponseEntity<Map<String, String>> handleResponseStatus(
-            ResponseStatusException ex) {
+    // -------------------------------------------------
+    // AUTHENTICATION - 401
+    // -------------------------------------------------
 
-        String message = ex.getReason() != null
-                ? ex.getReason()
-                : HttpStatus.valueOf(ex.getStatusCode().value()).getReasonPhrase();
+    @ExceptionHandler({
+        BadCredentialsException.class,
+        AuthenticationException.class
+    })
+    public ResponseEntity<ApiError> handleAuthenticationException(
+            Exception exception,
+            HttpServletRequest request) {
 
-        return ResponseEntity
-                .status(ex.getStatusCode())
-                .body(Map.of("error", message));
+        return buildResponse(
+            HttpStatus.UNAUTHORIZED,
+            "Authentication failed",
+            request,
+            null
+        );
     }
+
+    // -------------------------------------------------
+    // AUTHORIZATION - 403
+    // -------------------------------------------------
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiError> handleAccessDenied(
+            AccessDeniedException exception,
+            HttpServletRequest request) {
+
+        return buildResponse(
+            HttpStatus.FORBIDDEN,
+            "Access denied",
+            request,
+            null
+        );
+    }
+
+    // -------------------------------------------------
+    // RESOURCE NOT FOUND - 404
+    // -------------------------------------------------
+
+    @ExceptionHandler(NoHandlerFoundException.class)
+    public ResponseEntity<ApiError> handleNotFound(
+            NoHandlerFoundException exception,
+            HttpServletRequest request) {
+
+        return buildResponse(
+            HttpStatus.NOT_FOUND,
+            "Resource not found",
+            request,
+            null
+        );
+    }
+
+    // -------------------------------------------------
+    // METHOD NOT ALLOWED - 405
+    // -------------------------------------------------
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiError> handleMethodNotAllowed(
+            HttpRequestMethodNotSupportedException exception,
+            HttpServletRequest request) {
+
+        return buildResponse(
+            HttpStatus.METHOD_NOT_ALLOWED,
+            "HTTP method not supported",
+            request,
+            null
+        );
+    }
+
+    // -------------------------------------------------
+    // DUPLICATE / DATABASE CONFLICT - 409
+    // -------------------------------------------------
 
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<Map<String, String>> handleDataIntegrity(DataIntegrityViolationException ex) {
-        log.warn("Database constraint rejected a request", ex);
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(Map.of("error", "The record conflicts with existing data. Refresh and try again."));
+    public ResponseEntity<ApiError> handleDataIntegrityViolation(
+            DataIntegrityViolationException exception,
+            HttpServletRequest request) {
+
+        logger.warn(
+            "Database integrity violation on path: {}",
+            request.getRequestURI()
+        );
+
+        return buildResponse(
+            HttpStatus.CONFLICT,
+            "Request conflicts with existing data",
+            request,
+            null
+        );
     }
 
-    // GENERAL EXCEPTION
-    @ExceptionHandler(Exception.class)
-    public ResponseEntity<Map<String, String>> handleGeneralException(
-            Exception ex) {
+    // -------------------------------------------------
+    // UNEXPECTED ERRORS - 500
+    // -------------------------------------------------
 
-        // Do not expose internal exception details to clients; log them server-side.
-        log.error("Unhandled exception", ex);
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiError> handleUnexpectedException(
+            Exception exception,
+            HttpServletRequest request) {
+
+        logger.error(
+            "Unexpected server error on path: {}",
+            request.getRequestURI(),
+            exception
+        );
+
+        return buildResponse(
+            HttpStatus.INTERNAL_SERVER_ERROR,
+            "An unexpected error occurred",
+            request,
+            null
+        );
+    }
+
+    // -------------------------------------------------
+    // COMMON RESPONSE BUILDER
+    // -------------------------------------------------
+
+    private ResponseEntity<ApiError> buildResponse(
+            HttpStatus status,
+            String message,
+            HttpServletRequest request,
+            Map<String, String> validationErrors) {
+
+        ApiError error = new ApiError(
+            Instant.now(),
+            status.value(),
+            status.getReasonPhrase(),
+            message,
+            request.getRequestURI(),
+            validationErrors
+        );
 
         return ResponseEntity
-                .status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(Map.of("error", "Internal server error"));
+            .status(status)
+            .body(error);
+    }
+
+    // -------------------------------------------------
+    // API ERROR RESPONSE
+    // -------------------------------------------------
+
+    public record ApiError(
+        Instant timestamp,
+        int status,
+        String error,
+        String message,
+        String path,
+        Map<String, String> validationErrors
+    ) {
     }
 }
