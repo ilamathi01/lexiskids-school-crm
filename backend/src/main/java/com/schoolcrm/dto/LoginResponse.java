@@ -1,32 +1,26 @@
 
 package com.schoolcrm.dto;
 
-public class LoginResponse {
+import com.fasterxml.jackson.annotation.JsonProperty;
 
-    private String token;
-    private String username;
-    private String role;
-    private String tokenType = "Bearer";
+public record LoginResponse(
 
-    public LoginResponse(String token, String username, String role) {
-        this.token = token;
-        this.username = username;
-        this.role = role;
-    }
+        String token,
 
-    public String getToken() {
-        return token;
-    }
+        String username,
 
-    public String getUsername() {
-        return username;
-    }
+        String role,
 
-    public String getRole() {
-        return role;
-    }
+        @JsonProperty("tokenType")
+        String tokenType
 
-    public String getTokenType() {
-        return tokenType;
+) {
+
+    public LoginResponse(
+            String token,
+            String username,
+            String role
+    ) {
+        this(token, username, role, "Bearer");
     }
 }
