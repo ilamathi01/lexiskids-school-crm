@@ -34,6 +34,9 @@ public class AuthService {
 
     private static final String KEY_ID = "school-crm-hs256";
 
+    private static final List<String> ALLOWED_ROLES =
+            List.of("ADMIN", "TEACHER", "OFFICE");
+
     private final AuthUserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtEncoder jwtEncoder;
@@ -92,9 +95,7 @@ public class AuthService {
         String role = user.getRole();
 
         if (!StringUtils.hasText(role)
-                || (!"ADMIN".equals(role)
-                && !"TEACHER".equals(role)
-                && !"OFFICE".equals(role))) {
+                || !ALLOWED_ROLES.contains(role)) {
 
             throw new BadCredentialsException(
                     "Invalid username or password");
@@ -108,7 +109,6 @@ public class AuthService {
                 .issuedAt(now)
                 .expiresAt(now.plusMillis(expirationMs))
                 .claim("roles", List.of(role))
-                .claim("login_type", "NORMAL")
                 .build();
 
         JwsHeader header = JwsHeader
@@ -120,7 +120,7 @@ public class AuthService {
                 .encode(JwtEncoderParameters.from(header, claims))
                 .getTokenValue();
 
-        logger.info("Normal authentication successful.");
+        logger.info("User authentication successful.");
 
         return new LoginResponse(
                 token,
@@ -167,39 +167,53 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listUsers() {
+
         return userRepository.findAll().stream()
                 .map(user -> Map.<String, Object>of(
                         "id", user.getId(),
                         "username", user.getUsername(),
-                        "fullName", user.getFullName() == null ? "" : user.getFullName(),
+                        "fullName", user.getFullName() == null
+                                ? ""
+                                : user.getFullName(),
                         "role", user.getRole(),
                         "active", user.isActive()))
                 .toList();
     }
 
     @Transactional
-    public String updateUserRole(Long userId, String role, String updatedBy) {
+    public String updateUserRole(
+            Long userId,
+            String role,
+            String updatedBy) {
+
         if (!StringUtils.hasText(updatedBy)) {
-            throw new AccessDeniedException("Administrator identity is required");
+            throw new AccessDeniedException(
+                    "Administrator identity is required");
         }
+
         String normalizedRole = role == null
                 ? ""
                 : role.trim().toUpperCase(Locale.ROOT);
-        if (!"ADMIN".equals(normalizedRole)
-                && !"TEACHER".equals(normalizedRole)
-                && !"OFFICE".equals(normalizedRole)) {
-            throw new IllegalArgumentException("Role must be ADMIN, TEACHER or OFFICE");
+
+        if (!ALLOWED_ROLES.contains(normalizedRole)) {
+            throw new IllegalArgumentException(
+                    "Role must be ADMIN, TEACHER or OFFICE");
         }
 
         AuthUser user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+                .orElseThrow(() ->
+                        new IllegalArgumentException("User not found"));
+
         if (user.getUsername().equalsIgnoreCase(updatedBy.trim())) {
-            throw new AccessDeniedException("An administrator cannot change their own role");
+            throw new AccessDeniedException(
+                    "An administrator cannot change their own role");
         }
 
         user.setRole(normalizedRole);
         userRepository.save(user);
+
         logger.info("User role updated by an administrator.");
+
         return "User role updated successfully";
     }
 }
