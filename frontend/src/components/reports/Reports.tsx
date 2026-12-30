@@ -465,6 +465,23 @@ export function ReportsModule() {
     return () => { controller.abort(); void reader?.cancel(); };
   }, [canViewFinancialReports, queryClient]);
 
+  useEffect(() => {
+    const refreshFinancialReports = () => {
+      void queryClient.invalidateQueries({ queryKey: ["reports"] });
+    };
+
+    const events = ["lexis-fees-updated", "lexis-expenses-updated"];
+    events.forEach((eventName) => {
+      window.addEventListener(eventName, refreshFinancialReports);
+    });
+
+    return () => {
+      events.forEach((eventName) => {
+        window.removeEventListener(eventName, refreshFinancialReports);
+      });
+    };
+  }, [queryClient]);
+
   const { startDate, endDate } = useMemo(
     () => reportQueryRange(period),
     [period],
