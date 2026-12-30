@@ -1,15 +1,14 @@
-
 package com.schoolcrm.service;
 
 import com.schoolcrm.dto.DashboardSummaryDTO;
-
-import com.schoolcrm.repository.StudentRepository;
-import com.schoolcrm.repository.StaffRepository;
-import com.schoolcrm.repository.EnquiryRepository;
 import com.schoolcrm.repository.AttendanceRepository;
-import com.schoolcrm.repository.FeeRepository;
-import com.schoolcrm.repository.FeePaymentRepository;
+import com.schoolcrm.repository.EnquiryRepository;
 import com.schoolcrm.repository.ExpenseRepository;
+import com.schoolcrm.repository.FeePaymentReceiptRepository;
+import com.schoolcrm.repository.FeeRepository;
+import com.schoolcrm.repository.ServicePaymentRepository;
+import com.schoolcrm.repository.StaffRepository;
+import com.schoolcrm.repository.StudentRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,172 +24,125 @@ import java.time.ZoneId;
 public class DashboardService {
 
     private static final String DAYCARE = "DAYCARE";
-
-    private static final String EXTRA_CURRICULAR =
-        "EXTRA_CURRICULAR";
-
-    private static final ZoneId APP_ZONE =
-        ZoneId.of("Asia/Kolkata");
+    private static final String EXTRA_CURRICULAR = "EXTRA_CURRICULAR";
+    private static final ZoneId APP_ZONE = ZoneId.of("Asia/Kolkata");
 
     private final StudentRepository studentRepository;
     private final StaffRepository staffRepository;
     private final EnquiryRepository enquiryRepository;
     private final AttendanceRepository attendanceRepository;
     private final FeeRepository feeRepository;
-    private final FeePaymentRepository feePaymentRepository;
+    private final FeePaymentReceiptRepository feePaymentReceiptRepository;
+    private final ServicePaymentRepository servicePaymentRepository;
     private final ExpenseRepository expenseRepository;
 
     public DashboardService(
-        StudentRepository studentRepository,
-        StaffRepository staffRepository,
-        EnquiryRepository enquiryRepository,
-        AttendanceRepository attendanceRepository,
-        FeeRepository feeRepository,
-        FeePaymentRepository feePaymentRepository,
-        ExpenseRepository expenseRepository
+            StudentRepository studentRepository,
+            StaffRepository staffRepository,
+            EnquiryRepository enquiryRepository,
+            AttendanceRepository attendanceRepository,
+            FeeRepository feeRepository,
+            FeePaymentReceiptRepository feePaymentReceiptRepository,
+            ServicePaymentRepository servicePaymentRepository,
+            ExpenseRepository expenseRepository
     ) {
         this.studentRepository = studentRepository;
         this.staffRepository = staffRepository;
         this.enquiryRepository = enquiryRepository;
         this.attendanceRepository = attendanceRepository;
         this.feeRepository = feeRepository;
-        this.feePaymentRepository = feePaymentRepository;
+        this.feePaymentReceiptRepository = feePaymentReceiptRepository;
+        this.servicePaymentRepository = servicePaymentRepository;
         this.expenseRepository = expenseRepository;
     }
 
     public DashboardSummaryDTO getDashboardSummary() {
-
-        // 1. Application date (India timezone)
         LocalDate today = LocalDate.now(APP_ZONE);
-
         YearMonth currentMonth = YearMonth.from(today);
 
         LocalDate monthStart = currentMonth.atDay(1);
+        LocalDate nextMonthStart = currentMonth.plusMonths(1).atDay(1);
 
-        LocalDate nextMonthStart =
-            currentMonth.plusMonths(1).atDay(1);
+        LocalDateTime startDateTime = monthStart.atStartOfDay();
+        LocalDateTime endDateTime = nextMonthStart.atStartOfDay();
 
-        LocalDateTime startDateTime =
-            monthStart.atStartOfDay();
-
-        LocalDateTime endDateTime =
-            nextMonthStart.atStartOfDay();
-
-        // 2. Active students
         Long totalStudents =
-            studentRepository.countByStatusIgnoreCase("Active");
+                studentRepository.countByStatusIgnoreCase("Active");
+        Long totalStaff = staffRepository.count();
 
-        // 3. Total staff
-        Long totalStaff =
-            staffRepository.count();
+        Long newEnquiries = enquiryRepository.countMonthlyEnquiries(
+                monthStart, nextMonthStart);
+        Long totalAdmissions = studentRepository.countAdmissions(
+                monthStart, nextMonthStart);
 
-        // 4. Current month enquiries
-        Long newEnquiries =
-            enquiryRepository.countMonthlyEnquiries(
-                monthStart,
-                nextMonthStart
-            );
-
-        // 5. Current month admissions
-        Long totalAdmissions =
-            studentRepository.countAdmissions(
-                monthStart,
-                nextMonthStart
-            );
-
-        // 6. Total fee records
-        Long totalFeeRecords =
-            feeRepository.count();
-
-        // 7. Total outstanding fees
+        Long totalFeeRecords = feeRepository.count();
         BigDecimal pendingFees = defaultZero(
-            feeRepository.getTotalPendingFees()
-        );
+                feeRepository.getTotalPendingFees());
 
-        // 8. All fee collections during current month
-        // Includes school, daycare and extra-curricular payments.
+        // The production Fees screen records payments in
+        // CRM_FEE_PAYMENT_RECEIPTS, not the legacy CRM_FEE_PAYMENTS table.
         BigDecimal feesCollected = defaultZero(
-            feePaymentRepository.getTotalCollection(
-                startDateTime,
-                endDateTime
-            )
-        );
+                feePaymentReceiptRepository.getTotalCollection(
+                        startDateTime, endDateTime));
 
-        // 9. Daycare collection
+        // Daycare and extra-curricular payments are stored in
+        // CRM_SERVICE_PAYMENTS.
         BigDecimal daycareCollection = defaultZero(
-            feePaymentRepository.getCollectionByFeeType(
-                startDateTime,
-                endDateTime,
-                DAYCARE
-            )
-        );
+                servicePaymentRepository.getTotalCollectionByServiceType(
+                        DAYCARE, startDateTime, endDateTime));
 
-        // 10. Extra-curricular collection
         BigDecimal extraCurricularCollection = defaultZero(
-            feePaymentRepository.getCollectionByFeeType(
-                startDateTime,
-                endDateTime,
-                EXTRA_CURRICULAR
-            )
-        );
+                servicePaymentRepository.getTotalCollectionByServiceType(
+                        EXTRA_CURRICULAR, startDateTime, endDateTime));
 
-        // 11. Total monthly income
-        // Do NOT add daycare and extra-curricular again.
-        BigDecimal monthlyIncome = feesCollected;
+        // Only the school's share is school income. The provider's share
+        // must not inflate the school's net income.
+        BigDecimal extraCurricularSchoolShare = defaultZero(
+                servicePaymentRepository.getSchoolShareCollectionByServiceType(
+                        EXTRA_CURRICULAR, startDateTime, endDateTime));
 
-        // 12. Monthly expenses
+        BigDecimal monthlyIncome = feesCollected
+                .add(daycareCollection)
+                .add(extraCurricularSchoolShare);
+
         BigDecimal monthlyExpenses = defaultZero(
-            expenseRepository.getTotalExpense(
-                monthStart,
-                nextMonthStart
-            )
-        );
+                expenseRepository.getTotalExpense(
+                        monthStart, nextMonthStart));
 
-        // 13. Net income
-        BigDecimal netIncome =
-            monthlyIncome.subtract(monthlyExpenses);
+        BigDecimal netIncome = monthlyIncome.subtract(monthlyExpenses);
 
-        // 14. Today's present + late students
         Long todayPresent =
-            attendanceRepository.countTodayPresentOrLate(today);
-
-        // 15. Today's attendance records
+                attendanceRepository.countTodayPresentOrLate(today);
         Long totalAttendance =
-            attendanceRepository.countTodayAttendance(today);
-
-        // 16. Pending follow-ups
+                attendanceRepository.countTodayAttendance(today);
         Long followUpsDue =
-            enquiryRepository.countOpenFollowUpsDue(today);
+                enquiryRepository.countOpenFollowUpsDue(today);
 
         return new DashboardSummaryDTO(
-            today,
-            totalStudents,
-            totalStaff,
-            defaultLong(newEnquiries),
-            defaultLong(totalAdmissions),
-            defaultLong(totalFeeRecords),
-            pendingFees,
-            feesCollected,
-            daycareCollection,
-            extraCurricularCollection,
-            monthlyIncome,
-            monthlyExpenses,
-            netIncome,
-            defaultLong(todayPresent),
-            defaultLong(totalAttendance),
-            defaultLong(followUpsDue)
+                today,
+                defaultLong(totalStudents),
+                defaultLong(totalStaff),
+                defaultLong(newEnquiries),
+                defaultLong(totalAdmissions),
+                defaultLong(totalFeeRecords),
+                pendingFees,
+                feesCollected,
+                daycareCollection,
+                extraCurricularCollection,
+                monthlyIncome,
+                monthlyExpenses,
+                netIncome,
+                defaultLong(todayPresent),
+                defaultLong(totalAttendance),
+                defaultLong(followUpsDue)
         );
     }
 
     private BigDecimal defaultZero(BigDecimal value) {
-        return value == null
-            ? BigDecimal.ZERO
-            : value;
+        return value == null ? BigDecimal.ZERO : value;
     }
 
     private Long defaultLong(Long value) {
-        return value == null
-            ? 0L
-            : value;
+        return value == null ? 0L : value;
     }
 }
