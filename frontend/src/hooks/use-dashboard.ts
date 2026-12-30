@@ -18,14 +18,15 @@ import {
 
 import { deviceDate } from "@/lib/calendar-events";
 
-// Local events are only relevant to demo mode.
 const EXPENSES_UPDATED_EVENT = "lexis-expenses-updated";
-
-export const BACKEND_DATA_UPDATED_EVENT =
-  "lexikids-backend-data-updated";
 
 const LIVE_REFETCH_INTERVAL = 30_000;
 const DEMO_REFETCH_INTERVAL = 30_000;
+
+const DASHBOARD_EVENTS_ENDPOINT = "/api/dashboard/events";
+
+export const BACKEND_DATA_UPDATED_EVENT =
+  "lexikids-backend-data-updated";
 
 export function useDashboard(
   enabled: boolean,
@@ -89,6 +90,7 @@ export function useDashboard(
     previousOwner.current = owner;
   }, [client, owner]);
 
+  // DEMO QUERY CONFIGURATION
   const demoOptions = {
     enabled: enabled && demo,
     staleTime: 0,
@@ -145,6 +147,15 @@ export function useDashboard(
       fetchModuleSummary(today, signal, owner!),
   });
 
+  // REFRESH ALL LIVE DASHBOARD QUERIES
+  const refreshLive = () => {
+    if (!owner) return;
+
+    void client.invalidateQueries({
+      queryKey: ["dashboard-live", owner],
+    });
+  };
+
   // DEMO MODE REFRESH
   useEffect(() => {
     if (!enabled || !demo) return;
@@ -173,15 +184,9 @@ export function useDashboard(
     };
   }, [client, enabled, demo]);
 
-  // PRODUCTION BACKEND REFRESH
+  // LOCAL BACKEND UPDATE EVENT
   useEffect(() => {
     if (!liveEnabled || !owner) return;
-
-    const refreshLive = () => {
-      void client.invalidateQueries({
-        queryKey: ["dashboard-live", owner],
-      });
-    };
 
     window.addEventListener(
       BACKEND_DATA_UPDATED_EVENT,
@@ -224,7 +229,7 @@ export function useDashboard(
       while (!controller.signal.aborted) {
         try {
           const response = await apiFetch(
-            "/api/reports/events",
+            DASHBOARD_EVENTS_ENDPOINT,
             {
               method: "GET",
               headers: {
@@ -274,9 +279,7 @@ export function useDashboard(
                 );
 
               if (isUpdated) {
-                void client.invalidateQueries({
-                  queryKey: ["dashboard-live", owner],
-                });
+                refreshLive();
               }
             }
           }
