@@ -1,6 +1,8 @@
 
 package com.schoolcrm.entity;
 
+import java.util.Locale;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -59,8 +61,8 @@ public class AuthUser {
             String passwordHash,
             String role,
             boolean active,
-            String fullName
-    ) {
+            String fullName) {
+
         this.username = username;
         this.passwordHash = passwordHash;
         this.role = role;
@@ -73,11 +75,13 @@ public class AuthUser {
     private void normalizeFields() {
 
         if (username != null) {
-            username = username.trim().toLowerCase(java.util.Locale.ROOT);
+            username = username.trim()
+                    .toLowerCase(Locale.ROOT);
         }
 
         if (role != null) {
-            role = role.trim().toUpperCase(java.util.Locale.ROOT);
+            role = role.trim()
+                    .toUpperCase(Locale.ROOT);
         }
 
         if (fullName != null) {
