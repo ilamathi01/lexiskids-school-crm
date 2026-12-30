@@ -6,36 +6,70 @@ import java.time.LocalDate;
 
 public record DashboardSummaryDTO(
 
-    LocalDate date,
+        LocalDate date,
 
-    Long totalStudents,
+        Long totalStudents,
 
-    Long totalStaff,
+        Long totalStaff,
 
-    Long newEnquiries,
+        Long newEnquiries,
 
-    Long totalAdmissions,
+        Long totalAdmissions,
 
-    Long totalFeeRecords,
+        Long totalFeeRecords,
 
-    BigDecimal pendingFees,
+        BigDecimal pendingFees,
 
-    BigDecimal feesCollected,
+        BigDecimal feesCollected,
 
-    BigDecimal daycareCollection,
+        BigDecimal daycareCollection,
 
-    BigDecimal extraCurricularCollection,
+        BigDecimal extraCurricularCollection,
 
-    BigDecimal monthlyIncome,
+        BigDecimal monthlyIncome,
 
-    BigDecimal monthlyExpenses,
+        BigDecimal monthlyExpenses,
 
-    BigDecimal netIncome,
+        BigDecimal netIncome,
 
-    Long todayPresent,
+        Long todayPresent,
 
-    Long totalAttendance,
+        Long totalAttendance,
 
-    Long followUpsDue
+        Long followUpsDue
 
-) {}
+) {
+
+    public DashboardSummaryDTO {
+
+        pendingFees = zeroIfNull(pendingFees);
+        feesCollected = zeroIfNull(feesCollected);
+
+        daycareCollection = zeroIfNull(daycareCollection);
+
+        extraCurricularCollection =
+                zeroIfNull(extraCurricularCollection);
+
+        monthlyIncome = zeroIfNull(monthlyIncome);
+        monthlyExpenses = zeroIfNull(monthlyExpenses);
+        netIncome = zeroIfNull(netIncome);
+
+        totalStudents = longIfNull(totalStudents);
+        totalStaff = longIfNull(totalStaff);
+        newEnquiries = longIfNull(newEnquiries);
+        totalAdmissions = longIfNull(totalAdmissions);
+        totalFeeRecords = longIfNull(totalFeeRecords);
+
+        todayPresent = longIfNull(todayPresent);
+        totalAttendance = longIfNull(totalAttendance);
+        followUpsDue = longIfNull(followUpsDue);
+    }
+
+    private static BigDecimal zeroIfNull(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
+    }
+
+    private static Long longIfNull(Long value) {
+        return value == null ? 0L : value;
+    }
+}
