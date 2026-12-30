@@ -2,11 +2,31 @@ package com.schoolcrm.repository;
 
 import com.schoolcrm.entity.FeePaymentReceipt;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
-public interface FeePaymentReceiptRepository extends JpaRepository<FeePaymentReceipt, Long> {
+public interface FeePaymentReceiptRepository
+        extends JpaRepository<FeePaymentReceipt, Long> {
+
     List<FeePaymentReceipt> findByFeeIdOrderByPaymentDateDescIdDesc(Long feeId);
+
     Optional<FeePaymentReceipt> findByReceiptNumber(String receiptNumber);
+
     boolean existsByFeeId(Long feeId);
+
+    @Query("""
+        SELECT COALESCE(SUM(r.amount), 0)
+        FROM FeePaymentReceipt r
+        WHERE r.paymentDate >= :startDate
+          AND r.paymentDate < :endDate
+    """)
+    BigDecimal getTotalCollection(
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate
+    );
 }
