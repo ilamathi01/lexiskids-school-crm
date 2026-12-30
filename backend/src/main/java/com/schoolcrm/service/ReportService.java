@@ -4,14 +4,14 @@ package com.schoolcrm.service;
 import com.schoolcrm.entity.Attendance;
 import com.schoolcrm.entity.Expense;
 import com.schoolcrm.entity.Fee;
-import com.schoolcrm.entity.FeePayment;
+import com.schoolcrm.entity.FeePaymentReceipt;
 import com.schoolcrm.entity.Salary;
 import com.schoolcrm.entity.Student;
 import com.schoolcrm.entity.Enquiry;
 
 import com.schoolcrm.repository.AttendanceRepository;
 import com.schoolcrm.repository.ExpenseRepository;
-import com.schoolcrm.repository.FeePaymentRepository;
+import com.schoolcrm.repository.FeePaymentReceiptRepository;
 import com.schoolcrm.repository.FeeRepository;
 import com.schoolcrm.repository.SalaryRepository;
 import com.schoolcrm.repository.StudentRepository;
@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -41,7 +42,7 @@ public class ReportService {
 
     private final AttendanceRepository attendanceRepository;
     private final FeeRepository feeRepository;
-    private final FeePaymentRepository feePaymentRepository;
+    private final FeePaymentReceiptRepository feePaymentReceiptRepository;
     private final ExpenseRepository expenseRepository;
     private final SalaryRepository salaryRepository;
     private final StudentRepository studentRepository;
@@ -52,7 +53,7 @@ public class ReportService {
     public ReportService(
             AttendanceRepository attendanceRepository,
             FeeRepository feeRepository,
-            FeePaymentRepository feePaymentRepository,
+            FeePaymentReceiptRepository feePaymentReceiptRepository,
             ExpenseRepository expenseRepository,
             SalaryRepository salaryRepository,
             StudentRepository studentRepository,
@@ -62,7 +63,7 @@ public class ReportService {
     ) {
         this.attendanceRepository = attendanceRepository;
         this.feeRepository = feeRepository;
-        this.feePaymentRepository = feePaymentRepository;
+        this.feePaymentReceiptRepository = feePaymentReceiptRepository;
         this.expenseRepository = expenseRepository;
         this.salaryRepository = salaryRepository;
         this.studentRepository = studentRepository;
@@ -155,29 +156,41 @@ public class ReportService {
             LocalDate startDate,
             LocalDate endDate
     ) {
-
         validateDates(startDate, endDate);
 
-        List<FeePayment> payments =
-                feePaymentRepository
-                        .findByPaymentDateGreaterThanEqualAndPaymentDateLessThan(
+        List<FeePaymentReceipt> receipts =
+                feePaymentReceiptRepository
+                        .findByPaymentDateGreaterThanEqualAndPaymentDateLessThanOrderByPaymentDateDesc(
                                 startDate.atStartOfDay(),
                                 endDate.plusDays(1).atStartOfDay()
                         );
 
-        BigDecimal totalCollection = payments.stream()
-                .map(FeePayment::getAmount)
+        BigDecimal totalCollection = receipts.stream()
+                .map(FeePaymentReceipt::getAmount)
                 .filter(Objects::nonNull)
                 .reduce(ZERO, BigDecimal::add);
 
-        Map<String, Object> report = new LinkedHashMap<>();
+        List<Map<String, Object>> paymentRows = receipts.stream().map(receipt -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", receipt.getId());
+            row.put("feeId", receipt.getFeeId());
+            row.put("feeStructureId", receipt.getFeeId());
+            row.put("studentId", receipt.getStudentId());
+            row.put("amount", receipt.getAmount());
+            row.put("paymentDate", receipt.getPaymentDate());
+            row.put("paymentMethod", receipt.getPaymentMethod());
+            row.put("receiptNumber", receipt.getReceiptNumber());
+            row.put("transactionReference", receipt.getReceiptNumber());
+            row.put("notes", receipt.getNotes());
+            return row;
+        }).toList();
 
+        Map<String, Object> report = new LinkedHashMap<>();
         report.put("startDate", startDate);
         report.put("endDate", endDate);
-        report.put("paymentCount", payments.size());
+        report.put("paymentCount", receipts.size());
         report.put("totalCollection", totalCollection);
-        report.put("payments", payments);
-
+        report.put("payments", paymentRows);
         return report;
     }
 
@@ -348,39 +361,60 @@ public class ReportService {
             LocalDate startDate,
             LocalDate endDate
     ) {
-
         validateDates(startDate, endDate);
 
-        // Inclusive date range:
-        // startDate 00:00 <= paymentDate < day after endDate 00:00
-        BigDecimal feeIncome = feePaymentRepository.getTotalCollection(
-                startDate.atStartOfDay(), endDate.plusDays(1).atStartOfDay());
-        BigDecimal serviceIncome = servicePaymentRepository
-                .findByPaymentDateGreaterThanEqualAndPaymentDateLessThan(
-                        startDate.atStartOfDay(), endDate.plusDays(1).atStartOfDay())
-                .stream().map(ServicePayment::getAmount).filter(Objects::nonNull)
-                .reduce(ZERO, BigDecimal::add);
-        BigDecimal income = (feeIncome == null ? ZERO : feeIncome).add(serviceIncome);
+        LocalDateTime start = startDate.atStartOfDay();
+        LocalDateTime end = endDate.plusDays(1).atStartOfDay();
 
-        // ExpenseRepository uses an exclusive end date.
-        BigDecimal expenses =
-                expenseRepository.getTotalExpense(
-                        startDate,
-                        endDate.plusDays(1)
-                );
+        BigDecimal schoolFeeIncome = feePaymentReceiptRepository.getTotalCollection(start, end);
+        schoolFeeIncome = schoolFeeIncome == null ? ZERO : schoolFeeIncome;
 
+        List<ServicePayment> servicePayments =
+                servicePaymentRepository.findByPaymentDateGreaterThanEqualAndPaymentDateLessThan(
+                        start, end);
+
+        BigDecimal daycareIncome = ZERO;
+        BigDecimal extraCurricularGross = ZERO;
+        BigDecimal extraCurricularSchoolShare = ZERO;
+        BigDecimal extraCurricularProviderShare = ZERO;
+
+        for (ServicePayment payment : servicePayments) {
+            BigDecimal amount = payment.getAmount() == null ? ZERO : payment.getAmount();
+            String type = payment.getServiceType() == null
+                    ? "" : payment.getServiceType().trim().toUpperCase(Locale.ROOT);
+
+            if ("DAYCARE".equals(type)) {
+                daycareIncome = daycareIncome.add(amount);
+            } else if ("EXTRA_CURRICULAR".equals(type)) {
+                BigDecimal schoolPercent = payment.getSchoolSharePercent() == null
+                        ? ZERO : payment.getSchoolSharePercent();
+                BigDecimal schoolShare = amount.multiply(schoolPercent)
+                        .divide(new BigDecimal("100"), 2, java.math.RoundingMode.HALF_UP);
+                extraCurricularGross = extraCurricularGross.add(amount);
+                extraCurricularSchoolShare = extraCurricularSchoolShare.add(schoolShare);
+                extraCurricularProviderShare = extraCurricularProviderShare.add(amount.subtract(schoolShare));
+            }
+        }
+
+        BigDecimal income = schoolFeeIncome
+                .add(daycareIncome)
+                .add(extraCurricularSchoolShare);
+
+        BigDecimal expenses = expenseRepository.getTotalExpense(
+                startDate, endDate.plusDays(1));
         expenses = expenses == null ? ZERO : expenses;
 
-        BigDecimal netIncome = income.subtract(expenses);
-
         Map<String, Object> report = new LinkedHashMap<>();
-
         report.put("startDate", startDate);
         report.put("endDate", endDate);
+        report.put("schoolFeeIncome", schoolFeeIncome);
+        report.put("daycareIncome", daycareIncome);
+        report.put("extraCurricularGross", extraCurricularGross);
+        report.put("extraCurricularSchoolShare", extraCurricularSchoolShare);
+        report.put("extraCurricularProviderShare", extraCurricularProviderShare);
         report.put("income", income);
         report.put("expenses", expenses);
-        report.put("netIncome", netIncome);
-
+        report.put("netIncome", income.subtract(expenses));
         return report;
     }
 
