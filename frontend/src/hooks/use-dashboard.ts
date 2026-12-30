@@ -13,6 +13,7 @@ import {
 import {
   AUTH_CHANGED_EVENT,
   getSessionOwner,
+  apiFetch,
 } from "@/lib/session";
 
 import { deviceDate } from "@/lib/calendar-events";
@@ -20,7 +21,6 @@ import { deviceDate } from "@/lib/calendar-events";
 // Local events are only relevant to demo mode.
 const EXPENSES_UPDATED_EVENT = "lexis-expenses-updated";
 
-// Dispatch this event after a successful backend mutation.
 export const BACKEND_DATA_UPDATED_EVENT =
   "lexikids-backend-data-updated";
 
@@ -41,10 +41,7 @@ export function useDashboard(
 
   const previousOwner = useRef<string | null>(owner);
 
-  // --------------------------------------------------
   // DATE SYNCHRONIZATION
-  // --------------------------------------------------
-
   useEffect(() => {
     const timer = window.setInterval(() => {
       const currentDate = deviceDate();
@@ -57,10 +54,7 @@ export function useDashboard(
     return () => window.clearInterval(timer);
   }, []);
 
-  // --------------------------------------------------
   // AUTHENTICATION SYNCHRONIZATION
-  // --------------------------------------------------
-
   useEffect(() => {
     if (!enabled || demo) {
       setOwner(null);
@@ -74,26 +68,15 @@ export function useDashboard(
     syncOwner();
 
     window.addEventListener("storage", syncOwner);
-
-    window.addEventListener(
-      AUTH_CHANGED_EVENT,
-      syncOwner,
-    );
+    window.addEventListener(AUTH_CHANGED_EVENT, syncOwner);
 
     return () => {
       window.removeEventListener("storage", syncOwner);
-
-      window.removeEventListener(
-        AUTH_CHANGED_EVENT,
-        syncOwner,
-      );
+      window.removeEventListener(AUTH_CHANGED_EVENT, syncOwner);
     };
   }, [enabled, demo]);
 
-  // --------------------------------------------------
   // CLEAR PREVIOUS USER CACHE
-  // --------------------------------------------------
-
   useEffect(() => {
     const previous = previousOwner.current;
 
@@ -106,124 +89,63 @@ export function useDashboard(
     previousOwner.current = owner;
   }, [client, owner]);
 
-  // --------------------------------------------------
-  // DEMO QUERY CONFIGURATION
-  // --------------------------------------------------
-
   const demoOptions = {
     enabled: enabled && demo,
-
     staleTime: 0,
-
     refetchInterval: DEMO_REFETCH_INTERVAL,
-
     refetchOnMount: "always" as const,
-
     refetchOnWindowFocus: true,
-
     refetchOnReconnect: true,
   };
 
   const demoStudents = useQuery({
     ...demoOptions,
-
     queryKey: ["dashboard-demo", "students"],
-
-    queryFn: ({ signal }) =>
-      fetchDemoStudents(signal),
+    queryFn: ({ signal }) => fetchDemoStudents(signal),
   });
 
   const demoSummary = useQuery({
     ...demoOptions,
-
     queryKey: ["dashboard-demo", "summary", today],
-
-    queryFn: ({ signal }) =>
-      fetchDemoSummary(today, signal),
+    queryFn: ({ signal }) => fetchDemoSummary(today, signal),
   });
 
-  // --------------------------------------------------
   // PRODUCTION QUERY CONFIGURATION
-  // --------------------------------------------------
-
   const liveEnabled =
     enabled && !demo && !!owner;
 
   const liveOptions = {
     enabled: liveEnabled,
-
     staleTime: 10_000,
-
     refetchInterval: LIVE_REFETCH_INTERVAL,
-
     refetchOnMount: "always" as const,
-
     refetchOnWindowFocus: true,
-
     refetchOnReconnect: true,
   };
 
-  // --------------------------------------------------
   // LIVE STUDENT DATA
-  // --------------------------------------------------
-
   const students = useQuery({
     ...liveOptions,
-
-    queryKey: [
-      "dashboard-live",
-      owner,
-      "students",
-    ],
-
-    queryFn: ({ signal }) =>
-      fetchActiveStudents(signal),
+    queryKey: ["dashboard-live", owner, "students"],
+    queryFn: ({ signal }) => fetchActiveStudents(signal),
   });
 
-  // --------------------------------------------------
   // LIVE CALENDAR DATA
-  // --------------------------------------------------
-
   const events = useQuery({
     ...liveOptions,
-
-    queryKey: [
-      "dashboard-live",
-      owner,
-      "events",
-      today,
-    ],
-
-    queryFn: ({ signal }) =>
-      fetchUpcomingEvents(today, signal),
+    queryKey: ["dashboard-live", owner, "events", today],
+    queryFn: ({ signal }) => fetchUpcomingEvents(today, signal),
   });
 
-  // --------------------------------------------------
   // LIVE DASHBOARD SUMMARY
-  // --------------------------------------------------
-
   const moduleSummary = useQuery({
     ...liveOptions,
-
-    queryKey: [
-      "dashboard-live",
-      owner,
-      "summary",
-      today,
-    ],
-
+    queryKey: ["dashboard-live", owner, "summary", today],
     queryFn: ({ signal }) =>
-      fetchModuleSummary(
-        today,
-        signal,
-        owner!,
-      ),
+      fetchModuleSummary(today, signal, owner!),
   });
 
-  // --------------------------------------------------
   // DEMO MODE REFRESH
-  // --------------------------------------------------
-
   useEffect(() => {
     if (!enabled || !demo) return;
 
@@ -241,26 +163,17 @@ export function useDashboard(
     ];
 
     eventsToListen.forEach((eventName) => {
-      window.addEventListener(
-        eventName,
-        refreshDemo,
-      );
+      window.addEventListener(eventName, refreshDemo);
     });
 
     return () => {
       eventsToListen.forEach((eventName) => {
-        window.removeEventListener(
-          eventName,
-          refreshDemo,
-        );
+        window.removeEventListener(eventName, refreshDemo);
       });
     };
   }, [client, enabled, demo]);
 
-  // --------------------------------------------------
   // PRODUCTION BACKEND REFRESH
-  // --------------------------------------------------
-
   useEffect(() => {
     if (!liveEnabled || !owner) return;
 
@@ -283,9 +196,113 @@ export function useDashboard(
     };
   }, [client, liveEnabled, owner]);
 
-  // --------------------------------------------------
-  // RETURN DASHBOARD QUERIES
-  // --------------------------------------------------
+  // AUTHENTICATED SSE SUBSCRIPTION
+  useEffect(() => {
+    if (!liveEnabled || !owner) return;
+
+    const controller = new AbortController();
+
+    let reader:
+      | ReadableStreamDefaultReader<Uint8Array>
+      | undefined;
+
+    const pause = () =>
+      new Promise<void>((resolve) => {
+        const timer = window.setTimeout(resolve, 3000);
+
+        controller.signal.addEventListener(
+          "abort",
+          () => {
+            window.clearTimeout(timer);
+            resolve();
+          },
+          { once: true },
+        );
+      });
+
+    const connect = async () => {
+      while (!controller.signal.aborted) {
+        try {
+          const response = await apiFetch(
+            "/api/reports/events",
+            {
+              method: "GET",
+              headers: {
+                Accept: "text/event-stream",
+              },
+              signal: controller.signal,
+            },
+          );
+
+          if (
+            response.status === 401 ||
+            response.status === 403
+          ) {
+            return;
+          }
+
+          if (!response.ok || !response.body) {
+            throw new Error(
+              `SSE connection failed (${response.status})`,
+            );
+          }
+
+          reader = response.body.getReader();
+
+          const decoder = new TextDecoder();
+          let buffer = "";
+
+          while (!controller.signal.aborted) {
+            const { value, done } = await reader.read();
+
+            if (done) break;
+
+            buffer += decoder.decode(value, {
+              stream: true,
+            });
+
+            const blocks = buffer.split(/\r?\n\r?\n/);
+            buffer = blocks.pop() ?? "";
+
+            for (const block of blocks) {
+              const isUpdated = block
+                .split(/\r?\n/)
+                .some(
+                  (line) =>
+                    line.trim() ===
+                    "event: reports-updated",
+                );
+
+              if (isUpdated) {
+                void client.invalidateQueries({
+                  queryKey: ["dashboard-live", owner],
+                });
+              }
+            }
+          }
+        } catch {
+          if (controller.signal.aborted) return;
+        } finally {
+          try {
+            await reader?.cancel();
+          } catch {
+            // Reader may already be closed.
+          }
+
+          reader = undefined;
+        }
+
+        await pause();
+      }
+    };
+
+    void connect();
+
+    return () => {
+      controller.abort();
+      void reader?.cancel();
+    };
+  }, [client, liveEnabled, owner]);
 
   return {
     students,
