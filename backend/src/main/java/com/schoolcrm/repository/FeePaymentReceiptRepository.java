@@ -15,6 +15,11 @@ public interface FeePaymentReceiptRepository
 
     List<FeePaymentReceipt> findByFeeIdOrderByPaymentDateDescIdDesc(Long feeId);
 
+    List<FeePaymentReceipt> findByPaymentDateGreaterThanEqualAndPaymentDateLessThanOrderByPaymentDateDesc(
+            LocalDateTime startDate,
+            LocalDateTime endDate
+    );
+
     Optional<FeePaymentReceipt> findByReceiptNumber(String receiptNumber);
 
     boolean existsByFeeId(Long feeId);
