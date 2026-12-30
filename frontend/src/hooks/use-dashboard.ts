@@ -184,16 +184,20 @@ export function useDashboard(
       });
     };
 
-    window.addEventListener(
+    const refreshEvents = [
       BACKEND_DATA_UPDATED_EVENT,
-      refreshLive,
-    );
+      EXPENSES_UPDATED_EVENT,
+      "lexis-fees-updated",
+    ];
+
+    refreshEvents.forEach((eventName) => {
+      window.addEventListener(eventName, refreshLive);
+    });
 
     return () => {
-      window.removeEventListener(
-        BACKEND_DATA_UPDATED_EVENT,
-        refreshLive,
-      );
+      refreshEvents.forEach((eventName) => {
+        window.removeEventListener(eventName, refreshLive);
+      });
     };
   }, [client, liveEnabled, owner]);
 
