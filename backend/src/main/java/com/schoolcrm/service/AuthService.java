@@ -5,11 +5,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -33,9 +33,11 @@ public class AuthService {
             LoggerFactory.getLogger(AuthService.class);
 
     private static final String KEY_ID = "school-crm-hs256";
+    private static final String ISSUER = "school-crm";
+    private static final String AUDIENCE = "school-crm-api";
 
-    private static final List<String> ALLOWED_ROLES =
-            List.of("ADMIN", "TEACHER", "OFFICE");
+    private static final Set<String> ALLOWED_ROLES =
+            Set.of("ADMIN", "TEACHER", "OFFICE");
 
     private final AuthUserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -94,9 +96,14 @@ public class AuthService {
 
         String role = user.getRole();
 
-        if (!StringUtils.hasText(role)
-                || !ALLOWED_ROLES.contains(role)) {
+        if (!StringUtils.hasText(role)) {
+            throw new BadCredentialsException(
+                    "Invalid username or password");
+        }
 
+        role = role.trim().toUpperCase(Locale.ROOT);
+
+        if (!ALLOWED_ROLES.contains(role)) {
             throw new BadCredentialsException(
                     "Invalid username or password");
         }
@@ -104,7 +111,8 @@ public class AuthService {
         Instant now = Instant.now();
 
         JwtClaimsSet claims = JwtClaimsSet.builder()
-                .issuer("school-crm")
+                .issuer(ISSUER)
+                .audience(List.of(AUDIENCE))
                 .subject(user.getUsername())
                 .issuedAt(now)
                 .expiresAt(now.plusMillis(expirationMs))
@@ -128,43 +136,6 @@ public class AuthService {
                 role);
     }
 
-    @Transactional
-    public String approveAdmin(Long userId, String approvedBy) {
-
-        if (!StringUtils.hasText(approvedBy)) {
-            throw new AccessDeniedException(
-                    "Approving administrator identity is required");
-        }
-
-        AuthUser user = userRepository.findById(userId)
-                .orElseThrow(() ->
-                        new IllegalArgumentException(
-                                "User not found"));
-
-        if (!"ADMIN".equalsIgnoreCase(user.getRole())) {
-            throw new IllegalArgumentException(
-                    "The selected user does not have the ADMIN role");
-        }
-
-        if (user.getUsername().equalsIgnoreCase(
-                approvedBy.trim())) {
-
-            throw new AccessDeniedException(
-                    "An administrator cannot approve their own account");
-        }
-
-        if (user.isActive()) {
-            return "Admin account is already approved";
-        }
-
-        user.setActive(true);
-        userRepository.save(user);
-
-        logger.info("An admin account was approved.");
-
-        return "Admin account approved successfully";
-    }
-
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listUsers() {
 
@@ -181,15 +152,9 @@ public class AuthService {
     }
 
     @Transactional
-    public String updateUserRole(
+    public void updateUserRole(
             Long userId,
-            String role,
-            String updatedBy) {
-
-        if (!StringUtils.hasText(updatedBy)) {
-            throw new AccessDeniedException(
-                    "Administrator identity is required");
-        }
+            String role) {
 
         String normalizedRole = role == null
                 ? ""
@@ -197,23 +162,35 @@ public class AuthService {
 
         if (!ALLOWED_ROLES.contains(normalizedRole)) {
             throw new IllegalArgumentException(
-                    "Role must be ADMIN, TEACHER or OFFICE");
+                    "Unsupported user role");
         }
 
         AuthUser user = userRepository.findById(userId)
                 .orElseThrow(() ->
-                        new IllegalArgumentException("User not found"));
-
-        if (user.getUsername().equalsIgnoreCase(updatedBy.trim())) {
-            throw new AccessDeniedException(
-                    "An administrator cannot change their own role");
-        }
+                        new IllegalArgumentException(
+                                "User not found"));
 
         user.setRole(normalizedRole);
+
         userRepository.save(user);
 
-        logger.info("User role updated by an administrator.");
+        logger.info("User role updated.");
+    }
 
-        return "User role updated successfully";
+    @Transactional
+    public void updateUserStatus(
+            Long userId,
+            boolean active) {
+
+        AuthUser user = userRepository.findById(userId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException(
+                                "User not found"));
+
+        user.setActive(active);
+
+        userRepository.save(user);
+
+        logger.info("User account status updated.");
     }
 }
