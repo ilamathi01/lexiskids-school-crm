@@ -111,23 +111,6 @@ pipeline {
                         chmod +x mvnw
 
                         ./mvnw --batch-mode clean verify
-
-                        JAR_FILE="$(
-                            find target \
-                                -maxdepth 1 \
-                                -type f \
-                                -name '*.jar' \
-                                ! -name '*-plain.jar' \
-                                ! -name '*-sources.jar' \
-                                ! -name '*-javadoc.jar' |
-                                head -n 1
-                        )"
-
-                        test -n "$JAR_FILE"
-
-                        cp "$JAR_FILE" target/lexiskids-app.jar
-
-                        test -s target/lexiskids-app.jar
                     '''
                 }
             }
@@ -145,13 +128,29 @@ pipeline {
                         release/frontend \
                         release/migrations
 
-                    cp backend/target/lexiskids-app.jar \
-                        release/backend/lexiskids-app.jar
+                    for service in api-gateway auth-service academic-service finance-service hr-reporting-service; do
+                        JAR_FILE="$(
+                            find "backend/$service/target" \
+                                -maxdepth 1 \
+                                -type f \
+                                -name '*.jar' \
+                                ! -name '*-plain.jar' \
+                                ! -name '*-sources.jar' \
+                                ! -name '*-javadoc.jar' |
+                                head -n 1
+                        )"
+
+                        test -n "$JAR_FILE"
+                        cp "$JAR_FILE" "release/backend/${service}.jar"
+                        test -s "release/backend/${service}.jar"
+                    done
+
+                    cp backend/infra/postgres/init-schemas.sql release/backend/init-schemas.sql
 
                     tar -xzf frontend-build.tar.gz \
                         -C release/frontend
 
-                    find backend/src/main/resources/db/manual \
+                    find backend/db/manual \
                         -maxdepth 1 \
                         -type f \
                         -name '*.sql' \
@@ -460,18 +459,20 @@ import os
 from pathlib import Path
 
 keys = [
-    "DB_URL", "DB_USERNAME", "DB_PASSWORD", "DDL_AUTO",
+    "DB_USERNAME", "DB_PASSWORD", "DB_POOL_MAX_SIZE", "DB_POOL_MIN_IDLE", "DDL_AUTO",
     "JWT_SECRET", "JWT_EXPIRATION_MS", "AWS_REGION", "AWS_S3_BUCKET",
     "APP_CORS_ALLOWED_ORIGINS",
     "MAIL_HOST", "MAIL_PORT", "MAIL_USERNAME", "MAIL_PASSWORD",
-    "MAIL_FROM", "PORT",
+    "MAIL_FROM",
+    "AUTH_SERVICE_URL", "ACADEMIC_SERVICE_URL", "FINANCE_SERVICE_URL", "HR_REPORTING_SERVICE_URL",
 ]
 
 values = {
-    "DB_URL": f"jdbc:postgresql://127.0.0.1:5432/{os.environ['DB_NAME']}",
     "DB_USERNAME": os.environ["DB_USER"],
     "DB_PASSWORD": os.environ["DB_PASSWORD"],
-    "DDL_AUTO": "validate",
+    "DB_POOL_MAX_SIZE": "5",
+    "DB_POOL_MIN_IDLE": "1",
+    "DDL_AUTO": "update",
     "JWT_SECRET": os.environ["JWT_SECRET"],
     "JWT_EXPIRATION_MS": "3600000",
     "AWS_REGION": os.environ["REGION"],
@@ -482,7 +483,10 @@ values = {
     "MAIL_USERNAME": os.environ["MAIL_USERNAME"],
     "MAIL_PASSWORD": os.environ["MAIL_PASSWORD"],
     "MAIL_FROM": os.environ["MAIL_FROM"],
-    "PORT": os.environ["BACKEND_PORT"],
+    "AUTH_SERVICE_URL": "http://127.0.0.1:8081",
+    "ACADEMIC_SERVICE_URL": "http://127.0.0.1:8082",
+    "FINANCE_SERVICE_URL": "http://127.0.0.1:8083",
+    "HR_REPORTING_SERVICE_URL": "http://127.0.0.1:8084",
 }
 
 lines = []
@@ -521,11 +525,20 @@ sha256sum -c lexiskids-release.sha256
 tar -xzf lexiskids-release.tar.gz \
     -C "$RELEASE_DIR"
 
-test -s "$RELEASE_DIR/backend/lexiskids-app.jar"
+for service in api-gateway auth-service academic-service finance-service hr-reporting-service; do
+    test -s "$RELEASE_DIR/backend/${service}.jar"
+done
+test -s "$RELEASE_DIR/backend/init-schemas.sql"
 test -s "$RELEASE_DIR/frontend/.output/server/index.mjs"
 test -s "$RELEASE_DIR/COMMIT"
 
 chown -R lexiskids:lexiskids "$RELEASE_DIR"
+
+# Ensure microservice schemas exist idempotently on PostgreSQL.
+runuser -u postgres -- psql \
+    -d "$DB_NAME" \
+    -v ON_ERROR_STOP=1 \
+    -f "$RELEASE_DIR/backend/init-schemas.sql"
 
 # Back up the database before applying any migration.
 # Keep database backups outside APP_DIR. The APP_DIR parent is owned by
@@ -638,10 +651,23 @@ if [ -L "$APP_DIR/current" ]; then
     PREVIOUS_RELEASE="$(readlink -f "$APP_DIR/current" || true)"
 fi
 
-# Backend systemd service.
-cat > /etc/systemd/system/lexiskids-backend.service <<EOF
+# Disable legacy monolithic backend unit if present.
+systemctl disable --now lexiskids-backend 2>/dev/null || true
+
+create_service() {
+    local name="$1"
+    local port="$2"
+    local schema="$3"
+    local xmx="$4"
+
+    local db_env=""
+    if [ -n "$schema" ]; then
+        db_env="Environment=DB_URL=jdbc:postgresql://127.0.0.1:5432/${DB_NAME}?currentSchema=${schema}"
+    fi
+
+    cat > "/etc/systemd/system/lexiskids-${name}.service" <<EOF
 [Unit]
-Description=LexisKids CRM Backend
+Description=LexisKids CRM ${name}
 After=network.target postgresql.service
 Requires=postgresql.service
 
@@ -650,8 +676,10 @@ Type=simple
 User=lexiskids
 Group=lexiskids
 EnvironmentFile=/etc/lexiskids.env
+Environment=PORT=${port}
+${db_env}
 WorkingDirectory=$APP_DIR/current/backend
-ExecStart=/usr/bin/java -jar $APP_DIR/current/backend/lexiskids-app.jar
+ExecStart=/usr/bin/java -Xms48m -Xmx${xmx} -XX:+UseSerialGC -Xss256k -XX:+ExitOnOutOfMemoryError -jar $APP_DIR/current/backend/${name}.jar
 Restart=always
 RestartSec=10
 SuccessExitStatus=143
@@ -661,6 +689,13 @@ PrivateTmp=true
 [Install]
 WantedBy=multi-user.target
 EOF
+}
+
+create_service "auth-service" "8081" "auth_service" "224m"
+create_service "academic-service" "8082" "academic_service" "224m"
+create_service "finance-service" "8083" "finance_service" "224m"
+create_service "hr-reporting-service" "8084" "hr_service" "224m"
+create_service "api-gateway" "$BACKEND_PORT" "" "160m"
 
 # Frontend systemd service.
 cat > /etc/systemd/system/lexiskids-frontend.service <<EOF
@@ -697,6 +732,8 @@ server {
     location /api/ {
         proxy_pass http://127.0.0.1:$BACKEND_PORT;
         proxy_http_version 1.1;
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
 
         proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr;
@@ -730,7 +767,7 @@ nginx -t
 systemctl reload nginx
 systemctl daemon-reload
 
-systemctl enable lexiskids-backend lexiskids-frontend
+systemctl enable lexiskids-auth-service lexiskids-academic-service lexiskids-finance-service lexiskids-hr-reporting-service lexiskids-api-gateway lexiskids-frontend
 
 # Switch application release atomically.
 ln -sfn "$RELEASE_DIR" "$APP_DIR/current.next"
@@ -745,7 +782,7 @@ rollback() {
         ln -sfn "$PREVIOUS_RELEASE" "$APP_DIR/current.rollback"
         mv -Tf "$APP_DIR/current.rollback" "$APP_DIR/current"
 
-        systemctl restart lexiskids-backend || true
+        systemctl restart lexiskids-auth-service lexiskids-academic-service lexiskids-finance-service lexiskids-hr-reporting-service lexiskids-api-gateway || true
         systemctl restart lexiskids-frontend || true
 
         echo "Previous application release restored."
@@ -754,7 +791,7 @@ rollback() {
     fi
 }
 
-if ! systemctl restart lexiskids-backend; then
+if ! systemctl restart lexiskids-auth-service lexiskids-academic-service lexiskids-finance-service lexiskids-hr-reporting-service lexiskids-api-gateway; then
     rollback
     exit 1
 fi
@@ -770,9 +807,11 @@ FRONTEND_OK=0
 
 for attempt in $(seq 1 36); do
 
-    if curl -fsS \
-        "http://127.0.0.1:$BACKEND_PORT/actuator/health" \
-        >/dev/null; then
+    if curl -fsS "http://127.0.0.1:$BACKEND_PORT/actuator/health" >/dev/null && \
+       curl -fsS "http://127.0.0.1:8081/actuator/health" >/dev/null && \
+       curl -fsS "http://127.0.0.1:8082/actuator/health" >/dev/null && \
+       curl -fsS "http://127.0.0.1:8083/actuator/health" >/dev/null && \
+       curl -fsS "http://127.0.0.1:8084/actuator/health" >/dev/null; then
         BACKEND_OK=1
     fi
 
@@ -792,8 +831,9 @@ done
 
 if [ "$BACKEND_OK" -ne 1 ] || [ "$FRONTEND_OK" -ne 1 ]; then
 
-    journalctl -u lexiskids-backend -n 100 --no-pager || true
-    journalctl -u lexiskids-frontend -n 100 --no-pager || true
+    for unit in lexiskids-api-gateway lexiskids-auth-service lexiskids-academic-service lexiskids-finance-service lexiskids-hr-reporting-service lexiskids-frontend; do
+        journalctl -u "$unit" -n 40 --no-pager || true
+    done
 
     rollback
     exit 1

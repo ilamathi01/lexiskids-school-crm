@@ -1,0 +1,71 @@
+server:
+  port: ${PORT:8080}
+  compression:
+    enabled: true
+    min-response-size: 1024
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    compatibility-verifier:
+      enabled: false
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 3000
+          default-filters:
+            - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin
+          globalcors:
+            cors-configurations:
+              '[/**]':
+                allowedOriginPatterns:
+                  - "http://localhost:*"
+                  - "http://127.0.0.1:*"
+                  - "https://lexiskidscrm.duckdns.org"
+                allowedMethods:
+                  - GET
+                  - POST
+                  - PUT
+                  - PATCH
+                  - DELETE
+                  - OPTIONS
+                allowedHeaders:
+                  - Authorization
+                  - Content-Type
+                  - Accept
+                  - Origin
+                exposedHeaders:
+                  - Authorization
+                allowCredentials: false
+                maxAge: 3600
+          routes:
+            - id: auth-service
+              uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/auth/**,/api/admin/**,/api/users/**,/api/public/health
+
+            - id: academic-service
+              uri: ${ACADEMIC_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/students/**,/api/parents/**,/api/attendance/**,/api/enquiries/**,/api/messages/**,/api/calendar/**
+
+            - id: finance-service
+              uri: ${FINANCE_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/api/fees/**,/api/fee-payments/**,/api/daycare/**,/api/service-payments/**,/api/tuition/**,/api/expenses/**
+
+            - id: hr-reporting-service
+              uri: ${HR_REPORTING_SERVICE_URL:http://localhost:8084}
+              predicates:
+                - Path=/api/staff/**,/api/staff-attendance/**,/api/salaries/**,/api/dashboard/**,/api/reports/**
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never

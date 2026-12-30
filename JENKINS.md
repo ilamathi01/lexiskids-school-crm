@@ -33,11 +33,11 @@ Credential ID	Jenkins kind	Value
 `EC2_KNOWN_HOSTS` must be generated and fingerprint-verified by an administrator through a trusted channel. The pipeline uses strict host-key checking; it does not trust an unverified `ssh-keyscan` result at deployment time.
 One-time EC2 prerequisites
 The target host must already have:
-`/home/ubuntu/lexiskids-school-crm/backend/target/`
+`/home/ubuntu/lexiskids-school-crm/backend/*/target/`
 `/home/ubuntu/lexiskids-school-crm/frontend/`
 `/home/ubuntu/lexiskids-backups/` (the pipeline creates this if the deploy user has permission)
-`lexiskids-backend.service` and `lexiskids-frontend.service` systemd units
-Backend listening on `127.0.0.1:8080` with `GET /api/public/health`
+`lexiskids-auth-service.service`, `lexiskids-academic-service.service`, `lexiskids-finance-service.service`, `lexiskids-hr-reporting-service.service`, `lexiskids-api-gateway.service`, and `lexiskids-frontend.service` systemd units
+API Gateway listening on `127.0.0.1:8080` routing `/api/**` (with `GET /api/public/health`) to domain services (`8081`–`8084`)
 Frontend listening on `127.0.0.1:3000`
 The deploy user must write to the application directories and have narrowly scoped passwordless sudo permission to restart/status the two named systemd services. Prefer a dedicated sudoers rule rather than unrestricted sudo.
 Runtime environment variables and database/mail/storage secrets must be configured on EC2 (for example through systemd `EnvironmentFile` with restrictive permissions). They are not copied from Jenkins.
