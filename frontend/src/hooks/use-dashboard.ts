@@ -186,7 +186,7 @@ export function useDashboard(
 
     const refreshEvents = [
       BACKEND_DATA_UPDATED_EVENT,
-      EXPENSES_UPDATED_EVENT,
+      "lexis-expenses-updated",
       "lexis-fees-updated",
     ];
 
