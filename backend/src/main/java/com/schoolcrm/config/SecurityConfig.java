@@ -8,7 +8,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -30,33 +29,43 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
-            JwtAuthenticationConverter jwtAuthenticationConverter
+            JwtAuthenticationConverter jwtAuthenticationConverter,
+            AuthenticationEntryPointConfig authenticationEntryPoint,
+            AccessDeniedHandlerConfig accessDeniedHandler
     ) throws Exception {
 
         http
-            .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+            .cors(cors -> cors.configurationSource(
+                corsConfigurationSource()
+            ))
 
-            // Stateless Bearer-token API; no cookie-based authentication.
+            // API uses Authorization: Bearer <JWT>, not cookie authentication.
             .csrf(csrf -> csrf.disable())
 
             .sessionManagement(session -> session
                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
             )
 
+            .exceptionHandling(exception -> exception
+                .authenticationEntryPoint(authenticationEntryPoint)
+                .accessDeniedHandler(accessDeniedHandler)
+            )
+
             .authorizeHttpRequests(auth -> auth
 
-                // Public endpoints
+                // Public login endpoint only.
                 .requestMatchers(
                     HttpMethod.POST,
                     "/api/auth/login"
                 ).permitAll()
 
+                // Health endpoint.
                 .requestMatchers(
                     HttpMethod.GET,
                     "/actuator/health"
                 ).permitAll()
 
-                // Admin-only endpoints
+                // Administrator-only APIs.
                 .requestMatchers("/api/admin/**")
                     .hasRole("ADMIN")
 
@@ -66,35 +75,35 @@ public class SecurityConfig {
                 .requestMatchers("/api/settings/**")
                     .hasRole("ADMIN")
 
-                // Reports
+                // Reports.
                 .requestMatchers("/api/reports/**")
                     .hasAnyRole("ADMIN", "OFFICE")
 
-                // Student management
+                // Students.
                 .requestMatchers("/api/students/**")
                     .hasAnyRole("ADMIN", "TEACHER", "OFFICE")
 
-                // Teacher management
+                // Teachers.
                 .requestMatchers("/api/teachers/**")
                     .hasAnyRole("ADMIN", "OFFICE")
 
-                // Parent management
+                // Parents.
                 .requestMatchers("/api/parents/**")
                     .hasAnyRole("ADMIN", "OFFICE")
 
-                // Attendance
+                // Attendance.
                 .requestMatchers("/api/attendance/**")
                     .hasAnyRole("ADMIN", "TEACHER", "OFFICE")
 
-                // Fees
+                // Fees.
                 .requestMatchers("/api/fees/**")
                     .hasAnyRole("ADMIN", "OFFICE")
 
-                // Calendar
+                // Calendar.
                 .requestMatchers("/api/calendar/**")
                     .hasAnyRole("ADMIN", "TEACHER", "OFFICE")
 
-                // All other endpoints require authentication.
+                // All remaining endpoints require authentication.
                 .anyRequest().authenticated()
             )
 
@@ -119,7 +128,7 @@ public class SecurityConfig {
 
         if (origins.isEmpty()) {
             throw new IllegalStateException(
-                "APP_CORS_ALLOWED_ORIGINS must contain at least one origin"
+                "APP_CORS_ALLOWED_ORIGINS must be configured"
             );
         }
 
@@ -152,7 +161,6 @@ public class SecurityConfig {
         );
 
         configuration.setAllowCredentials(false);
-
         configuration.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source =
