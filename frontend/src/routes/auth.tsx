@@ -10,7 +10,7 @@ import {
 } from "@/lib/local-demo";
 import { Field, inputCls, PrimaryButton } from "@/components/shell/ui";
 import logoAsset from "@/assets/logo-asset";
-import { getStoredToken, setStoredToken } from "@/lib/session";
+import { clearStoredToken, getStoredToken, isTokenExpired, setStoredToken } from "@/lib/session";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -52,7 +52,11 @@ function Login() {
       return;
     }
     const token = getStoredToken();
-    if (active && token) void navigate({ to: "/", replace: true });
+    if (token && isTokenExpired()) {
+      clearStoredToken();
+    } else if (active && token) {
+      void navigate({ to: "/", replace: true });
+    }
     return () => {
       active = false;
     };

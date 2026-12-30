@@ -9,7 +9,7 @@ import java.math.BigDecimal;
 
 public record DaycareRateSettingsRequest(
         @NotBlank @Pattern(regexp = "Hourly|Daily|Monthly") String method,
-        @NotNull @DecimalMin("0.01") @Digits(integer = 10, fraction = 2) BigDecimal hourly,
+        @NotNull @DecimalMin("0.00") @Digits(integer = 10, fraction = 2) BigDecimal hourly,
         @NotNull @DecimalMin("0.00") @Digits(integer = 10, fraction = 2) BigDecimal saturday,
         @NotNull @DecimalMin("0.00") @Digits(integer = 10, fraction = 2) BigDecimal holiday,
         @NotNull @DecimalMin("0.00") @Digits(integer = 10, fraction = 2) BigDecimal snacks,

@@ -2,6 +2,7 @@
 package com.schoolcrm.service;
 
 import com.schoolcrm.entity.Salary;
+import com.schoolcrm.exception.ResourceNotFoundException;
 import com.schoolcrm.repository.SalaryRepository;
 import com.schoolcrm.repository.StaffRepository;
 
@@ -10,7 +11,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.Month;
 import java.util.List;
+import java.util.Locale;
 
 @Service
 public class SalaryService {
@@ -33,7 +36,7 @@ public class SalaryService {
     public Salary getSalaryById(Long id) {
         return salaryRepository.findById(id)
             .orElseThrow(() ->
-                new RuntimeException("Salary record not found: " + id)
+                new ResourceNotFoundException("Salary record", "id", id)
             );
     }
 
@@ -165,6 +168,28 @@ public class SalaryService {
                 || salary.getYear() > 2200) {
             throw new IllegalArgumentException("Valid year is required");
         }
+
+        salary.setMonth(normalizeMonth(salary.getMonth(), salary.getYear()));
+    }
+
+    private String normalizeMonth(String rawMonth, int year) {
+        String trimmed = rawMonth.trim();
+        if (trimmed.matches("^\\d{4}-\\d{2}$")) {
+            return trimmed;
+        }
+        if (trimmed.matches("^\\d{1,2}$")) {
+            int num = Integer.parseInt(trimmed);
+            if (num >= 1 && num <= 12) {
+                return String.format(Locale.ROOT, "%04d-%02d", year, num);
+            }
+        }
+        for (Month m : Month.values()) {
+            if (m.name().equalsIgnoreCase(trimmed)
+                    || m.name().substring(0, 3).equalsIgnoreCase(trimmed)) {
+                return String.format(Locale.ROOT, "%04d-%02d", year, m.getValue());
+            }
+        }
+        return trimmed;
     }
 
     private void validateSalary(Salary salary) {

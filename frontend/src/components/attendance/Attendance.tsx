@@ -5,7 +5,15 @@ import { classes, type ClassName, type Student } from "@/data/students";
 import { Card, PageHeader, PrimaryButton } from "@/components/shell/ui";
 import { reportToday } from "@/lib/report-period";
 
-import { loadAttendance, saveClassAttendance } from "@/lib/attendance-store";
+import {
+  loadAttendance,
+  loadDemoAttendance,
+  saveClassAttendance,
+  saveDemoAttendance,
+} from "@/lib/attendance-store";
+import { hasLocalDemoSession } from "@/lib/local-demo";
+import { hasSessionRole } from "@/lib/session";
+import { loadStudents } from "@/lib/student-store";
 
 import { ClassAttendanceReport, MonthlyAttendanceReport } from "./AttendanceReports";
 
@@ -41,7 +49,9 @@ const styles: Record<Status, { on: string; text: string; soft: string }> = {
 
 const todayIso = () => reportToday();
 
-export function AttendanceModule() {
+export function AttendanceModule({ demo: demoProp }: { demo?: boolean } = {}) {
+  const isDemo = Boolean(demoProp) || hasLocalDemoSession();
+  const canDaycare = isDemo || hasSessionRole("ADMIN", "OFFICE");
   const [students, setStudents] = useState<Student[]>([]);
   const [studentsLoading, setStudentsLoading] = useState(true);
   const [studentsError, setStudentsError] = useState("");
@@ -49,6 +59,11 @@ export function AttendanceModule() {
 
   useEffect(() => {
     let active = true;
+    if (isDemo) {
+      setStudents(loadStudents());
+      setStudentsLoading(false);
+      return;
+    }
     apiFetch("/api/students")
       .then(async (response) => {
         const body = await response.json().catch(() => []);
@@ -120,7 +135,9 @@ export function AttendanceModule() {
   }
 
   if (cls) {
-    return <MarkAttendance cls={cls} students={students} onBack={() => setCls(null)} />;
+    return (
+      <MarkAttendance cls={cls} students={students} demo={isDemo} onBack={() => setCls(null)} />
+    );
   }
 
   return (
@@ -138,19 +155,21 @@ export function AttendanceModule() {
             {studentsError}
           </p>
         )}
-        <div className="grid grid-cols-2 rounded-[12px] bg-muted p-1">
-          {(["Class", "Daycare"] as const).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={`h-10 rounded-[10px] text-[13px] font-bold ${
-                tab === t ? "bg-card text-primary shadow-card" : "text-muted-foreground"
-              }`}
-            >
-              {t === "Class" ? "Class attendance" : "Daycare"}
-            </button>
-          ))}
-        </div>
+        {canDaycare && (
+          <div className="grid grid-cols-2 rounded-[12px] bg-muted p-1">
+            {(["Class", "Daycare"] as const).map((t) => (
+              <button
+                key={t}
+                onClick={() => setTab(t)}
+                className={`h-10 rounded-[10px] text-[13px] font-bold ${
+                  tab === t ? "bg-card text-primary shadow-card" : "text-muted-foreground"
+                }`}
+              >
+                {t === "Class" ? "Class attendance" : "Daycare"}
+              </button>
+            ))}
+          </div>
+        )}
 
         {tab === "Class" ? (
           <>
@@ -244,10 +263,12 @@ export function AttendanceModule() {
 function MarkAttendance({
   cls,
   students,
+  demo = false,
   onBack,
 }: {
   cls: ClassName;
   students: Student[];
+  demo?: boolean;
   onBack: () => void;
 }) {
   const list = useMemo(
@@ -283,7 +304,12 @@ function MarkAttendance({
     let active = true;
     setLoadingAttendance(true);
     setAttendanceError("");
-    loadAttendance(date, cls)
+    const loader = demo
+      ? Promise.resolve(
+          loadDemoAttendance().filter((record) => record.date === date && record.className === cls),
+        )
+      : loadAttendance(date, cls);
+    loader
       .then((dateRecords) => {
         if (!active) return;
         if (dateRecords.length > 0) {
@@ -364,7 +390,11 @@ function MarkAttendance({
     setSaving(true);
     setAttendanceError("");
     try {
-      await saveClassAttendance(date, cls, records);
+      if (demo) {
+        saveDemoAttendance(date, cls, records);
+      } else {
+        await saveClassAttendance(date, cls, records);
+      }
       setSaved(true);
     } catch (error) {
       setAttendanceError(error instanceof Error ? error.message : "Unable to save attendance");

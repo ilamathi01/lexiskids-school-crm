@@ -313,7 +313,8 @@ function SignupPage() {
                     id="su-password"
                     type={showPw ? "text" : "password"}
                     className={`${inputCls} pr-10`}
-                    placeholder="Minimum 6 characters"
+                    placeholder="Minimum 8 characters"
+                    maxLength={72}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     autoComplete="new-password"

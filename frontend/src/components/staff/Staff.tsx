@@ -20,9 +20,14 @@ import {
   createPayslip,
   defaultSalaryParts,
   listPayslips,
+  loadDemoStaff,
   loadStaff,
+  loadStaffLeaves,
   payslipTotals,
+  recordSalaryPayment,
+  saveDemoStaff,
   saveStaff,
+  saveStaffLeaves,
   staffFileUrl,
   uploadStaffFile,
   type Payslip,
@@ -69,7 +74,8 @@ function StaffPhoto({ s, size }: { s: StaffRecord; size: number }) {
   );
 }
 
-export function StaffModule() {
+export function StaffModule({ demo: demoProp }: { demo?: boolean } = {}) {
+  const isDemo = Boolean(demoProp) || hasLocalDemoSession();
   const [staff, setStaff] = useState<StaffRecord[]>([]);
   const [canManage, setCanManage] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -83,9 +89,9 @@ export function StaffModule() {
   const [slipFor, setSlipFor] = useState<string | null>(null);
   const [historyFor, setHistoryFor] = useState<StaffRecord | null>(null);
   useEffect(() => {
-    if (hasLocalDemoSession()) {
+    if (isDemo) {
       // Demo sessions never gain Cloud access; show the local demo roster instead.
-      setStaff([]);
+      setStaff(loadDemoStaff());
       setCanManage(true);
       setLoading(false);
       return;
@@ -97,10 +103,17 @@ export function StaffModule() {
       })
       .catch((e) => setLoadError(errMsg(e)))
       .finally(() => setLoading(false));
-  }, []);
+  }, [isDemo]);
   const persist = async (s: StaffRecord) => {
-    await saveStaff(s);
-    setStaff((all) => all.map((x) => (x.id === s.id ? s : x)));
+    if (isDemo) {
+      const next = staff.map((x) => (x.id === s.id ? s : x));
+      saveDemoStaff(next);
+      setStaff(next);
+      return s;
+    }
+    const saved = await saveStaff(s);
+    setStaff((all) => all.map((x) => (x.id === s.id ? saved : x)));
+    return saved;
   };
   const open = staff.find((s) => s.id === openId);
   const visibleTabs = canManage ? tabs : tabs.filter((t) => t !== "Salary");
@@ -351,13 +364,23 @@ export function StaffModule() {
             setIsNew(false);
           }}
           onSave={async (s) => {
+            let saved: StaffRecord;
             if (isNew) {
-              await addStaff(s);
-              setStaff((all) => [...all, s]);
-            } else await persist(s);
+              if (isDemo) {
+                const next = [...staff, s];
+                saveDemoStaff(next);
+                setStaff(next);
+                saved = s;
+              } else {
+                saved = await addStaff(s);
+                setStaff((all) => [...all, saved]);
+              }
+            } else {
+              saved = await persist(s);
+            }
             setEditing(null);
             setIsNew(false);
-            setOpenId(s.id);
+            setOpenId(saved.id);
             toast.success(isNew ? "Staff added" : "Staff profile updated");
           }}
         />
@@ -368,7 +391,16 @@ export function StaffModule() {
           onClose={() => setPaying(null)}
           onSave={async (s) => {
             try {
-              await persist(s);
+              if (isDemo) {
+                await persist(s);
+              } else {
+                const updated = await recordSalaryPayment(
+                  s,
+                  s.paymentDate || todayIso(),
+                  s.paymentMethod || "Bank Transfer",
+                );
+                setStaff((all) => all.map((x) => (x.id === updated.id ? updated : x)));
+              }
               setPaying(null);
               toast.success("Salary payment saved");
             } catch (e) {
@@ -500,7 +532,7 @@ function SalaryPayment({
   const [advance, setAdvance] = useState(String(s.advance));
   const [bonus, setBonus] = useState(String(s.bonus));
   const [date, setDate] = useState(todayIso());
-  const [method, setMethod] = useState("Bank transfer");
+  const [method, setMethod] = useState("Bank Transfer");
   const draft = { ...s, advance: Number(advance) || 0, bonus: Number(bonus) || 0 };
   return (
     <Sheet title={`Salary · ${s.name}`} onClose={onClose}>
@@ -565,16 +597,25 @@ function EditStaff({
   const [error, setError] = useState("");
   const set = <K extends keyof StaffRecord>(k: K, v: StaffRecord[K]) =>
     setF((p) => ({ ...p, [k]: v }));
-  const txt = (k: keyof StaffRecord, label: string, type = "text") => (
-    <Field t={label}>
-      <input
-        className={inputCls}
-        type={type}
-        value={String(f[k] ?? "")}
-        onChange={(e) => set(k, e.target.value as never)}
-      />
-    </Field>
-  );
+  const txt = (k: keyof StaffRecord, label: string, type = "text") => {
+    const raw = String(f[k] ?? "");
+    const value =
+      type === "date" && /^\d{2}\/\d{2}\/\d{4}$/.test(raw)
+        ? raw.split("/").reverse().join("-")
+        : type === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(raw)
+          ? ""
+          : raw;
+    return (
+      <Field t={label}>
+        <input
+          className={inputCls}
+          type={type}
+          value={value}
+          onChange={(e) => set(k, e.target.value as never)}
+        />
+      </Field>
+    );
+  };
   const money = (
     k: "basic" | "allowances" | "bonus" | "advance" | "leaveDeduction" | "otherDeduction",
     label: string,
@@ -765,7 +806,7 @@ function GeneratePayslip({
     if (st) {
       setParts(defaultSalaryParts(st));
       setPayDate(st.paymentDate || todayIso());
-      setMode(st.paymentMethod || "Bank transfer");
+      setMode(st.paymentMethod || "Bank Transfer");
     }
     setSaved(null);
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1145,7 +1186,11 @@ function StaffAttendance({ staff, canManage }: { staff: StaffRecord[]; canManage
         ))}
       </div>
 
-      <PrimaryButton className="w-full" onClick={handleSaveAttendance}>
+      <PrimaryButton
+        className="w-full"
+        disabled={!canManage || locked}
+        onClick={handleSaveAttendance}
+      >
         {loading
           ? "Loading attendance..."
           : saving
@@ -1159,9 +1204,7 @@ function StaffAttendance({ staff, canManage }: { staff: StaffRecord[]; canManage
 }
 
 function LeaveTracking({ staff }: { staff: StaffRecord[] }) {
-  const [leaves, setLeaves] = useState(() =>
-    staff.flatMap((s) => s.leaves.map((l, i) => ({ ...l, id: `${s.id}-${i}`, name: s.name }))),
-  );
+  const [leaves, setLeaves] = useState(() => loadStaffLeaves(staff));
   const [adding, setAdding] = useState(false);
   const [f, setF] = useState({
     name: staff[0]?.name ?? "",
@@ -1193,9 +1236,13 @@ function LeaveTracking({ staff }: { staff: StaffRecord[] }) {
             </p>
             {l.status === "Pending" && (
               <button
-                onClick={() =>
-                  setLeaves(leaves.map((x) => (x.id === l.id ? { ...x, status: "Approved" } : x)))
-                }
+                onClick={() => {
+                  const next = leaves.map((x) =>
+                    x.id === l.id ? { ...x, status: "Approved" as const } : x,
+                  );
+                  saveStaffLeaves(next);
+                  setLeaves(next);
+                }}
                 className="mt-2 h-11 w-full rounded-[12px] bg-income-soft text-[12px] font-bold text-income"
               >
                 Approve
@@ -1254,7 +1301,9 @@ function LeaveTracking({ staff }: { staff: StaffRecord[] }) {
           <PrimaryButton
             className="w-full"
             onClick={() => {
-              setLeaves([{ ...f, id: `L${Date.now()}`, status: "Pending" }, ...leaves]);
+              const next = [{ ...f, id: `L${Date.now()}`, status: "Pending" as const }, ...leaves];
+              saveStaffLeaves(next);
+              setLeaves(next);
               setAdding(false);
             }}
           >

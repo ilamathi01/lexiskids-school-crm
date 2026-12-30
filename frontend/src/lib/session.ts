@@ -152,8 +152,9 @@ export function getSessionRoles(): string[] {
   return [];
 }
 
-export function hasSessionRole(role: string): boolean {
-  return getSessionRoles().includes(role);
+export function hasSessionRole(...roles: string[]): boolean {
+  const sessionRoles = getSessionRoles().map((r) => r.toUpperCase());
+  return roles.some((role) => sessionRoles.includes(role.toUpperCase()));
 }
 
 /**

@@ -56,7 +56,12 @@ export const calendarQuery = (year: number, month: number) =>
 export async function saveCalendarEvent(draft: EventDraft): Promise<CalendarEvent> {
   const validation = validateEvent(draft);
   if (validation) throw new Error(validation);
-  const [hour = 0, minute = 0] = draft.time ? draft.time.split(":").map(Number) : [0, 0];
+  const formattedTime = draft.time
+    ? (() => {
+        const [hour = 0, minute = 0] = draft.time.split(":").map(Number);
+        return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00`;
+      })()
+    : null;
   const response = await apiFetch("/api/calendar", {
     method: "POST",
     body: JSON.stringify({
@@ -64,11 +69,43 @@ export async function saveCalendarEvent(draft: EventDraft): Promise<CalendarEven
       description: draft.description.trim(),
       eventDate: draft.start_date,
       endDate: draft.end_date,
-      eventTime: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00`,
+      eventTime: formattedTime,
       location: draft.location.trim(),
       eventType: draft.category,
     }),
   });
   if (!response.ok) throw new Error(`Request failed (${response.status})`);
   return toCalendarEvent((await response.json()) as BackendCalendarEvent);
+}
+
+export async function updateCalendarEvent(id: string, draft: EventDraft): Promise<CalendarEvent> {
+  const validation = validateEvent(draft);
+  if (validation) throw new Error(validation);
+  const formattedTime = draft.time
+    ? (() => {
+        const [hour = 0, minute = 0] = draft.time.split(":").map(Number);
+        return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00`;
+      })()
+    : null;
+  const response = await apiFetch(`/api/calendar/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: JSON.stringify({
+      title: draft.title.trim(),
+      description: draft.description.trim(),
+      eventDate: draft.start_date,
+      endDate: draft.end_date,
+      eventTime: formattedTime,
+      location: draft.location.trim(),
+      eventType: draft.category,
+    }),
+  });
+  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  return toCalendarEvent((await response.json()) as BackendCalendarEvent);
+}
+
+export async function deleteCalendarEvent(id: string): Promise<void> {
+  const response = await apiFetch(`/api/calendar/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+  if (!response.ok) throw new Error(`Request failed (${response.status})`);
 }

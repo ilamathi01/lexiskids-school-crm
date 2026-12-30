@@ -102,3 +102,14 @@ export function saveDemoEnquiry(enquiry: Enquiry): Enquiry {
   }
   return enquiry;
 }
+
+export function deleteDemoEnquiry(id: string): void {
+  const next = loadDemoEnquiries().filter((item) => item.id !== id);
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(DEMO_ENQUIRIES_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}

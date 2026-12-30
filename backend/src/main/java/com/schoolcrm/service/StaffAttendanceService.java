@@ -1,6 +1,7 @@
 package com.schoolcrm.service;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -23,6 +24,8 @@ public class StaffAttendanceService {
     public record Mark(Long staffId, String status) {}
 
     public record Register(LocalDate date, List<Mark> records) {}
+
+    public record StaffAttendanceSummary(Long staffId, int present, int absent, int leave, int late) {}
 
     public StaffAttendanceService(JdbcTemplate jdbc, StaffRepository staff) {
         this.jdbc = jdbc;
@@ -141,5 +144,35 @@ public class StaffAttendanceService {
                     "Staff attendance record not found"
             );
         }
+    }
+
+    @Transactional(readOnly = true)
+    public List<StaffAttendanceSummary> monthlySummary(YearMonth month) {
+        YearMonth target = month == null ? YearMonth.now() : month;
+        LocalDate start = target.atDay(1);
+        LocalDate end = target.plusMonths(1).atDay(1);
+
+        return jdbc.query(
+                """
+                SELECT staff_id,
+                       COUNT(*) FILTER (WHERE UPPER(status) = 'PRESENT') AS present_count,
+                       COUNT(*) FILTER (WHERE UPPER(status) = 'ABSENT') AS absent_count,
+                       COUNT(*) FILTER (WHERE UPPER(status) = 'LEAVE') AS leave_count,
+                       COUNT(*) FILTER (WHERE UPPER(status) = 'LATE') AS late_count
+                FROM crm_staff_attendance
+                WHERE attendance_date >= ? AND attendance_date < ?
+                GROUP BY staff_id
+                ORDER BY staff_id
+                """,
+                (row, index) -> new StaffAttendanceSummary(
+                        row.getLong("staff_id"),
+                        row.getInt("present_count"),
+                        row.getInt("absent_count"),
+                        row.getInt("leave_count"),
+                        row.getInt("late_count")
+                ),
+                start,
+                end
+        );
     }
 }

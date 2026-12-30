@@ -71,18 +71,22 @@ public class StudentService {
         Student student = findStudent(id);
         Parent parent;
         if (request.getParentDetails() != null) {
-            parent = parentRepository.findById(student.getParentId())
-                    .orElseThrow(() -> new ResponseStatusException(
-                            HttpStatus.CONFLICT,
-                            "Student guardian record is missing"
-                    ));
-            var details = request.getParentDetails();
-            parent.setName(details.name().trim());
-            parent.setPhone(details.phone());
-            parent.setWhatsappNumber(details.whatsappNumber());
-            parent.setEmail(details.email());
-            parent.setAddress(details.address());
-            parent = parentRepository.save(parent);
+            if (student.getParentId() != null) {
+                parent = parentRepository.findById(student.getParentId())
+                        .orElseThrow(() -> new ResponseStatusException(
+                                HttpStatus.CONFLICT,
+                                "Student guardian record is missing"
+                        ));
+                var details = request.getParentDetails();
+                parent.setName(details.name().trim());
+                parent.setPhone(details.phone());
+                parent.setWhatsappNumber(details.whatsappNumber());
+                parent.setEmail(details.email());
+                parent.setAddress(details.address());
+                parent = parentRepository.save(parent);
+            } else {
+                parent = resolveParent(request);
+            }
         } else {
             parent = resolveParent(request);
         }
@@ -192,6 +196,7 @@ public class StudentService {
         );
 
         student.setIsDaycare(request.isDaycare());
+        student.setDaycare((short) (request.isDaycare() ? 1 : 0));
 
         student.setActivitiesJson(
                 toJson(request.getActivities())
@@ -203,7 +208,9 @@ public class StudentService {
     }
 
     private StudentResponse toResponse(Student student) {
-        Parent parent = parentRepository.findById(student.getParentId()).orElse(null);
+        Parent parent = student.getParentId() == null
+                ? null
+                : parentRepository.findById(student.getParentId()).orElse(null);
         return toResponse(student, parent);
     }
 

@@ -47,7 +47,7 @@ export function StudentForm({
         type={type}
         value={String(form[key] ?? "")}
         onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-        required={key === "name"}
+        required={key === "name" || key === "parent"}
       />
     </Field>
   );

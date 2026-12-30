@@ -504,15 +504,21 @@ function ExpenseForm({
         <Field t="Amount (₹) *">
           <input
             className={inputCls}
-            inputMode="numeric"
+            inputMode="decimal"
             autoFocus
             value={f.amount}
-            onChange={(e) =>
+            onChange={(e) => {
+              const cleaned = e.target.value.replace(/[^0-9.]/g, "");
+              const dot = cleaned.indexOf(".");
+              const normalized =
+                dot === -1
+                  ? cleaned
+                  : `${cleaned.slice(0, dot + 1)}${cleaned.slice(dot + 1).replace(/\./g, "")}`;
               setF((current) => ({
                 ...current,
-                amount: e.target.value.replace(/\D/g, ""),
-              }))
-            }
+                amount: normalized,
+              }));
+            }}
           />
         </Field>
 

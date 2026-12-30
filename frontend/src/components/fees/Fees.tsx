@@ -1,10 +1,20 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useFeeLedger, type FeeStudent, activityMonths, type SavedActivity } from "@/lib/fee-store";
+import {
+  useFeeLedger,
+  buildFees,
+  appendPayment,
+  demoLedgerOwner,
+  schoolShare,
+  type FeeStudent,
+  activityMonths,
+  type SavedActivity,
+} from "@/lib/fee-store";
+import { hasLocalDemoSession } from "@/lib/local-demo";
 import { reportToday } from "@/lib/report-period";
-import { apiFetch } from "@/lib/session";
+import { apiFetch, hasSessionRole } from "@/lib/session";
 import { toast } from "sonner";
-import { X, Receipt } from "lucide-react";
+import { X, Receipt, Pencil, Trash2 } from "lucide-react";
 import { Avatar, Card, Chip, PageHeader, PrimaryButton } from "@/components/shell/ui";
 import { useCareData } from "@/lib/daycare-store";
 import { LinkedDaycareBills } from "./LinkedDaycareBills";
@@ -97,9 +107,12 @@ function Stat({ label, value, cls }: { label: string; value: string; cls: string
 
 export function FeesModule({
   initialTab,
+  demo: demoProp,
 }: {
   initialTab?: string | undefined;
+  demo?: boolean;
 } = {}) {
+  const isDemo = Boolean(demoProp) || hasLocalDemoSession();
   const [tab, setTab] = useState<"School" | "Daycare" | "Extra">(
     initialTab === "Daycare" || initialTab === "Extra" ? initialTab : "School",
   );
@@ -130,11 +143,11 @@ export function FeesModule({
         </div>
 
         {tab === "School" ? (
-          <SchoolFees />
+          <SchoolFees demo={isDemo} />
         ) : tab === "Daycare" ? (
           <DaycareBilling />
         ) : (
-          <ExtraCurricular />
+          <ExtraCurricular demo={isDemo} />
         )}
       </div>
     </>
@@ -156,6 +169,7 @@ type BackendFee = {
   dueDate?: string | null;
   status?: string | null;
   activity?: string | null;
+  notes?: string | null;
 };
 type BackendFeeStudent = {
   id: number;
@@ -164,11 +178,15 @@ type BackendFeeStudent = {
   status?: string | null;
 };
 
-function SchoolFees() {
+function SchoolFees({ demo = false }: { demo?: boolean }) {
   const queryClient = useQueryClient();
+  const isAdmin = hasSessionRole("ADMIN");
+  const { students: demoStudents, ledger } = useFeeLedger();
   const [search, setSearch] = useState("");
   const [adding, setAdding] = useState(false);
   const [paying, setPaying] = useState<BackendFee | null>(null);
+  const [editingFee, setEditingFee] = useState<BackendFee | null>(null);
+  const [editValues, setEditValues] = useState({ totalAmount: "", discount: "", dueDate: "" });
   const [newFee, setNewFee] = useState({
     studentId: "",
     feeType: "Term 1",
@@ -185,6 +203,7 @@ function SchoolFees() {
   const [formError, setFormError] = useState("");
   const feesQuery = useQuery({
     queryKey: ["school-fees-live"],
+    enabled: !demo,
     queryFn: async ({ signal }) => {
       const response = await apiFetch("/api/fees", { signal });
       const body = await response.json().catch(() => null);
@@ -196,6 +215,7 @@ function SchoolFees() {
   });
   const studentsQuery = useQuery({
     queryKey: ["school-fee-students-live"],
+    enabled: !demo,
     queryFn: async ({ signal }) => {
       const response = await apiFetch("/api/students", { signal });
       const body = await response.json().catch(() => null);
@@ -216,7 +236,7 @@ function SchoolFees() {
   };
   const receiptsQuery = useQuery({
     queryKey: ["school-fee-receipts", paying?.id],
-    enabled: Boolean(paying?.id),
+    enabled: !demo && Boolean(paying?.id && paying.id > 0),
     queryFn: async ({ signal }) => {
       const response = await apiFetch(`/api/fees/${paying!.id}/payments`, { signal });
       const body = await response.json().catch(() => null);
@@ -226,9 +246,43 @@ function SchoolFees() {
       return body as FeeReceipt[];
     },
   });
-  const students = studentsQuery.data ?? [];
+  const students = useMemo(
+    () =>
+      demo
+        ? demoStudents.map((s, idx) => ({
+            id: Number(s.id) || idx + 1,
+            studentName: s.name,
+            className: s.className,
+            status: "Active",
+          }))
+        : (studentsQuery.data ?? []),
+    [demo, demoStudents, studentsQuery.data],
+  );
+  const demoStudentIdByNum = useMemo(() => {
+    const map = new Map<number, string>();
+    demoStudents.forEach((s, idx) => map.set(Number(s.id) || idx + 1, s.id));
+    return map;
+  }, [demoStudents]);
+  const liveOrDemoFees: BackendFee[] = useMemo(() => {
+    if (!demo) return feesQuery.data ?? [];
+    return buildFees(demoStudents, ledger.school).map((f, idx) => {
+      const numStudentId =
+        Number(f.studentId) || demoStudents.findIndex((s) => s.id === f.studentId) + 1;
+      return {
+        id: -(idx + 1),
+        studentId: numStudentId,
+        feeType: f.feeType,
+        termOrMonth: f.feeType,
+        totalAmount: f.total,
+        paidAmount: f.paid,
+        discount: f.discount,
+        dueDate: f.dueDate,
+        notes: f.id,
+      };
+    });
+  }, [demo, demoStudents, ledger.school, feesQuery.data]);
   const names = new Map(students.map((student) => [student.id, student.studentName]));
-  const rows = (feesQuery.data ?? []).filter((fee) =>
+  const rows = liveOrDemoFees.filter((fee) =>
     (names.get(fee.studentId) ?? "").toLowerCase().includes(search.toLowerCase()),
   );
   const collected = rows.reduce((sum, fee) => sum + Number(fee.paidAmount || 0), 0);
@@ -292,19 +346,48 @@ function SchoolFees() {
     setBusy(true);
     setFormError("");
     try {
+      if (demo) {
+        const sid = demoStudentIdByNum.get(paying.studentId) ?? String(paying.studentId);
+        appendPayment(
+          demoLedgerOwner,
+          {
+            id: receiptNumber || `PAY-${crypto.randomUUID()}`,
+            feeId: paying.notes || `${sid}-${paying.feeType}`,
+            studentId: sid,
+            studentName: names.get(paying.studentId) ?? `Student ${paying.studentId}`,
+            feeType: paying.feeType as FeeType,
+            amount,
+            date: paymentDate,
+            method: paymentMethod,
+            discount: 0,
+            notes: "",
+          },
+          "school",
+        );
+        setPaying(null);
+        setPaymentAmount("");
+        setReceiptNumber("");
+        toast.success(`Demo payment saved (${receiptNumber}).`);
+        return;
+      }
+      const now = new Date();
+      const paymentDateTime =
+        paymentDate === reportToday()
+          ? new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 19)
+          : `${paymentDate}T00:00:00`;
       const response = await apiFetch(`/api/fees/${paying.id}/payments`, {
         method: "POST",
         body: JSON.stringify({
           amount,
           paymentMethod,
-          paymentDate: `${paymentDate}T12:00:00`,
+          paymentDate: paymentDateTime,
           receiptNumber,
           notes: null,
         }),
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok)
-        throw new Error(body.message || `Payment save failed (${response.status}).`);
+        throw new Error(body.message || body.error || `Payment save failed (${response.status}).`);
       setPaying(null);
       setPaymentAmount("");
       setReceiptNumber("");
@@ -319,13 +402,74 @@ function SchoolFees() {
     }
   };
 
-  if (feesQuery.isPending || studentsQuery.isPending)
+  const saveFeeEdit = async () => {
+    if (!editingFee || demo) return;
+    const totalAmount = Number(editValues.totalAmount);
+    const discount = Number(editValues.discount || 0);
+    if (
+      !Number.isFinite(totalAmount) ||
+      totalAmount <= 0 ||
+      !Number.isFinite(discount) ||
+      discount < 0
+    ) {
+      setFormError("Enter a valid total amount and non-negative discount.");
+      return;
+    }
+    setBusy(true);
+    setFormError("");
+    try {
+      const response = await apiFetch(`/api/fees/${editingFee.id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          studentId: editingFee.studentId,
+          feeType: editingFee.feeType,
+          termOrMonth: editingFee.termOrMonth ?? editingFee.feeType,
+          totalAmount,
+          paidAmount: editingFee.paidAmount,
+          discount,
+          dueDate: editValues.dueDate || null,
+          notes: editingFee.notes ?? null,
+        }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok)
+        throw new Error(body.message || body.error || `Fee update failed (${response.status}).`);
+      setEditingFee(null);
+      await refresh();
+      toast.success("Fee record updated.");
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Unable to update fee.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removeFee = async (fee: BackendFee) => {
+    if (demo || !isAdmin || busy) return;
+    if (!window.confirm(`Delete ${fee.feeType} fee record?`)) return;
+    setBusy(true);
+    try {
+      const response = await apiFetch(`/api/fees/${fee.id}`, { method: "DELETE" });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.message || body.error || `Fee delete failed (${response.status}).`);
+      }
+      await refresh();
+      toast.success("Fee record deleted.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to delete fee.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!demo && (feesQuery.isPending || studentsQuery.isPending))
     return (
       <p role="status" className="py-8 text-center text-sm text-muted-foreground">
         Loading live fee records…
       </p>
     );
-  if (feesQuery.isError || studentsQuery.isError)
+  if (!demo && (feesQuery.isError || studentsQuery.isError))
     return (
       <p role="alert" className="py-6 text-center text-sm text-destructive">
         {feesQuery.error?.message ||
@@ -348,15 +492,17 @@ function SchoolFees() {
           placeholder="Search student"
           className={field}
         />
-        <PrimaryButton
-          onClick={() => {
-            setFormError("");
-            setAdding(true);
-          }}
-          className="shrink-0"
-        >
-          Create Fee
-        </PrimaryButton>
+        {!demo && (
+          <PrimaryButton
+            onClick={() => {
+              setFormError("");
+              setAdding(true);
+            }}
+            className="shrink-0"
+          >
+            Create Fee
+          </PrimaryButton>
+        )}
       </div>
       <div className="record-grid gap-2.5">
         {rows.map((fee) => {
@@ -379,18 +525,48 @@ function SchoolFees() {
                   Balance {inr(due)} · {status}
                 </p>
               </div>
-              <PrimaryButton
-                disabled={due <= 0}
-                onClick={() => {
-                  setPaying(fee);
-                  setPaymentAmount(String(due));
-                  setPaymentDate(reportToday());
-                  setReceiptNumber(`FEE-${crypto.randomUUID()}`);
-                  setFormError("");
-                }}
-              >
-                Record payment
-              </PrimaryButton>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {!demo && (
+                  <button
+                    type="button"
+                    aria-label="Edit fee"
+                    onClick={() => {
+                      setEditingFee(fee);
+                      setEditValues({
+                        totalAmount: String(fee.totalAmount),
+                        discount: String(fee.discount || 0),
+                        dueDate: fee.dueDate || "",
+                      });
+                      setFormError("");
+                    }}
+                    className="grid h-10 w-10 place-items-center rounded-[10px] border border-border text-ink"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                )}
+                {!demo && isAdmin && Number(fee.paidAmount || 0) === 0 && (
+                  <button
+                    type="button"
+                    aria-label="Delete fee"
+                    onClick={() => void removeFee(fee)}
+                    className="grid h-10 w-10 place-items-center rounded-[10px] bg-expense-soft text-expense"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
+                <PrimaryButton
+                  disabled={due <= 0}
+                  onClick={() => {
+                    setPaying(fee);
+                    setPaymentAmount(String(due));
+                    setPaymentDate(reportToday());
+                    setReceiptNumber(`FEE-${crypto.randomUUID()}`);
+                    setFormError("");
+                  }}
+                >
+                  Record payment
+                </PrimaryButton>
+              </div>
             </Card>
           );
         })}
@@ -452,6 +628,44 @@ function SchoolFees() {
           )}
           <PrimaryButton className="w-full" disabled={busy} onClick={() => void saveNewFee()}>
             {busy ? "Saving…" : "Save fee"}
+          </PrimaryButton>
+        </Sheet>
+      )}
+      {editingFee && (
+        <Sheet title={`Edit ${editingFee.feeType}`} onClose={() => setEditingFee(null)}>
+          <Label t="Total amount (₹)">
+            <input
+              className={field}
+              inputMode="decimal"
+              value={editValues.totalAmount}
+              onChange={(event) =>
+                setEditValues({ ...editValues, totalAmount: event.target.value })
+              }
+            />
+          </Label>
+          <Label t="Discount (₹)">
+            <input
+              className={field}
+              inputMode="decimal"
+              value={editValues.discount}
+              onChange={(event) => setEditValues({ ...editValues, discount: event.target.value })}
+            />
+          </Label>
+          <Label t="Due date">
+            <input
+              className={field}
+              type="date"
+              value={editValues.dueDate}
+              onChange={(event) => setEditValues({ ...editValues, dueDate: event.target.value })}
+            />
+          </Label>
+          {formError && (
+            <p role="alert" className="text-xs text-destructive">
+              {formError}
+            </p>
+          )}
+          <PrimaryButton className="w-full" disabled={busy} onClick={() => void saveFeeEdit()}>
+            {busy ? "Saving…" : "Update fee"}
           </PrimaryButton>
         </Sheet>
       )}
@@ -916,8 +1130,8 @@ function DaycareBilling() {
    EXTRA-CURRICULAR
 ===================================================== */
 
-function ExtraCurricular() {
-  const { owner, students } = useFeeLedger();
+function ExtraCurricular({ demo = false }: { demo?: boolean }) {
+  const { owner, students, ledger } = useFeeLedger();
   const queryClient = useQueryClient();
   const months = activityMonths();
   const [share, setShare] = useState(60);
@@ -933,8 +1147,8 @@ function ExtraCurricular() {
     ? ""
     : `${monthDate.getFullYear()}-${String(monthDate.getMonth() + 1).padStart(2, "0")}-${String(new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0).getDate()).padStart(2, "0")}`;
   type LiveActivityPayment = {
-    id: number;
-    studentId: number;
+    id: number | string;
+    studentId: number | string;
     amount: number;
     paymentDate: string;
     paymentMethod: string;
@@ -951,7 +1165,7 @@ function ExtraCurricular() {
   };
   const reportQuery = useQuery({
     queryKey: ["reports", "service-payments", "EXTRA_CURRICULAR", monthStart, monthEnd],
-    enabled: Boolean(owner && monthStart && monthEnd),
+    enabled: !demo && Boolean(owner && monthStart && monthEnd),
     staleTime: 30_000,
     retry: false,
     queryFn: async ({ signal }) => {
@@ -963,19 +1177,42 @@ function ExtraCurricular() {
       return (await response.json()) as LiveActivityReport;
     },
   });
-  const list = (reportQuery.data?.payments ?? []).filter(
-    (payment) => act === "All" || (payment.description ?? "").startsWith(act),
+  const demoList: LiveActivityPayment[] = useMemo(
+    () =>
+      demo
+        ? ledger.activities
+            .filter((p) => p.month === month && (act === "All" || p.activity === act))
+            .map((p) => {
+              const sShare = schoolShare(p);
+              return {
+                id: p.id,
+                studentId: p.studentName,
+                amount: p.amount,
+                paymentDate: p.paidDate,
+                paymentMethod: "Cash",
+                description: `${p.activity} · ${p.month}`,
+                schoolShareAmount: sShare,
+                providerShareAmount: p.amount - sShare,
+              };
+            })
+        : [],
+    [demo, ledger.activities, month, act],
   );
+  const list = demo
+    ? demoList
+    : (reportQuery.data?.payments ?? []).filter(
+        (payment) => act === "All" || (payment.description ?? "").startsWith(act),
+      );
   const total =
-    act === "All"
+    !demo && act === "All"
       ? Number(reportQuery.data?.totalCollection ?? 0)
       : list.reduce((sum, payment) => sum + payment.amount, 0);
   const providerTotal =
-    act === "All"
+    !demo && act === "All"
       ? Number(reportQuery.data?.providerShareTotal ?? 0)
       : list.reduce((sum, payment) => sum + payment.providerShareAmount, 0);
   const schoolTotal =
-    act === "All"
+    !demo && act === "All"
       ? Number(reportQuery.data?.schoolShareTotal ?? 0)
       : list.reduce((sum, payment) => sum + payment.schoolShareAmount, 0);
 
@@ -1026,9 +1263,9 @@ function ExtraCurricular() {
           </Chip>
         ))}
       </div>
-      {reportQuery.isPending ? (
+      {!demo && reportQuery.isPending ? (
         <p className="py-6 text-center text-sm text-muted-foreground">Loading live payments…</p>
-      ) : reportQuery.isError ? (
+      ) : !demo && reportQuery.isError ? (
         <p role="alert" className="py-6 text-center text-sm text-destructive">
           {reportQuery.error instanceof Error
             ? reportQuery.error.message
@@ -1037,8 +1274,11 @@ function ExtraCurricular() {
       ) : (
         <div className="record-grid gap-2.5">
           {list.map((payment) => {
-            const student = students.find((item) => Number(item.id) === payment.studentId);
-            const studentName = student?.name ?? `Student #${payment.studentId}`;
+            const student = students.find((item) => item.id === String(payment.studentId));
+            const studentName =
+              typeof payment.studentId === "string" && demo
+                ? payment.studentId
+                : (student?.name ?? `Student #${payment.studentId}`);
             const activityName = payment.description?.split(" · ")[0] || "Activity";
             return (
               <Card key={payment.id} className="flex items-center gap-3 p-3">
@@ -1056,7 +1296,7 @@ function ExtraCurricular() {
           })}
           {list.length === 0 && (
             <p className="py-6 text-center text-[13px] text-muted-foreground">
-              No live payments for this filter.
+              No payments for this filter.
             </p>
           )}
         </div>
@@ -1066,13 +1306,19 @@ function ExtraCurricular() {
           month={month}
           share={share}
           students={students}
+          demo={demo}
           onClose={() => setAdding(false)}
           onSave={(payment) => {
+            if (demo) {
+              appendPayment(demoLedgerOwner, payment, "activities");
+            }
             setMonth(payment.month);
             setAdding(false);
-            void queryClient.invalidateQueries({
-              queryKey: ["reports", "service-payments", "EXTRA_CURRICULAR"],
-            });
+            if (!demo) {
+              void queryClient.invalidateQueries({
+                queryKey: ["reports", "service-payments", "EXTRA_CURRICULAR"],
+              });
+            }
           }}
         />
       )}
@@ -1084,12 +1330,14 @@ function ActivityPaymentForm({
   month,
   share,
   students,
+  demo = false,
   onClose,
   onSave,
 }: {
   month: string;
   share: number;
   students: FeeStudent[];
+  demo?: boolean;
   onClose: () => void;
   onSave: (p: SavedActivity) => void;
 }) {
@@ -1099,6 +1347,8 @@ function ActivityPaymentForm({
     activity: "Chess",
     month,
     amount: "",
+    paymentDate: reportToday(),
+    paymentMethod: "Cash",
   });
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
@@ -1177,6 +1427,29 @@ function ActivityPaymentForm({
         />
       </Label>
 
+      <div className="grid grid-cols-2 gap-2">
+        <Label t="Payment date">
+          <input
+            type="date"
+            max={reportToday()}
+            className={field}
+            value={f.paymentDate}
+            onChange={(e) => setF({ ...f, paymentDate: e.target.value })}
+          />
+        </Label>
+        <Label t="Payment method">
+          <select
+            className={field}
+            value={f.paymentMethod}
+            onChange={(e) => setF({ ...f, paymentMethod: e.target.value })}
+          >
+            {paymentMethods.map((m) => (
+              <option key={m}>{m}</option>
+            ))}
+          </select>
+        </Label>
+      </div>
+
       <p className="text-[12px] text-muted-foreground">
         Teacher ({activityShare}%)
         <b className="text-ink"> {inr(teacherAmount)}</b>
@@ -1196,37 +1469,44 @@ function ActivityPaymentForm({
         onClick={async () => {
           const student = students.find((item) => item.id === f.studentId);
           if (!student) {
-            setFormError("Select a valid backend student.");
+            setFormError("Select a valid student.");
             return;
           }
           setSaving(true);
           setFormError("");
           try {
-            const [monthLabel, yearLabel] = f.month.split(" ");
-            const monthDate = new Date(`${monthLabel} 1, ${yearLabel}`);
-            if (!Number.isFinite(monthDate.getTime())) throw new Error("Invalid payment month.");
-            const paymentDate = `${monthDate.getFullYear()}-${String(monthDate.getMonth() + 1).padStart(2, "0")}-01T12:00:00`;
-            const response = await apiFetch("/api/service-payments", {
-              method: "POST",
-              body: JSON.stringify({
-                serviceType: "EXTRA_CURRICULAR",
-                studentId: Number(student.id),
-                amount: amt,
-                paymentDate,
-                paymentMethod: "Cash",
-                receiptNumber: `ACT-${crypto.randomUUID()}`,
-                description: `${f.activity} · ${f.month}`,
-                schoolSharePercent: 100 - activityShare,
-                providerSharePercent: activityShare,
-              }),
-            });
-            const result = await response.json().catch(() => ({}));
-            if (!response.ok)
-              throw new Error(result.message || `Payment save failed (${response.status}).`);
+            if (!demo) {
+              const now = new Date();
+              const paymentDateTime =
+                f.paymentDate === reportToday()
+                  ? new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+                      .toISOString()
+                      .slice(0, 19)
+                  : `${f.paymentDate}T00:00:00`;
+              const response = await apiFetch("/api/service-payments", {
+                method: "POST",
+                body: JSON.stringify({
+                  serviceType: "EXTRA_CURRICULAR",
+                  studentId: Number(student.id),
+                  amount: amt,
+                  paymentDate: paymentDateTime,
+                  paymentMethod: f.paymentMethod,
+                  receiptNumber: `ACT-${crypto.randomUUID()}`,
+                  description: `${f.activity} · ${f.month}`,
+                  schoolSharePercent: 100 - activityShare,
+                  providerSharePercent: activityShare,
+                }),
+              });
+              const result = await response.json().catch(() => ({}));
+              if (!response.ok)
+                throw new Error(
+                  result.message || result.error || `Payment save failed (${response.status}).`,
+                );
+            }
             onSave({
               id: `ap-${crypto.randomUUID()}`,
               teacherShare: activityShare,
-              paidDate: reportToday(),
+              paidDate: f.paymentDate,
               studentName: student.name,
               activity: f.activity,
               month: f.month,

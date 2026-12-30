@@ -25,6 +25,9 @@ public class DaycareRateSettingsService {
 
     @Transactional
     public DaycareRateSettings save(DaycareRateSettingsRequest request) {
+        if ("Hourly".equals(request.method()) && request.hourly().signum() <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Hourly daycare rate must be greater than zero.");
+        }
         if ("Daily".equals(request.method()) && request.daily().signum() <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Daily daycare rate must be greater than zero.");
         }

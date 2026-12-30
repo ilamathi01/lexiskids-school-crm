@@ -3,7 +3,12 @@ import { Download, Printer, Search } from "lucide-react";
 import { classes } from "@/data/students";
 import { Card, Chip, PageHeader, PrimaryButton, inputCls } from "@/components/shell/ui";
 import { ReportPeriodControls } from "@/components/reports/ReportPeriodControls";
-import { loadAttendanceReport, type AttendanceRecord } from "@/lib/attendance-store";
+import {
+  loadAttendanceReport,
+  loadDemoAttendance,
+  type AttendanceRecord,
+} from "@/lib/attendance-store";
+import { hasLocalDemoSession } from "@/lib/local-demo";
 import { byStudent, filterAttendance, summarize } from "@/lib/attendance-report";
 import {
   periodLabel,
@@ -140,6 +145,10 @@ function useRecords() {
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
+    if (hasLocalDemoSession()) {
+      setR(loadDemoAttendance());
+      return;
+    }
     loadAttendanceReport()
       .then((rows) => {
         if (active) setR(rows);

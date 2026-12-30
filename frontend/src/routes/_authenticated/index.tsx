@@ -12,7 +12,14 @@ import {
   type DashLink,
 } from "@/components/dashboard/Dashboard";
 
-import { AppShell, ModulePlaceholder, modules, type ModuleId } from "@/components/shell/AppShell";
+import {
+  AppShell,
+  ModulePlaceholder,
+  canAccessModule,
+  modules,
+  type ModuleId,
+} from "@/components/shell/AppShell";
+import { getSessionRoles } from "@/lib/session";
 
 import { StudentsModule } from "@/components/students/Students";
 import { AdmissionsModule } from "@/components/admissions/Admissions";
@@ -165,13 +172,15 @@ export function CrmScreen({ m, tab }: { m?: string; tab?: string }) {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const active = (m && moduleIds.includes(m) ? m : "dashboard") as ModuleId;
-
   const demo = location.pathname === "/demo";
+
+  const requested = (m && moduleIds.includes(m) ? m : "dashboard") as ModuleId;
+  const active = canAccessModule(requested, demo) ? requested : "dashboard";
 
   return (
     <AppShell
       active={active}
+      demo={demo}
       onSelect={(id) =>
         navigate({
           to: demo ? "/demo" : "/",
@@ -188,24 +197,28 @@ export function CrmScreen({ m, tab }: { m?: string; tab?: string }) {
 // --------------------------------------------------
 
 function renderModule(id: ModuleId, tab?: string, demo = false) {
+  if (!canAccessModule(id, demo)) {
+    return <DashboardView demo={demo} />;
+  }
+
   if (id === "dashboard") {
     return <DashboardView demo={demo} />;
   }
 
   if (id === "students") {
-    return <StudentsModule />;
+    return <StudentsModule demo={demo} />;
   }
 
   if (id === "attendance") {
-    return <AttendanceModule />;
+    return <AttendanceModule demo={demo} />;
   }
 
   if (id === "fees") {
-    return <FeesModule key={tab} initialTab={tab} />;
+    return <FeesModule key={tab} initialTab={tab} demo={demo} />;
   }
 
   if (id === "admissions") {
-    return <AdmissionsModule key={tab} initialTab={tab} />;
+    return <AdmissionsModule key={tab} initialTab={tab} demo={demo} />;
   }
 
   if (id === "expenses") {
@@ -213,19 +226,19 @@ function renderModule(id: ModuleId, tab?: string, demo = false) {
   }
 
   if (id === "staff") {
-    return <StaffModule />;
+    return <StaffModule demo={demo} />;
   }
 
   if (id === "calendar") {
-    return <CalendarModule />;
+    return <CalendarModule demo={demo} />;
   }
 
   if (id === "reports") {
-    return <ReportsModule />;
+    return <ReportsModule demo={demo} />;
   }
 
   if (id === "messages") {
-    return <CommunicationModule />;
+    return <CommunicationModule demo={demo} />;
   }
 
   return <ModulePlaceholder id={id} />;
@@ -364,6 +377,28 @@ function DashboardView({ demo = false }: { demo?: boolean }) {
 
   const hasAuthenticationError = !demo && !available;
 
+  const roles = getSessionRoles().map((r) => r.toUpperCase());
+  const isAdmin = demo || roles.includes("ADMIN");
+  const isOffice = roles.includes("OFFICE");
+  const isTeacherOnly = !demo && !isAdmin && !isOffice && roles.includes("TEACHER");
+  const roleLabel = demo
+    ? "Demo"
+    : isAdmin
+      ? "Admin"
+      : isOffice
+        ? "Office Admin"
+        : isTeacherOnly
+          ? "Teacher"
+          : "Staff";
+  const roleInitials = demo ? "DM" : isAdmin ? "AD" : isOffice ? "OA" : isTeacherOnly ? "TR" : "LK";
+
+  const visibleCards = summary.filter((item) => {
+    if (isTeacherOnly) {
+      return item.label === "Total students" || item.label === "Today's attendance";
+    }
+    return canAccessModule(item.to.m as ModuleId, demo);
+  });
+
   // --------------------------------------------------
   // HEADER
   // --------------------------------------------------
@@ -371,26 +406,28 @@ function DashboardView({ demo = false }: { demo?: boolean }) {
   return (
     <>
       <DashboardHeader
-        greeting="Good morning, Admin"
+        greeting={`Good morning, ${roleLabel}`}
         school="lexiskidsplayschool"
         present={formatCount(saved?.present)}
         total={studentValue}
-        initials="AD"
+        initials={roleInitials}
       />
 
       {/* ------------------------------------------
           NET INCOME
       ------------------------------------------- */}
 
-      <NetIncomeCard
-        to={{ m: "reports" }}
-        month={monthLabel}
-        net={formatMoney(saved?.finance?.monthNet)}
-        change="—"
-        income={formatMoney(saved?.finance?.monthIncome)}
-        expenses={formatMoney(saved?.monthExpenses)}
-        trend={[]}
-      />
+      {!isTeacherOnly && canAccessModule("reports", demo) && (
+        <NetIncomeCard
+          to={{ m: "reports" }}
+          month={monthLabel}
+          net={formatMoney(saved?.finance?.monthNet)}
+          change="—"
+          income={formatMoney(saved?.finance?.monthIncome)}
+          expenses={formatMoney(saved?.monthExpenses)}
+          trend={[]}
+        />
+      )}
 
       <main className="page-content space-y-3 pt-3">
         {/* ----------------------------------------
@@ -432,7 +469,7 @@ function DashboardView({ demo = false }: { demo?: boolean }) {
         ----------------------------------------- */}
 
         <div className="stats-grid gap-3">
-          {summary.map((item) => (
+          {visibleCards.map((item) => (
             <SummaryCard key={item.label} {...item} value={values[item.label] ?? item.value} />
           ))}
         </div>
@@ -443,21 +480,23 @@ function DashboardView({ demo = false }: { demo?: boolean }) {
 
         <DashboardSection>
           <div className="record-grid gap-2.5">
-            <ListRow
-              leading={<CountBadge value={formatCount(saved?.followUps)} tone="pending" />}
-              to={{
-                m: "admissions",
-                tab: "Follow-ups",
-              }}
-              title="Follow-ups due"
-              subtitle={
-                saved?.followUps == null
-                  ? demo
-                    ? "Demo follow-up data unavailable"
-                    : "Backend data unavailable"
-                  : "Due today or overdue"
-              }
-            />
+            {canAccessModule("admissions", demo) && (
+              <ListRow
+                leading={<CountBadge value={formatCount(saved?.followUps)} tone="pending" />}
+                to={{
+                  m: "admissions",
+                  tab: "Follow-ups",
+                }}
+                title="Follow-ups due"
+                subtitle={
+                  saved?.followUps == null
+                    ? demo
+                      ? "Demo follow-up data unavailable"
+                      : "Backend data unavailable"
+                    : "Due today or overdue"
+                }
+              />
+            )}
 
             {/* ------------------------------------
                 NO EVENTS

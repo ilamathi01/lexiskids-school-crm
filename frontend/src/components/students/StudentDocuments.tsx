@@ -3,6 +3,7 @@ import { Eye, Upload, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import type { Student } from "@/data/students";
 import { PrimaryButton, Sheet } from "@/components/shell/ui";
+import { hasSessionRole } from "@/lib/session";
 import {
   documentKinds,
   loadStudentDocuments,
@@ -14,6 +15,7 @@ import {
 } from "@/lib/student-profile";
 
 export function StudentDocuments({ student }: { student: Student }) {
+  const canEdit = hasSessionRole("ADMIN", "OFFICE");
   const [documents, setDocuments] = useState<StudentDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -116,18 +118,20 @@ export function StudentDocuments({ student }: { student: Student }) {
                     View
                   </PrimaryButton>
                 )}
-                <PrimaryButton
-                  variant="ghost"
-                  disabled={busy !== null || loading || !!error}
-                  onClick={() => {
-                    kind.current = key;
-                    input.current?.click();
-                  }}
-                  className="flex items-center gap-2"
-                >
-                  {document ? <RefreshCw className="h-4 w-4" /> : <Upload className="h-4 w-4" />}
-                  {busy === key ? "Please wait…" : document ? "Replace" : "Upload"}
-                </PrimaryButton>
+                {canEdit && (
+                  <PrimaryButton
+                    variant="ghost"
+                    disabled={busy !== null || loading || !!error}
+                    onClick={() => {
+                      kind.current = key;
+                      input.current?.click();
+                    }}
+                    className="flex items-center gap-2"
+                  >
+                    {document ? <RefreshCw className="h-4 w-4" /> : <Upload className="h-4 w-4" />}
+                    {busy === key ? "Please wait…" : document ? "Replace" : "Upload"}
+                  </PrimaryButton>
+                )}
               </div>
             </div>
           );

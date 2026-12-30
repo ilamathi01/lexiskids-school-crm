@@ -4,6 +4,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card, PageHeader } from "@/components/shell/ui";
 import { inr } from "@/data/fees";
 import { apiFetch, hasSessionRole } from "@/lib/session";
+import { hasLocalDemoSession } from "@/lib/local-demo";
+import { fetchDemoSummary } from "@/lib/dashboard-store";
+import { loadDemoAttendance } from "@/lib/attendance-store";
+import { summarize } from "@/lib/attendance-report";
 import {
   moveDay,
   periodLabel,
@@ -387,7 +391,8 @@ function normalizeStatusCounts(
   return normalized;
 }
 
-export function ReportsModule() {
+export function ReportsModule({ demo: demoProp }: { demo?: boolean } = {}) {
+  const isDemo = Boolean(demoProp) || hasLocalDemoSession();
   const queryClient = useQueryClient();
   const [today] = useState(() => reportToday());
   const [period, setPeriod] = useState<ReportPeriod>(() => ({
@@ -397,13 +402,14 @@ export function ReportsModule() {
     year: Number(today.slice(0, 4)),
   }));
 
-  const isAdmin = hasSessionRole("ADMIN");
+  const isAdmin = isDemo || hasSessionRole("ADMIN");
   const isOffice = hasSessionRole("OFFICE");
-  const canViewFinancialReports = isAdmin || isOffice;
+  const canViewFinancialReports = isDemo || isAdmin || isOffice;
+  const liveReportsEnabled = !isDemo && canViewFinancialReports;
 
   // Authenticated SSE: native EventSource cannot attach the application's JWT.
   useEffect(() => {
-    if (!canViewFinancialReports && !hasSessionRole("TEACHER")) return;
+    if (isDemo || (!canViewFinancialReports && !hasSessionRole("TEACHER"))) return;
     const controller = new AbortController();
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     const pause = () =>
@@ -489,7 +495,7 @@ export function ReportsModule() {
     queryKey: ["reports", "attendance-summary", startDate, endDate],
     queryFn: ({ signal }) =>
       getJson<AttendanceSummary>(`/api/reports/attendance/summary?${rangeQuery}`, signal),
-    enabled: true,
+    enabled: !isDemo,
     staleTime: 30_000,
     retry: false,
   });
@@ -498,7 +504,7 @@ export function ReportsModule() {
     queryKey: ["reports", "admissions", startDate, endDate],
     queryFn: ({ signal }) =>
       getJson<AdmissionsReport>(`/api/reports/admissions?${rangeQuery}`, signal),
-    enabled: canViewFinancialReports,
+    enabled: liveReportsEnabled,
     staleTime: 30_000,
     retry: false,
   });
@@ -507,7 +513,7 @@ export function ReportsModule() {
     queryKey: ["reports", "enquiry-sources", startDate, endDate],
     queryFn: ({ signal }) =>
       getJson<EnquiryCountReport>(`/api/reports/enquiries/sources?${rangeQuery}`, signal),
-    enabled: canViewFinancialReports,
+    enabled: liveReportsEnabled,
     staleTime: 30_000,
     retry: false,
   });
@@ -516,7 +522,7 @@ export function ReportsModule() {
     queryKey: ["reports", "enquiry-stages", startDate, endDate],
     queryFn: ({ signal }) =>
       getJson<EnquiryCountReport>(`/api/reports/enquiries/stages?${rangeQuery}`, signal),
-    enabled: canViewFinancialReports,
+    enabled: liveReportsEnabled,
     staleTime: 30_000,
     retry: false,
   });
@@ -525,7 +531,7 @@ export function ReportsModule() {
     queryKey: ["reports", "follow-ups", startDate, endDate],
     queryFn: ({ signal }) =>
       getJson<FollowUpReport>(`/api/reports/enquiries/follow-ups?${rangeQuery}`, signal),
-    enabled: canViewFinancialReports,
+    enabled: liveReportsEnabled,
     staleTime: 30_000,
     retry: false,
   });
@@ -537,7 +543,7 @@ export function ReportsModule() {
         `/api/reports/service-payments?serviceType=DAYCARE&${rangeQuery}`,
         signal,
       ),
-    enabled: canViewFinancialReports,
+    enabled: liveReportsEnabled,
     staleTime: 30_000,
     retry: false,
   });
@@ -549,7 +555,7 @@ export function ReportsModule() {
         `/api/reports/service-payments?serviceType=EXTRA_CURRICULAR&${rangeQuery}`,
         signal,
       ),
-    enabled: canViewFinancialReports,
+    enabled: liveReportsEnabled,
     staleTime: 30_000,
     retry: false,
   });
@@ -558,7 +564,7 @@ export function ReportsModule() {
     queryKey: ["reports", "summary", startDate, endDate],
     queryFn: ({ signal }) =>
       getJson<FinancialSummary>(`/api/reports/summary?${rangeQuery}`, signal),
-    enabled: canViewFinancialReports,
+    enabled: liveReportsEnabled,
     staleTime: 30_000,
     retry: false,
   });
@@ -567,7 +573,7 @@ export function ReportsModule() {
     queryKey: ["reports", "fee-collection", startDate, endDate],
     queryFn: ({ signal }) =>
       getJson<FeeCollectionReport>(`/api/reports/fee-collection?${rangeQuery}`, signal),
-    enabled: canViewFinancialReports,
+    enabled: liveReportsEnabled,
     staleTime: 30_000,
     retry: false,
   });
@@ -575,7 +581,7 @@ export function ReportsModule() {
   const expensesQuery = useQuery({
     queryKey: ["reports", "expenses", startDate, endDate],
     queryFn: ({ signal }) => getJson<ExpenseReport>(`/api/reports/expenses?${rangeQuery}`, signal),
-    enabled: canViewFinancialReports,
+    enabled: liveReportsEnabled,
     staleTime: 30_000,
     retry: false,
   });
@@ -584,7 +590,7 @@ export function ReportsModule() {
     queryKey: ["reports", "expense-breakdown", startDate, endDate],
     queryFn: ({ signal }) =>
       getJson<ExpenseBreakdown>(`/api/reports/expenses/breakdown?${rangeQuery}`, signal),
-    enabled: canViewFinancialReports,
+    enabled: liveReportsEnabled,
     staleTime: 30_000,
     retry: false,
   });
@@ -592,7 +598,7 @@ export function ReportsModule() {
   const pendingFeesQuery = useQuery({
     queryKey: ["reports", "pending-fees"],
     queryFn: ({ signal }) => getJson<PendingFeesReport>("/api/reports/pending-fees", signal),
-    enabled: canViewFinancialReports,
+    enabled: liveReportsEnabled,
     staleTime: 30_000,
     retry: false,
   });
@@ -619,9 +625,22 @@ export function ReportsModule() {
 
       return { records, totalNetSalary };
     },
-    enabled: canViewFinancialReports,
+    enabled: liveReportsEnabled,
     staleTime: 30_000,
     retry: false,
+  });
+
+  const demoSummaryQuery = useQuery({
+    queryKey: ["reports", "demo-summary", today, startDate, endDate],
+    queryFn: async ({ signal }) => {
+      const demoData = await fetchDemoSummary(today, signal);
+      const periodRangeObj = periodRange(period);
+      const att = loadDemoAttendance().filter(
+        (r) => r.date >= periodRangeObj.start && r.date < periodRangeObj.end,
+      );
+      return { demoData, attendanceSummary: summarize(att), attendanceTotal: att.length };
+    },
+    enabled: isDemo,
   });
 
   const attendanceCounts = normalizeStatusCounts(attendanceQuery.data?.statusCounts);
@@ -644,6 +663,52 @@ export function ReportsModule() {
       : `Salary · ${period.mode === "day" ? period.date.slice(0, 7) : `${period.year}-${String(period.month + 1).padStart(2, "0")}`}`;
 
   const futurePeriod = startDate > today;
+
+  if (isDemo) {
+    const d = demoSummaryQuery.data?.demoData;
+    const att = demoSummaryQuery.data?.attendanceSummary;
+    return (
+      <>
+        <PageHeader title="Reports" />
+        <div className="page-content space-y-3 pt-3">
+          <ReportPeriodControls period={period} today={today} onChange={setPeriod} />
+          <p className="text-[11px] text-muted-foreground">
+            Demo reports are calculated from your browser-local demo records.
+          </p>
+          <div className="record-grid gap-3" data-testid="report-cards">
+            <ReportCard title={`Income vs expenses · ${periodLabel(period)}`}>
+              <Stats
+                items={[
+                  ["Income", displayMoney(d?.finance.monthIncome), "income"],
+                  ["Expenses", displayMoney(d?.monthExpenses), "expense"],
+                  ["Net income", displayMoney(d?.finance.netIncome), "primary"],
+                ]}
+              />
+            </ReportCard>
+            <ReportCard title={`Attendance · ${periodLabel(period)}`}>
+              <Stats
+                items={[
+                  ["Present", displayNumber(att?.Present ?? 0), "income"],
+                  ["Absent", displayNumber(att?.Absent ?? 0), "pending"],
+                  ["Leave", displayNumber(att?.Leave ?? 0), "expense"],
+                  ["Late", displayNumber(att?.Late ?? 0), "activity"],
+                ]}
+              />
+            </ReportCard>
+            <ReportCard title="Admissions & Fees (demo)">
+              <Stats
+                items={[
+                  ["Enquiries", displayNumber(d?.newEnquiries), "primary"],
+                  ["Admissions", displayNumber(d?.admissions), "income"],
+                  ["Pending fees", displayMoney(d?.finance.pendingFees), "pending"],
+                ]}
+              />
+            </ReportCard>
+          </div>
+        </div>
+      </>
+    );
+  }
 
   return (
     <>

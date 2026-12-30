@@ -2,6 +2,7 @@
 package com.schoolcrm.service;
 
 import com.schoolcrm.entity.MessageTemplate;
+import com.schoolcrm.exception.ResourceNotFoundException;
 import com.schoolcrm.repository.MessageTemplateRepository;
 
 import org.springframework.stereotype.Service;
@@ -25,7 +26,7 @@ public class MessageService {
     public MessageTemplate getTemplateById(Long id) {
         return repository.findById(id)
             .orElseThrow(() ->
-                new RuntimeException("Message template not found: " + id)
+                new ResourceNotFoundException("Message template", "id", id)
             );
     }
 

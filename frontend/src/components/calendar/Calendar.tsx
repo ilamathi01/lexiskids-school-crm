@@ -1,7 +1,16 @@
 import { Component, Suspense, useEffect, useState, type ReactNode } from "react";
 import { useLocation } from "@tanstack/react-router";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, CalendarDays, MapPin, Clock, LoaderCircle } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  CalendarDays,
+  MapPin,
+  Clock,
+  LoaderCircle,
+  Pencil,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 import {
   Card,
@@ -14,7 +23,13 @@ import {
 } from "@/components/shell/ui";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { calendarQuery, saveCalendarEvent } from "@/lib/calendar-store";
+import {
+  calendarQuery,
+  deleteCalendarEvent,
+  saveCalendarEvent,
+  updateCalendarEvent,
+} from "@/lib/calendar-store";
+import { hasSessionRole } from "@/lib/session";
 import {
   calendarMonth,
   deviceDate,
@@ -86,10 +101,10 @@ class CalendarError extends Component<
     return this.props.children;
   }
 }
-export function CalendarModule() {
+export function CalendarModule({ demo: demoProp }: { demo?: boolean } = {}) {
   const client = useQueryClient();
   const location = useLocation();
-  if (location.pathname === "/demo")
+  if (demoProp || location.pathname === "/demo")
     return (
       <>
         <PageHeader title="Calendar" />
@@ -126,6 +141,8 @@ export function CalendarModule() {
 }
 function LiveCalendar() {
   const client = useQueryClient();
+  const canEdit = hasSessionRole("ADMIN", "OFFICE");
+  const isAdmin = hasSessionRole("ADMIN");
   const [now, setNow] = useState(() => new Date());
   const [ym, setYm] = useState(() => calendarMonth());
   const {
@@ -138,7 +155,9 @@ function LiveCalendar() {
   const [cat, setCat] = useState<EventCategory | "All">("All");
   const [sel, setSel] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<CalendarEvent | null>(null);
   const [details, setDetails] = useState<CalendarEvent | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [viewAll, setViewAll] = useState(false);
   useEffect(() => {
     const update = () => setNow(new Date());
@@ -177,7 +196,11 @@ function LiveCalendar() {
     <>
       <PageHeader
         title="Calendar"
-        action={<PrimaryButton onClick={() => setAdding(true)}>+ Add Event</PrimaryButton>}
+        action={
+          canEdit ? (
+            <PrimaryButton onClick={() => setAdding(true)}>+ Add Event</PrimaryButton>
+          ) : undefined
+        }
       />
       <div className="page-content space-y-3 pt-3">
         <div className="filter-strip flex gap-2 overflow-x-auto pb-1">
@@ -391,6 +414,47 @@ function LiveCalendar() {
           <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">
             {details.description || "No description."}
           </p>
+          {(canEdit || isAdmin) && (
+            <div className="flex gap-2 pt-2">
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditing(details);
+                    setDetails(null);
+                  }}
+                  className="flex h-11 flex-1 items-center justify-center gap-2 rounded-[12px] bg-primary-soft text-[13px] font-bold text-primary"
+                >
+                  <Pencil className="h-4 w-4" />
+                  Edit
+                </button>
+              )}
+              {isAdmin && (
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={async () => {
+                    if (!window.confirm(`Delete "${details.title}"?`)) return;
+                    setDeleting(true);
+                    try {
+                      await deleteCalendarEvent(details.id);
+                      void client.invalidateQueries({ queryKey: ["calendar-events"] });
+                      setDetails(null);
+                      toast.success("Event deleted");
+                    } catch {
+                      toast.error("Could not delete event");
+                    } finally {
+                      setDeleting(false);
+                    }
+                  }}
+                  className="flex h-11 flex-1 items-center justify-center gap-2 rounded-[12px] bg-expense-soft text-[13px] font-bold text-expense disabled:opacity-50"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  {deleting ? "Deleting…" : "Delete"}
+                </button>
+              )}
+            </div>
+          )}
         </Sheet>
       )}
       {adding && (
@@ -413,27 +477,56 @@ function LiveCalendar() {
           }}
         />
       )}
+      {editing && (
+        <EventForm
+          defaultDate={editing.start_date}
+          initial={editing}
+          onClose={() => setEditing(null)}
+          onSave={(event) => {
+            const savedMonth = calendarMonth(new Date(event.start_date + "T00:00:00"));
+            void client.invalidateQueries({ queryKey: ["calendar-events"] });
+            setYm(savedMonth);
+            setSel(event.start_date);
+            setEditing(null);
+            toast.success("Event updated successfully");
+          }}
+        />
+      )}
     </>
   );
 }
 function EventForm({
   defaultDate,
+  initial,
   onClose,
   onSave,
 }: {
   defaultDate: string;
+  initial?: CalendarEvent;
   onClose: () => void;
   onSave: (event: CalendarEvent) => void;
 }) {
-  const [f, setF] = useState<EventDraft>({
-    title: "",
-    start_date: defaultDate,
-    end_date: null,
-    time: "",
-    category: "Events",
-    description: "",
-    location: "",
-  });
+  const [f, setF] = useState<EventDraft>(
+    initial
+      ? {
+          title: initial.title,
+          start_date: initial.start_date,
+          end_date: initial.end_date,
+          time: initial.time,
+          category: initial.category,
+          description: initial.description,
+          location: initial.location,
+        }
+      : {
+          title: "",
+          start_date: defaultDate,
+          end_date: null,
+          time: "",
+          category: "Events",
+          description: "",
+          location: "",
+        },
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const submit = async () => {
@@ -446,7 +539,8 @@ function EventForm({
     setSaving(true);
     setError("");
     try {
-      onSave(await saveCalendarEvent(f));
+      const saved = initial ? await updateCalendarEvent(initial.id, f) : await saveCalendarEvent(f);
+      onSave(saved);
     } catch {
       setError("Event could not be saved. Please try again.");
       setSaving(false);
@@ -454,7 +548,7 @@ function EventForm({
   };
   return (
     <Sheet
-      title="Add Event"
+      title={initial ? "Edit Event" : "Add Event"}
       onClose={() => {
         if (!saving) onClose();
       }}

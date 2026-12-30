@@ -1,6 +1,7 @@
 package com.schoolcrm.controller;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 
 import org.springframework.format.annotation.DateTimeFormat;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.schoolcrm.service.StaffAttendanceService;
 import com.schoolcrm.service.StaffAttendanceService.Mark;
 import com.schoolcrm.service.StaffAttendanceService.Register;
+import com.schoolcrm.service.StaffAttendanceService.StaffAttendanceSummary;
 
 @RestController
 public class StaffAttendanceController {
@@ -60,5 +62,15 @@ public class StaffAttendanceController {
         attendanceService.delete(staffId, date);
 
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping({"/api/staff/attendance-register/summary", "/api/staff-attendance/summary"})
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<List<StaffAttendanceSummary>> getMonthlySummary(
+            @RequestParam(required = false) String month) {
+        YearMonth target = (month == null || month.isBlank())
+                ? YearMonth.now()
+                : YearMonth.parse(month.trim());
+        return ResponseEntity.ok(attendanceService.monthlySummary(target));
     }
 }

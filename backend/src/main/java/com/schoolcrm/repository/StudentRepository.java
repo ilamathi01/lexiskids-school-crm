@@ -33,6 +33,8 @@ public interface StudentRepository
             UNION ALL SELECT 1 FROM crm_fee_structures WHERE student_id = :id
             UNION ALL SELECT 1 FROM crm_student_documents WHERE student_id = :id
             UNION ALL SELECT 1 FROM crm_service_payments WHERE student_id = :id
+            UNION ALL SELECT 1 FROM crm_daycare_attendance WHERE student_id = :id
+            UNION ALL SELECT 1 FROM crm_fee_payment_receipts WHERE student_id = :id
         )
         """, nativeQuery = true)
     boolean hasLinkedRecords(@Param("id") Long id);
@@ -46,6 +48,7 @@ public interface StudentRepository
 
     boolean existsByParentId(Long parentId);
 
+    @Query("SELECT s FROM Student s WHERE s.isDaycare = true OR s.daycare = 1")
     List<Student> findByDaycareTrue();
 
     @Query("""

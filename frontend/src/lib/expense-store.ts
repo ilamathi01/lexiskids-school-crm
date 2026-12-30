@@ -70,12 +70,23 @@ export function saveExpenses(list: Expense[]): void {
   }
 }
 
+async function expenseError(response: Response, fallback: string): Promise<Error> {
+  const body = await response.json().catch(() => null);
+  if (body && typeof body === "object") {
+    const msg =
+      ("message" in body && typeof body.message === "string" && body.message) ||
+      ("error" in body && typeof body.error === "string" && body.error);
+    if (msg) return new Error(msg);
+  }
+  return new Error(`${fallback} (${response.status}).`);
+}
+
 // Production: PostgreSQL through Spring Boot.
 export async function fetchExpenses(signal?: AbortSignal): Promise<Expense[]> {
   const response = await apiFetch("/api/expenses", signal ? { signal } : undefined);
 
   if (!response.ok) {
-    throw new Error(`Could not load expenses (${response.status}).`);
+    throw await expenseError(response, "Could not load expenses");
   }
 
   const rows = (await response.json()) as BackendExpense[];
@@ -90,7 +101,7 @@ export async function createExpense(expense: Expense): Promise<Expense> {
   });
 
   if (!response.ok) {
-    throw new Error(`Could not save expense (${response.status}).`);
+    throw await expenseError(response, "Could not save expense");
   }
 
   return toFrontendExpense((await response.json()) as BackendExpense);
@@ -102,7 +113,7 @@ export async function updateExpense(expense: Expense): Promise<Expense> {
     method: "PUT",
     body: JSON.stringify(toBackendPayload(expense)),
   });
-  if (!response.ok) throw new Error(`Could not update expense (${response.status}).`);
+  if (!response.ok) throw await expenseError(response, "Could not update expense");
   return toFrontendExpense((await response.json()) as BackendExpense);
 }
 
@@ -114,6 +125,6 @@ export async function deleteExpense(id: string): Promise<void> {
   const response = await apiFetch(`/api/expenses/${encodeURIComponent(id)}`, { method: "DELETE" });
 
   if (!response.ok) {
-    throw new Error(`Could not delete expense (${response.status}).`);
+    throw await expenseError(response, "Could not delete expense");
   }
 }

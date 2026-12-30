@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { PrimaryButton } from "@/components/shell/ui";
 import { useLogout } from "@/hooks/use-logout";
+import { getSessionRoles } from "@/lib/session";
 
 export type ModuleId =
   | "dashboard"
@@ -46,19 +47,33 @@ export const modules: { id: ModuleId; label: string; icon: LucideIcon }[] = [
   { id: "messages", label: "Messages", icon: MessageSquare },
 ];
 
+export function canAccessModule(id: ModuleId, demo = false): boolean {
+  if (demo || id === "dashboard" || id === "more") return true;
+  const roles = getSessionRoles().map((r) => r.toUpperCase());
+  if (roles.length === 0 || roles.includes("ADMIN")) return true;
+  if (roles.includes("OFFICE")) {
+    return id !== "expenses" && id !== "staff";
+  }
+  if (roles.includes("TEACHER")) {
+    return id === "students" || id === "attendance" || id === "calendar" || id === "reports";
+  }
+  return false;
+}
+
 const bottomIds: ModuleId[] = ["dashboard", "attendance", "fees", "admissions"];
-const moreModules = modules.filter((m) => !bottomIds.includes(m.id));
 
 export function Sidebar({
   active,
   onSelect,
   expanded,
   onToggle,
+  visibleModules,
 }: {
   active: ModuleId;
   onSelect: (id: ModuleId) => void;
   expanded: boolean;
   onToggle: () => void;
+  visibleModules: typeof modules;
 }) {
   const { logout, pending } = useLogout();
   return (
@@ -83,7 +98,7 @@ export function Sidebar({
         {expanded ? <PanelLeftClose className="h-5 w-5" /> : <PanelLeftOpen className="h-5 w-5" />}
       </PrimaryButton>
       <nav className="space-y-1">
-        {modules.map(({ id, label, icon: Icon }) => {
+        {visibleModules.map(({ id, label, icon: Icon }) => {
           const on = id === active;
           return (
             <PrimaryButton
@@ -123,13 +138,16 @@ export function MoreMenu({
   onClose,
   onSelect,
   active,
+  visibleModules,
 }: {
   open: boolean;
   onClose: () => void;
   onSelect: (id: ModuleId) => void;
   active: ModuleId;
+  visibleModules: typeof modules;
 }) {
   const { logout, pending } = useLogout();
+  const moreList = visibleModules.filter((m) => !bottomIds.includes(m.id));
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-30 md:hidden" role="dialog" aria-label="More modules">
@@ -146,7 +164,7 @@ export function MoreMenu({
           </button>
         </div>
         <div className="grid grid-cols-3 gap-2.5">
-          {moreModules.map(({ id, label, icon: Icon }) => (
+          {moreList.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               onClick={() => {
@@ -180,19 +198,25 @@ export function BottomNavigation({
   active,
   onSelect,
   onMore,
+  visibleModules,
 }: {
   active: ModuleId;
   onSelect: (id: ModuleId) => void;
   onMore: () => void;
+  visibleModules: typeof modules;
 }) {
-  const items = [
-    ...modules.filter((m) => bottomIds.includes(m.id)),
-    { id: "more" as ModuleId, label: "More", icon: LayoutGrid },
-  ];
-  const moreActive = !bottomIds.includes(active);
+  const pinned = visibleModules.filter((m) => bottomIds.includes(m.id));
+  const hasMore = visibleModules.some((m) => !bottomIds.includes(m.id));
+  const items = hasMore
+    ? [...pinned, { id: "more" as ModuleId, label: "More", icon: LayoutGrid }]
+    : pinned;
+  const moreActive = hasMore && !bottomIds.includes(active);
   return (
     <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card md:hidden">
-      <ul className="grid grid-cols-5">
+      <ul
+        className="grid"
+        style={{ gridTemplateColumns: `repeat(${Math.max(1, items.length)}, minmax(0, 1fr))` }}
+      >
         {items.map(({ id, label, icon: Icon }) => {
           const on = id === "more" ? moreActive : id === active;
           return (
@@ -220,13 +244,16 @@ export function AppShell({
   render,
   active,
   onSelect: setActive,
+  demo = false,
 }: {
   render: (active: ModuleId) => ReactNode;
   active: ModuleId;
   onSelect: (id: ModuleId) => void;
+  demo?: boolean;
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
+  const visibleModules = modules.filter((m) => canAccessModule(m.id, demo));
   return (
     <div className="app-shell min-h-screen w-full bg-background">
       <Sidebar
@@ -237,16 +264,23 @@ export function AppShell({
         }}
         expanded={sidebarExpanded}
         onToggle={() => setSidebarExpanded(!sidebarExpanded)}
+        visibleModules={visibleModules}
       />
       <div className="app-main min-w-0 pb-24 md:pb-8">
         <div className="app-content min-w-0 w-full">{render(active)}</div>
       </div>
-      <BottomNavigation active={active} onSelect={setActive} onMore={() => setMoreOpen(true)} />
+      <BottomNavigation
+        active={active}
+        onSelect={setActive}
+        onMore={() => setMoreOpen(true)}
+        visibleModules={visibleModules}
+      />
       <MoreMenu
         open={moreOpen}
         onClose={() => setMoreOpen(false)}
         onSelect={setActive}
         active={active}
+        visibleModules={visibleModules}
       />
     </div>
   );

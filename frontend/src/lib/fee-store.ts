@@ -10,6 +10,7 @@ import {
 import { reportToday, validDate } from "@/lib/report-period";
 import { apiFetch, getSessionOwner, AUTH_CHANGED_EVENT } from "@/lib/session";
 import { hasLocalDemoSession } from "@/lib/local-demo";
+import { loadStudents } from "@/lib/student-store";
 
 export type SavedActivity = ActivityPayment & { teacherShare: number; paidDate: string };
 export type FeeLedger = { school: Payment[]; activities: SavedActivity[] };
@@ -139,32 +140,58 @@ export const schoolShare = (p: SavedActivity) =>
   Math.round(p.amount * (100 - p.teacherShare)) / 100;
 
 export function useFeeLedger() {
-  const [owner, setOwner] = useState<string | null>(() => feeLedgerOwner());
+  const isDemo = hasLocalDemoSession();
+  const [owner, setOwner] = useState<string | null>(() =>
+    isDemo ? demoLedgerOwner : feeLedgerOwner(),
+  );
+  const [demoLedger, setDemoLedger] = useState<FeeLedger>(() =>
+    isDemo ? readLedger(demoLedgerOwner) : { school: [], activities: [] },
+  );
+  const [demoStudents, setDemoStudents] = useState<FeeStudent[]>(() =>
+    isDemo
+      ? loadStudents()
+          .filter((s) => s.status === "Active")
+          .map((s) => ({ id: String(s.id), name: s.name, className: s.className }))
+      : [],
+  );
+
   useEffect(() => {
-    const sync = () => setOwner(feeLedgerOwner());
+    const sync = () => {
+      if (hasLocalDemoSession()) {
+        setOwner(demoLedgerOwner);
+        setDemoLedger(readLedger(demoLedgerOwner));
+        setDemoStudents(
+          loadStudents()
+            .filter((s) => s.status === "Active")
+            .map((s) => ({ id: String(s.id), name: s.name, className: s.className })),
+        );
+      } else {
+        setOwner(feeLedgerOwner());
+      }
+    };
     sync();
     window.addEventListener("storage", sync);
     window.addEventListener(AUTH_CHANGED_EVENT, sync);
+    window.addEventListener(feeEvent, sync);
     return () => {
       window.removeEventListener("storage", sync);
       window.removeEventListener(AUTH_CHANGED_EVENT, sync);
+      window.removeEventListener(feeEvent, sync);
     };
   }, []);
 
   const students = useQuery({
     queryKey: ["fee-students", owner],
-    enabled: !!owner,
+    enabled: !isDemo && !!owner,
     queryFn: ({ signal }) => loadFeeStudents(signal),
     refetchOnMount: "always",
     refetchInterval: 5000,
   });
   return {
     owner,
-    students: students.data ?? [],
-    // The live application reads payment records from backend APIs.
-    // This empty value is retained only for compatibility with legacy demo/test consumers.
-    ledger: { school: [], activities: [] } as FeeLedger,
-    ready: !!owner && students.isSuccess,
+    students: isDemo ? demoStudents : (students.data ?? []),
+    ledger: isDemo ? demoLedger : ({ school: [], activities: [] } as FeeLedger),
+    ready: isDemo ? true : !!owner && students.isSuccess,
   };
 }
 

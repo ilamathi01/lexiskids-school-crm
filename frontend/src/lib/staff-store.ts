@@ -1,5 +1,6 @@
 // Staff records, attendance, payslips and private files persisted by Spring Boot.
 import { workingDays, type Staff } from "@/data/staff";
+import { hasLocalDemoSession } from "@/lib/local-demo";
 import { apiFetch, getSessionOwner, AUTH_CHANGED_EVENT } from "@/lib/session";
 
 export type StaffDoc = { name: string; path: string };
@@ -267,17 +268,203 @@ export async function loadStaff(): Promise<{ staff: StaffRecord[]; canManage: bo
   }
   if (!response.ok) throw new Error(`Request failed (${response.status})`);
   const rows = (await response.json()) as BackendStaff[];
-  return { staff: rows.map(fromBackend), canManage: true };
+  const now = new Date();
+  const year = now.getFullYear();
+  const monthKey = `${year}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+
+  const [summaryRes, salaryRes] = await Promise.allSettled([
+    apiFetch(`/api/staff/attendance-register/summary?month=${encodeURIComponent(monthKey)}`),
+    apiFetch(`/api/salaries/month/${encodeURIComponent(monthKey)}`),
+  ]);
+
+  const attByStaff = new Map<
+    string,
+    { present: number; absent: number; leave: number; late: number }
+  >();
+  if (summaryRes.status === "fulfilled" && summaryRes.value.ok) {
+    const items = (await summaryRes.value.json().catch(() => [])) as {
+      staffId?: number;
+      present?: number;
+      absent?: number;
+      leave?: number;
+      late?: number;
+    }[];
+    if (Array.isArray(items)) {
+      for (const item of items) {
+        if (item.staffId !== undefined) {
+          attByStaff.set(String(item.staffId), {
+            present: Number(item.present) || 0,
+            absent: Number(item.absent) || 0,
+            leave: Number(item.leave) || 0,
+            late: Number(item.late) || 0,
+          });
+        }
+      }
+    }
+  }
+
+  const paidByStaff = new Map<string, { paid: boolean; paymentDate: string }>();
+  if (salaryRes.status === "fulfilled" && salaryRes.value.ok) {
+    const salaries = (await salaryRes.value.json().catch(() => [])) as {
+      staffId?: number;
+      paymentStatus?: string | null;
+      paymentDate?: string | null;
+    }[];
+    if (Array.isArray(salaries)) {
+      for (const row of salaries) {
+        if (row.staffId !== undefined && String(row.paymentStatus ?? "").toUpperCase() === "PAID") {
+          paidByStaff.set(String(row.staffId), {
+            paid: true,
+            paymentDate: String(row.paymentDate ?? ""),
+          });
+        }
+      }
+    }
+  }
+
+  return {
+    staff: rows.map((row) => {
+      const base = fromBackend(row);
+      const att = attByStaff.get(base.id);
+      const sal = paidByStaff.get(base.id);
+      return {
+        ...base,
+        present: att?.present ?? base.present,
+        absent: att?.absent ?? base.absent,
+        leave: att?.leave ?? base.leave,
+        late: att?.late ?? base.late,
+        paid: sal?.paid ?? base.paid,
+        paymentDate: sal?.paymentDate || base.paymentDate,
+      };
+    }),
+    canManage: true,
+  };
 }
 
-export async function saveStaff(st: StaffRecord): Promise<void> {
+export async function saveStaff(st: StaffRecord): Promise<StaffRecord> {
   const id = Number(st.id);
   if (!Number.isFinite(id)) throw new Error("Staff record is not saved on the server yet.");
-  await request(`/api/staff/${id}`, { method: "PUT", body: JSON.stringify(toBackend(st)) });
+  const row = await request<BackendStaff>(`/api/staff/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(toBackend(st)),
+  });
+  return {
+    ...st,
+    ...fromBackend(row),
+    present: st.present,
+    absent: st.absent,
+    leave: st.leave,
+    late: st.late,
+    paid: st.paid,
+    paymentDate: st.paymentDate,
+    paymentMethod: st.paymentMethod,
+  };
 }
 
-export async function addStaff(st: StaffRecord): Promise<void> {
-  await request("/api/staff", { method: "POST", body: JSON.stringify(toBackend(st)) });
+export async function addStaff(st: StaffRecord): Promise<StaffRecord> {
+  const row = await request<BackendStaff>("/api/staff", {
+    method: "POST",
+    body: JSON.stringify(toBackend(st)),
+  });
+  return fromBackend(row);
+}
+
+export async function recordSalaryPayment(
+  st: StaffRecord,
+  paymentDate: string,
+  paymentMethod: string,
+): Promise<StaffRecord> {
+  const staffId = Number(st.id);
+  if (!Number.isFinite(staffId)) throw new Error("Staff record is not saved on the server yet.");
+  const savedProfile = await saveStaff(st);
+  const monthKey = paymentDate.slice(0, 7);
+  const year = Number(paymentDate.slice(0, 4));
+  const parts = defaultSalaryParts(savedProfile);
+  const existing = await request<
+    { id: number; month?: string; year?: number; paymentStatus?: string }[]
+  >(`/api/salaries/staff/${staffId}`);
+  const match = existing.find((row) => row.month === monthKey && row.year === year);
+  const payload = {
+    staffId,
+    month: monthKey,
+    year,
+    baseSalary: parts.basic + parts.allowances,
+    advance: parts.advance,
+    bonus: parts.bonus,
+    deductions: parts.attendanceDeduction + parts.leaveDeduction + parts.otherDeduction,
+    attendanceDays: savedProfile.present,
+    leaveDays: savedProfile.leave,
+  };
+  const salary = match
+    ? await request<{ id: number }>(`/api/salaries/${match.id}`, {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      })
+    : await request<{ id: number }>("/api/salaries", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+  await request(`/api/salaries/${salary.id}/pay?paymentDate=${encodeURIComponent(paymentDate)}`, {
+    method: "PATCH",
+  });
+  return {
+    ...savedProfile,
+    paid: true,
+    paymentDate,
+    paymentMethod,
+  };
+}
+
+const DEMO_STAFF_KEY = "lexis-demo-staff-v1";
+const LEAVES_KEY_PREFIX = "lexis-staff-leaves-v1:";
+
+export type StoredLeave = Staff["leaves"][number] & { id: string; name: string };
+
+export function loadDemoStaff(): StaffRecord[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(DEMO_STAFF_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? (parsed as StaffRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveDemoStaff(list: StaffRecord[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(DEMO_STAFF_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadStaffLeaves(fallbackStaff: StaffRecord[]): StoredLeave[] {
+  if (typeof window === "undefined") return [];
+  const owner = getSessionOwner() ?? (hasLocalDemoSession() ? "local-demo" : "default");
+  try {
+    const raw = window.localStorage.getItem(`${LEAVES_KEY_PREFIX}${owner}`);
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed as StoredLeave[];
+    }
+  } catch {
+    // Fallback below
+  }
+  return fallbackStaff.flatMap((st) =>
+    st.leaves.map((l, i) => ({ ...l, id: `${st.id}-${i}`, name: st.name })),
+  );
+}
+
+export function saveStaffLeaves(list: StoredLeave[]): void {
+  if (typeof window === "undefined") return;
+  const owner = getSessionOwner() ?? (hasLocalDemoSession() ? "local-demo" : "default");
+  try {
+    window.localStorage.setItem(`${LEAVES_KEY_PREFIX}${owner}`, JSON.stringify(list));
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 export function newStaff(existing: StaffRecord[]): StaffRecord {
@@ -371,6 +558,9 @@ function backendStatus(status: string): AttendanceStatus | null {
 }
 
 export async function loadStaffAttendance(date: string): Promise<AttendanceMarks> {
+  if (hasLocalDemoSession()) {
+    return readAttendance()[date] ?? {};
+  }
   const rows = await request<{ staffId?: number; status?: string }[]>(
     `/api/staff/attendance-register?date=${encodeURIComponent(date)}`,
   );
@@ -387,6 +577,12 @@ export async function loadStaffAttendance(date: string): Promise<AttendanceMarks
 
 export async function saveStaffAttendance(date: string, marks: AttendanceMarks): Promise<void> {
   if (!date) throw new Error("Please select a date.");
+  if (hasLocalDemoSession()) {
+    const stored = readAttendance();
+    stored[date] = { ...stored[date], ...marks };
+    localStorage.setItem(ATTENDANCE_KEY, JSON.stringify(stored));
+    return;
+  }
   const records = Object.entries(marks)
     .map(([id, status]) => ({ staffId: Number(id), status: String(status).toUpperCase() }))
     .filter((row) => Number.isFinite(row.staffId) && row.staffId > 0);

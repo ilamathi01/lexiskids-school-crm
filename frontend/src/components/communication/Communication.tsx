@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/shell/ui";
 import { Messages, type Recipient } from "@/components/admissions/Admissions";
 import { apiFetch } from "@/lib/session";
+import { hasLocalDemoSession } from "@/lib/local-demo";
+import { loadStudents } from "@/lib/student-store";
+import { loadDemoEnquiries } from "@/lib/enquiry-store";
 
 type StudentRow = {
   id: number | string;
@@ -20,13 +23,34 @@ type EnquiryRow = {
   phone?: string;
 };
 
-export function CommunicationModule() {
+export function CommunicationModule({ demo: demoProp }: { demo?: boolean } = {}) {
+  const isDemo = Boolean(demoProp) || hasLocalDemoSession();
   const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
+    if (isDemo) {
+      const students = loadStudents().filter((s) => s.status === "Active");
+      const enquiries = loadDemoEnquiries();
+      setRecipients([
+        ...students.map((s) => ({
+          id: s.id,
+          parent: s.parent,
+          child: `${s.name} (${s.className})`,
+          whatsapp: s.whatsapp || s.phone,
+        })),
+        ...enquiries.map((e) => ({
+          id: `enquiry-${e.id}`,
+          parent: e.parent,
+          child: `${e.child} (enquiry)`,
+          whatsapp: e.whatsapp || e.phone,
+        })),
+      ]);
+      setLoading(false);
+      return;
+    }
     Promise.all([apiFetch("/api/students"), apiFetch("/api/enquiries")])
       .then(async ([studentsResponse, enquiriesResponse]) => {
         if (!studentsResponse.ok || !enquiriesResponse.ok) {

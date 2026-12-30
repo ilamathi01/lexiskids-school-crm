@@ -29,7 +29,7 @@ public interface AttendanceRepository
     );
 
     // Find a student's attendance record for a date and class
-    Optional<Attendance> findByAttendanceDateAndClassNameAndStudentId(
+    Optional<Attendance> findFirstByAttendanceDateAndClassNameAndStudentIdOrderByIdAsc(
             LocalDate attendanceDate,
             String className,
             Long studentId

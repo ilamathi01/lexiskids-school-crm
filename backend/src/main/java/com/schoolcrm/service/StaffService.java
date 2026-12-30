@@ -186,9 +186,8 @@ public class StaffService {
     private void normalizeEmail(Staff staff) {
 
         if (staff.getEmail() != null) {
-            staff.setEmail(
-                    staff.getEmail().trim().toLowerCase()
-            );
+            String normalized = staff.getEmail().trim().toLowerCase();
+            staff.setEmail(normalized.isEmpty() ? null : normalized);
         }
     }
 

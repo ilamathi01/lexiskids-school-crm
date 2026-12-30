@@ -6,9 +6,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import com.schoolcrm.service.DuplicateEmailException;
 import com.schoolcrm.service.ParentNotFoundException;
-import com.schoolcrm.service.StaffNotFoundException;
 import com.schoolcrm.service.StudentNotFoundException;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -34,6 +32,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -101,6 +100,16 @@ public class GlobalExceptionHandler {
             MaxUploadSizeExceededException exception) {
         String message = "File size exceeds maximum allowed limit (10MB)";
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(Map.of("error", message, "message", message));
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, String>> handleResponseStatus(
+            ResponseStatusException exception) {
+        String message = exception.getReason() != null && !exception.getReason().isBlank()
+                ? exception.getReason()
+                : exception.getStatusCode().toString();
+        return ResponseEntity.status(exception.getStatusCode())
                 .body(Map.of("error", message, "message", message));
     }
 

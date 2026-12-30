@@ -133,9 +133,20 @@ function toBackend(student: Student) {
   };
 }
 
+async function responseError(response: Response, fallback: string): Promise<Error> {
+  const body = await response.json().catch(() => null);
+  if (body && typeof body === "object") {
+    const msg =
+      ("error" in body && typeof body.error === "string" && body.error) ||
+      ("message" in body && typeof body.message === "string" && body.message);
+    if (msg) return new Error(msg);
+  }
+  return new Error(`${fallback} (${response.status})`);
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await apiFetch(path, init);
-  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  if (!response.ok) throw await responseError(response, "Request failed");
   return (await response.json()) as T;
 }
 
@@ -149,14 +160,14 @@ export async function deleteStudentProfile(studentId: string): Promise<void> {
   const response = await apiFetch(`/api/students/${encodeURIComponent(studentId)}`, {
     method: "DELETE",
   });
-  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  if (!response.ok) throw await responseError(response, "Request failed");
 }
 
 export async function archiveStudentProfile(studentId: string): Promise<Student> {
   const response = await apiFetch(`/api/students/${encodeURIComponent(studentId)}/archive`, {
     method: "PATCH",
   });
-  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  if (!response.ok) throw await responseError(response, "Request failed");
   return fromBackend((await response.json()) as BackendStudent);
 }
 
@@ -167,7 +178,7 @@ export async function saveStudentProfile(student: Student): Promise<Student> {
     method: numericId ? "PUT" : "POST",
     body: JSON.stringify(toBackend(student)),
   });
-  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  if (!response.ok) throw await responseError(response, "Request failed");
   return fromBackend((await response.json()) as BackendStudent);
 }
 
@@ -188,7 +199,9 @@ export async function uploadStudentDocument(
     `/api/students/${encodeURIComponent(student.id)}/documents/${kind}`,
     { method: "POST", body: form },
   );
-  if (!response.ok) throw new Error(`Upload failed (${response.status})`);
+  if (!response.ok) throw await responseError(response, "Upload failed");
+  const saved = (await response.json().catch(() => null)) as StudentDocument | null;
+  if (saved && saved.kind && saved.file_name) return saved;
   return {
     id: Date.now(),
     student_id: student.id,
@@ -205,7 +218,7 @@ export async function studentDocumentUrl(document: StudentDocument): Promise<str
   const response = await apiFetch(
     `/api/students/${encodeURIComponent(document.student_id)}/documents/${document.kind}/url`,
   );
-  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  if (!response.ok) throw await responseError(response, "Unable to open document");
   const data = (await response.json()) as { url?: string };
   if (!data.url) throw new Error("Could not open this document. Please try again.");
   return data.url;

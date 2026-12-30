@@ -2,6 +2,7 @@
 package com.schoolcrm.service;
 
 import com.schoolcrm.entity.CalendarEvent;
+import com.schoolcrm.exception.ResourceNotFoundException;
 import com.schoolcrm.repository.CalendarEventRepository;
 
 import org.springframework.stereotype.Service;
@@ -28,7 +29,7 @@ public class CalendarService {
     public CalendarEvent getEventById(Long id) {
         return calendarEventRepository.findById(id)
             .orElseThrow(() ->
-                new RuntimeException("Calendar event not found: " + id)
+                new ResourceNotFoundException("Calendar event", "id", id)
             );
     }
 

@@ -37,6 +37,7 @@ public class AttendanceService {
     public Attendance save(Attendance attendance) {
         attendance.setId(null);
         validate(attendance);
+        attendance.setStatus(attendance.getStatus().trim().toUpperCase(Locale.ROOT));
         requireStudent(attendance.getStudentId());
         return repository.save(attendance);
     }
@@ -70,7 +71,7 @@ public class AttendanceService {
                 throw new IllegalArgumentException("Attendance status must be Present, Absent, Leave or Late");
             }
             Attendance attendance = repository
-                    .findByAttendanceDateAndClassNameAndStudentId(
+                    .findFirstByAttendanceDateAndClassNameAndStudentIdOrderByIdAsc(
                             request.getDate(), className, mark.getStudentId())
                     .orElseGet(Attendance::new);
             attendance.setAttendanceDate(request.getDate());

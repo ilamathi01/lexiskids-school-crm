@@ -24,18 +24,19 @@ import { hasSessionRole } from "@/lib/session";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-export function StudentsModule() {
+export function StudentsModule({ demo: demoProp }: { demo?: boolean } = {}) {
   const [students, setStudents] = useState<Student[]>([]);
   const queryClient = useQueryClient();
   const [deleting, setDeleting] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [demo, setDemo] = useState(false);
-  const isAdmin = hasSessionRole("ADMIN");
+  const [demo, setDemo] = useState(Boolean(demoProp));
+  const isAdmin = Boolean(demoProp) || hasLocalDemoSession() || hasSessionRole("ADMIN");
+  const canEdit = isAdmin || hasSessionRole("OFFICE");
   useEffect(() => {
     let active = true;
-    const isDemo = hasLocalDemoSession();
+    const isDemo = Boolean(demoProp) || hasLocalDemoSession();
     setDemo(isDemo);
     if (isDemo) {
       // Demo records are intentionally browser-local and never treated as cloud data.
@@ -61,7 +62,7 @@ export function StudentsModule() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [demoProp]);
   const [selected, setSelected] = useState<Student | null>(null);
   const [adding, setAdding] = useState(false);
   const [q, setQ] = useState("");
@@ -173,6 +174,7 @@ export function StudentsModule() {
         archiving={archiving}
         demo={demo}
         isAdmin={isAdmin}
+        canEdit={canEdit}
       />
     );
 
@@ -181,9 +183,11 @@ export function StudentsModule() {
       <PageHeader
         title="Students"
         action={
-          <PrimaryButton disabled={loading || !!error} onClick={() => setAdding(true)}>
-            + Add Student
-          </PrimaryButton>
+          canEdit ? (
+            <PrimaryButton disabled={loading || !!error} onClick={() => setAdding(true)}>
+              + Add Student
+            </PrimaryButton>
+          ) : undefined
         }
       />
       <div className="page-content space-y-3 pt-3">
@@ -286,6 +290,7 @@ function StudentProfile({
   archiving,
   demo,
   isAdmin,
+  canEdit,
 }: {
   s: Student;
   onBack: () => void;
@@ -296,6 +301,7 @@ function StudentProfile({
   archiving: boolean;
   demo: boolean;
   isAdmin: boolean;
+  canEdit: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
@@ -309,14 +315,16 @@ function StudentProfile({
         }}
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <PrimaryButton
-              disabled={demo || deleting || archiving}
-              onClick={() => setEditing(true)}
-              className="flex items-center gap-2"
-            >
-              <Pencil className="h-4 w-4" />
-              Edit
-            </PrimaryButton>
+            {canEdit && (
+              <PrimaryButton
+                disabled={demo || deleting || archiving}
+                onClick={() => setEditing(true)}
+                className="flex items-center gap-2"
+              >
+                <Pencil className="h-4 w-4" />
+                Edit
+              </PrimaryButton>
+            )}
             {isAdmin && s.status === "Active" && (
               <button
                 type="button"
@@ -327,15 +335,17 @@ function StudentProfile({
                 Mark as Left
               </button>
             )}
-            <button
-              type="button"
-              disabled={demo || deleting || archiving || editing}
-              onClick={() => void onDelete()}
-              className="flex h-11 items-center gap-2 rounded-[12px] bg-expense-soft px-3 text-[13px] font-bold text-expense disabled:opacity-50"
-            >
-              <Trash2 className="h-4 w-4" />
-              {deleting ? "Deleting…" : "Delete"}
-            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                disabled={demo || deleting || archiving || editing}
+                onClick={() => void onDelete()}
+                className="flex h-11 items-center gap-2 rounded-[12px] bg-expense-soft px-3 text-[13px] font-bold text-expense disabled:opacity-50"
+              >
+                <Trash2 className="h-4 w-4" />
+                {deleting ? "Deleting…" : "Delete"}
+              </button>
+            )}
           </div>
         }
       />

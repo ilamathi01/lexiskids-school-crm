@@ -158,10 +158,9 @@ public class SecurityConfig {
                     .requestMatchers(
                             "/api/expenses/**",
                             "/api/staff/**",
-                            "/api/salaries/**"
+                            "/api/salaries/**",
+                            "/api/staff-attendance/**"
                     ).hasRole("ADMIN")
-                    .requestMatchers("/api/staff-attendance/**")
-                    .hasAnyRole("ADMIN", "OFFICE")
 
                     // Enquiries & messages.
                     .requestMatchers("/api/enquiries/**", "/api/messages/**")
@@ -178,8 +177,10 @@ public class SecurityConfig {
                     .hasRole("ADMIN")
 
                     // Reports & SSE report events.
-                    .requestMatchers(HttpMethod.GET, "/api/reports/**")
+                    .requestMatchers(HttpMethod.GET, "/api/reports/attendance/**", "/api/reports/events")
                     .hasAnyRole("ADMIN", "TEACHER", "OFFICE")
+                    .requestMatchers(HttpMethod.GET, "/api/reports/**")
+                    .hasAnyRole("ADMIN", "OFFICE")
 
                     // Tuition programs.
                     .requestMatchers(HttpMethod.GET, "/api/tuition/programs")

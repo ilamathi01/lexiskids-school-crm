@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Card, Field, PrimaryButton, Sheet, inputCls } from "@/components/shell/ui";
-import { balanceOf, initialFees, inr, paymentMethods } from "@/data/fees";
+import { inr, paymentMethods } from "@/data/fees";
 import {
   billCare,
   careBalance,
@@ -14,6 +14,8 @@ import {
   type CarePayment,
   type CareVisit,
 } from "@/lib/daycare-store";
+import { hasLocalDemoSession } from "@/lib/local-demo";
+import { apiFetch } from "@/lib/session";
 import { reportToday } from "@/lib/report-period";
 
 export function LinkedDaycareBills({ studentId }: { studentId?: string } = {}) {
@@ -250,9 +252,43 @@ export function LinkedDaycareBills({ studentId }: { studentId?: string } = {}) {
           <PrimaryButton
             className="w-full"
             onClick={async () => {
+              const paidAmount = Number(amount);
+              if (!Number.isFinite(paidAmount) || paidAmount <= 0) {
+                setError("Enter a valid payment amount greater than zero.");
+                return;
+              }
+              if (!hasLocalDemoSession()) {
+                const now = new Date();
+                const localNow = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+                  .toISOString()
+                  .slice(0, 19);
+                const spResponse = await apiFetch("/api/service-payments", {
+                  method: "POST",
+                  body: JSON.stringify({
+                    serviceType: "DAYCARE",
+                    studentId: Number(paying.studentId),
+                    amount: paidAmount,
+                    paymentDate: localNow,
+                    paymentMethod: method,
+                    receiptNumber: requestId,
+                    description: `Daycare attendance · ${paying.date}`,
+                    schoolSharePercent: 100,
+                    providerSharePercent: 0,
+                  }),
+                });
+                if (!spResponse.ok) {
+                  const errBody = await spResponse.json().catch(() => ({}));
+                  setError(
+                    errBody.message ||
+                      errBody.error ||
+                      `Unable to record service payment (${spResponse.status}).`,
+                  );
+                  return;
+                }
+              }
               let receiptData: { visit: CareVisit; payment: CarePayment } | null = null;
               const saved = await update((d) => {
-                const next = payCare(d, paying.id, method, new Date(), Number(amount), requestId);
+                const next = payCare(d, paying.id, method, new Date(), paidAmount, requestId);
                 const visit = next.visits.find((r) => r.id === paying.id);
                 const payment = visit && carePayments(visit).find((p) => p.id === requestId);
                 if (visit && payment) receiptData = { visit, payment };
@@ -262,6 +298,7 @@ export function LinkedDaycareBills({ studentId }: { studentId?: string } = {}) {
                 setError("Payment was not saved. Check server connectivity and retry.");
                 return;
               }
+              window.dispatchEvent(new Event("lexis-fees-updated"));
               if (receiptData) setReceipt(receiptData);
               setPaying(null);
               setError("");
@@ -287,15 +324,14 @@ export function LinkedDaycareBills({ studentId }: { studentId?: string } = {}) {
           <p className="text-lg font-bold text-income">
             Amount received: {inr(receipt.payment.amount)}
           </p>
-          <p className="text-[12px]">Daycare outstanding: {inr(careBalance(receipt.visit))}</p>
           <p className="text-[12px]">
-            Overall outstanding:{" "}
+            Visit daycare outstanding: {inr(careBalance(receipt.visit))}
+          </p>
+          <p className="text-[12px]">
+            Student daycare outstanding:{" "}
             {inr(
-              initialFees
-                .filter((f) => f.studentId === receipt.visit.studentId)
-                .reduce((n, f) => n + balanceOf(f), 0) +
-                careTotals(data.visits.filter((v) => v.studentId === receipt.visit.studentId))
-                  .pending,
+              careTotals(data.visits.filter((v) => v.studentId === receipt.visit.studentId))
+                .pending,
             )}
           </p>
           <PrimaryButton onClick={() => window.print()}>Print receipt</PrimaryButton>

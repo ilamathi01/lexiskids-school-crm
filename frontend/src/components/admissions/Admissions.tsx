@@ -23,7 +23,15 @@ import {
   type Stage,
 } from "@/data/enquiries";
 import { toast } from "sonner";
-import { loadEnquiries, saveEnquiry, deleteEnquiry } from "@/lib/enquiry-store";
+import { hasLocalDemoSession } from "@/lib/local-demo";
+import {
+  deleteDemoEnquiry,
+  deleteEnquiry,
+  loadDemoEnquiries,
+  loadEnquiries,
+  saveDemoEnquiry,
+  saveEnquiry,
+} from "@/lib/enquiry-store";
 
 const stageCls: Record<Stage, string> = {
   "New Enquiry": "bg-primary-soft text-primary",
@@ -40,7 +48,14 @@ const fuCls = {
   Overdue: "bg-pending-soft text-pending",
 };
 
-export function AdmissionsModule({ initialTab }: { initialTab?: string | undefined } = {}) {
+export function AdmissionsModule({
+  initialTab,
+  demo: demoProp,
+}: {
+  initialTab?: string | undefined;
+  demo?: boolean;
+} = {}) {
+  const isDemo = Boolean(demoProp) || hasLocalDemoSession();
   const [list, setList] = useState<Enquiry[]>([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"Pipeline" | "Follow-ups" | "Messages">(
@@ -53,6 +68,11 @@ export function AdmissionsModule({ initialTab }: { initialTab?: string | undefin
 
   useEffect(() => {
     let mounted = true;
+    if (isDemo) {
+      setList(loadDemoEnquiries());
+      setLoading(false);
+      return;
+    }
 
     async function fetchData() {
       try {
@@ -63,7 +83,7 @@ export function AdmissionsModule({ initialTab }: { initialTab?: string | undefin
         }
       } catch (error) {
         console.error(error);
-        toast.error("Unable to load enquiries");
+        toast.error(error instanceof Error ? error.message : "Unable to load enquiries");
       } finally {
         if (mounted) setLoading(false);
       }
@@ -74,7 +94,7 @@ export function AdmissionsModule({ initialTab }: { initialTab?: string | undefin
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [isDemo]);
 
   const update = async (e: Enquiry) => {
     const previous = list;
@@ -82,18 +102,18 @@ export function AdmissionsModule({ initialTab }: { initialTab?: string | undefin
     setList((current) => current.map((x) => (x.id === e.id ? e : x)));
 
     try {
-      const saved = await saveEnquiry(e);
+      const saved = isDemo ? saveDemoEnquiry(e) : await saveEnquiry(e);
       setList((current) => current.map((x) => (x.id === e.id ? saved : x)));
     } catch (error) {
       setList(previous);
-      toast.error("Unable to update enquiry");
+      toast.error(error instanceof Error ? error.message : "Unable to update enquiry");
       console.error(error);
     }
   };
 
   const handleAddEnquiry = async (e: Enquiry) => {
     try {
-      const saved = await saveEnquiry(e);
+      const saved = isDemo ? saveDemoEnquiry(e) : await saveEnquiry(e);
 
       setList((current) => [saved, ...current]);
       setAdding(false);
@@ -102,31 +122,35 @@ export function AdmissionsModule({ initialTab }: { initialTab?: string | undefin
       toast.success("Enquiry saved successfully!");
     } catch (error) {
       console.error(error);
-      toast.error("Unable to save enquiry");
+      toast.error(error instanceof Error ? error.message : "Unable to save enquiry");
     }
   };
   const handleEditEnquiry = async (e: Enquiry) => {
     try {
-      const saved = await saveEnquiry(e);
+      const saved = isDemo ? saveDemoEnquiry(e) : await saveEnquiry(e);
       setList((current) => current.map((item) => (item.id === e.id ? saved : item)));
       setEditing(null);
       toast.success("Enquiry updated successfully!");
     } catch (error) {
       console.error(error);
-      toast.error("Unable to update enquiry");
+      toast.error(error instanceof Error ? error.message : "Unable to update enquiry");
     }
   };
 
   const handleDeleteEnquiry = async (id: string) => {
     if (!window.confirm("Are you sure you want to delete this enquiry?")) return;
     try {
-      await deleteEnquiry(id);
+      if (isDemo) {
+        deleteDemoEnquiry(id);
+      } else {
+        await deleteEnquiry(id);
+      }
       setList((current) => current.filter((item) => item.id !== id));
       setOpenId(null);
       toast.success("Enquiry deleted successfully!");
     } catch (error) {
       console.error(error);
-      toast.error("Unable to delete enquiry");
+      toast.error(error instanceof Error ? error.message : "Unable to delete enquiry");
     }
   };
 
@@ -340,7 +364,7 @@ function EnquiryForm({
           phone: "",
           whatsapp: "",
           area: "",
-          interestedClass: "Nursery",
+          interestedClass: classes[0],
           enquiryDate: todayIso(),
           expectedJoining: "",
           source: "Instagram",
@@ -591,8 +615,9 @@ function EnquiryDetail({
 
 export type Recipient = { id: string; parent: string; child: string; whatsapp: string };
 
-export function Messages(_props: { list?: Recipient[] }) {
+export function Messages({ list }: { list?: Recipient[] } = {}) {
   const [t, setT] = useState<string>(templates[0]);
+  const [selectedId, setSelectedId] = useState("");
   const [name, setName] = useState("");
   const [child, setChild] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
@@ -648,6 +673,31 @@ export function Messages(_props: { list?: Recipient[] }) {
 
   return (
     <Card className="max-w-4xl mx-auto space-y-4 p-4 md:p-5">
+      {list && list.length > 0 && (
+        <Field t="Saved student / enquiry contact">
+          <select
+            className={inputCls}
+            value={selectedId}
+            onChange={(ev) => {
+              const id = ev.target.value;
+              setSelectedId(id);
+              const match = list.find((item) => item.id === id);
+              if (match) {
+                setName(match.parent);
+                setChild(match.child.replace(/\s*\([^)]*\)\s*$/, ""));
+                setWhatsapp(match.whatsapp);
+              }
+            }}
+          >
+            <option value="">Choose saved contact or type manually below</option>
+            {list.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.parent} · {item.child} ({item.whatsapp || "No number"})
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
       {/* Template - Full Width */}
       <Field t="Template">
         <select className={inputCls} value={t} onChange={(ev) => setT(ev.target.value)}>

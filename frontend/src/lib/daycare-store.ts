@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { daycareBill, daycareRates, paymentMethods, type DayType } from "@/data/fees";
+import { hasLocalDemoSession } from "@/lib/local-demo";
 import { apiFetch } from "@/lib/session";
 import { inRange, reportToday, type DateRange } from "./report-period";
 
@@ -133,6 +134,23 @@ export function useCareData() {
 
   useEffect(() => {
     let active = true;
+    if (hasLocalDemoSession()) {
+      const local = loadCareData();
+      setData(local);
+      setSettingsConfigured(true);
+      setSettingsReady(true);
+      setSettingsError("");
+      setVisitsReady(true);
+      setVisitsError("");
+      const refreshLocal = () => setData(loadCareData());
+      window.addEventListener("playschool-daycare-updated", refreshLocal);
+      window.addEventListener("playschool-daycare-settings-updated", refreshLocal);
+      return () => {
+        active = false;
+        window.removeEventListener("playschool-daycare-updated", refreshLocal);
+        window.removeEventListener("playschool-daycare-settings-updated", refreshLocal);
+      };
+    }
     const syncSettings = async () => {
       try {
         const response = await apiFetch("/api/daycare/settings");
@@ -209,6 +227,14 @@ export function useCareData() {
   }, []);
 
   const update = async (fn: (latest: CareData) => CareData): Promise<boolean> => {
+    if (hasLocalDemoSession()) {
+      const latest = loadCareData();
+      const next = fn(latest);
+      saveCareData(next);
+      setData(next);
+      setVisitsError("");
+      return true;
+    }
     const previous = data.visits;
     try {
       const next = fn({ ...data, visits: previous });
@@ -267,6 +293,16 @@ export function useCareData() {
   };
 
   const saveSettings = async (settings: CareSettings) => {
+    if (hasLocalDemoSession()) {
+      const latest = loadCareData();
+      const next = { ...latest, settings };
+      saveCareData(next);
+      setData(next);
+      setSettingsConfigured(true);
+      setSettingsReady(true);
+      setSettingsError("");
+      return;
+    }
     const response = await apiFetch("/api/daycare/settings", {
       method: "PUT",
       body: JSON.stringify({
