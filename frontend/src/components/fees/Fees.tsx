@@ -746,7 +746,6 @@ function ExtraCurricular() {
       {adding && <ActivityPaymentForm month={month} share={share} students={students} onClose={() => setAdding(false)} onSave={(payment) => {
         setMonth(payment.month);
         setAdding(false);
-        window.dispatchEvent(new Event("lexis-fees-updated"));
         void queryClient.invalidateQueries({ queryKey: ["reports", "service-payments", "EXTRA_CURRICULAR"] });
       }} />}
     </>
@@ -863,6 +862,7 @@ function ActivityPaymentForm({
           const result = await response.json().catch(() => ({}));
           if (!response.ok) throw new Error(result.message || `Payment save failed (${response.status}).`);
           onSave({ id: `ap-${crypto.randomUUID()}`, teacherShare: activityShare, paidDate: reportToday(), studentName: student.name, activity: f.activity, month: f.month, amount: amt, registrationAmount: amt });
+          window.dispatchEvent(new Event("lexis-fees-updated"));
           onClose();
         } catch (error) { setFormError(error instanceof Error ? error.message : "Unable to save payment."); }
         finally { setSaving(false); }
