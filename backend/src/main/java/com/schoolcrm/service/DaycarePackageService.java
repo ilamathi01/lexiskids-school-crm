@@ -1,4 +1,3 @@
-
 package com.schoolcrm.service;
 
 import com.schoolcrm.entity.DaycarePackage;
@@ -32,29 +31,104 @@ public class DaycarePackageService {
 
     @Transactional
     public DaycarePackage savePackage(DaycarePackage daycarePackage) {
-        if (daycarePackage.getPackageName() == null
-                || daycarePackage.getPackageName().isBlank()) {
-            throw new IllegalArgumentException(
-                    "Package name is required");
+
+        validate(daycarePackage);
+
+        daycarePackage.setPackageName(
+                daycarePackage.getPackageName().trim());
+
+        if (daycarePackage.getActive() == null) {
+            daycarePackage.setActive(1);
+        } else {
+            daycarePackage.setActive(
+                    daycarePackage.getActive() == 1 ? 1 : 0);
         }
 
-        if (daycarePackage.getCategory() == null
-                || !List.of("HOURLY", "HALF_DAY", "FULL_DAY")
-                        .contains(daycarePackage.getCategory())) {
+        return daycarePackageRepository.save(daycarePackage);
+    }
+
+    @Transactional
+    public DaycarePackage updatePackage(
+            Long id,
+            DaycarePackage request) {
+
+        if (id == null || id <= 0) {
+            throw new IllegalArgumentException(
+                    "A valid package ID is required");
+        }
+
+        DaycarePackage existing =
+                daycarePackageRepository.findById(id)
+                        .orElseThrow(() ->
+                                new IllegalArgumentException(
+                                        "Daycare package not found: " + id));
+
+        validate(request);
+
+        existing.setPackageName(
+                request.getPackageName().trim());
+
+        existing.setCategory(request.getCategory());
+        existing.setStartTime(request.getStartTime());
+        existing.setEndTime(request.getEndTime());
+        existing.setFee(request.getFee());
+
+        if (request.getActive() != null) {
+            existing.setActive(
+                    request.getActive() == 1 ? 1 : 0);
+        }
+
+        return daycarePackageRepository.save(existing);
+    }
+
+    @Transactional
+    public void deactivatePackage(Long id) {
+
+        if (id == null || id <= 0) {
+            throw new IllegalArgumentException(
+                    "A valid package ID is required");
+        }
+
+        DaycarePackage existing =
+                daycarePackageRepository.findById(id)
+                        .orElseThrow(() ->
+                                new IllegalArgumentException(
+                                        "Daycare package not found: " + id));
+
+        // Soft delete: preserve historical billing references.
+        existing.setActive(0);
+
+        daycarePackageRepository.save(existing);
+    }
+
+    private void validate(DaycarePackage request) {
+
+        if (request == null
+                || request.getPackageName() == null
+                || request.getPackageName().isBlank()
+                || request.getPackageName().trim().length() > 120) {
+
+            throw new IllegalArgumentException(
+                    "Package name is required and must not exceed 120 characters");
+        }
+
+        if (request.getCategory() == null
+                || !List.of(
+                        "HOURLY",
+                        "HALF_DAY",
+                        "FULL_DAY")
+                        .contains(request.getCategory())) {
+
             throw new IllegalArgumentException(
                     "Invalid daycare package category");
         }
 
-        if (daycarePackage.getFee() != null
-                && daycarePackage.getFee().signum() < 0) {
+        if (request.getFee() == null
+                || request.getFee().signum() < 0
+                || request.getFee().scale() > 2) {
+
             throw new IllegalArgumentException(
-                    "Package fee cannot be negative");
+                    "Package fee must be non-negative with at most two decimal places");
         }
-
-        if (daycarePackage.getActive() == null) {
-            daycarePackage.setActive(1);
-        }
-
-        return daycarePackageRepository.save(daycarePackage);
     }
 }
