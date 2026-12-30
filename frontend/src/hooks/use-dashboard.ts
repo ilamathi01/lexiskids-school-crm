@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -10,10 +9,7 @@ import {
   fetchDemoStudents,
 } from "@/lib/dashboard-store";
 
-import {
-  AUTH_CHANGED_EVENT,
-  getSessionOwner,
-} from "@/lib/session";
+import { AUTH_CHANGED_EVENT, getSessionOwner } from "@/lib/session";
 
 import { deviceDate } from "@/lib/calendar-events";
 
@@ -21,22 +17,18 @@ import { deviceDate } from "@/lib/calendar-events";
 const EXPENSES_UPDATED_EVENT = "lexis-expenses-updated";
 
 // Dispatch this event after a successful backend mutation.
-export const BACKEND_DATA_UPDATED_EVENT =
-  "lexikids-backend-data-updated";
+export const BACKEND_DATA_UPDATED_EVENT = "lexikids-backend-data-updated";
 
 const LIVE_REFETCH_INTERVAL = 30_000;
 const DEMO_REFETCH_INTERVAL = 30_000;
 
-export function useDashboard(
-  enabled: boolean,
-  demo = false,
-) {
+export function useDashboard(enabled: boolean, demo = false) {
   const client = useQueryClient();
 
   const [today, setToday] = useState(() => deviceDate());
 
-  const [owner, setOwner] = useState<string | null>(
-    () => (enabled && !demo ? getSessionOwner() : null),
+  const [owner, setOwner] = useState<string | null>(() =>
+    enabled && !demo ? getSessionOwner() : null,
   );
 
   const previousOwner = useRef<string | null>(owner);
@@ -46,9 +38,7 @@ export function useDashboard(
     const timer = window.setInterval(() => {
       const currentDate = deviceDate();
 
-      setToday((previous) =>
-        previous === currentDate ? previous : currentDate,
-      );
+      setToday((previous) => (previous === currentDate ? previous : currentDate));
     }, 60_000);
 
     return () => window.clearInterval(timer);
@@ -112,8 +102,7 @@ export function useDashboard(
   });
 
   // PRODUCTION QUERY CONFIGURATION
-  const liveEnabled =
-    enabled && !demo && !!owner;
+  const liveEnabled = enabled && !demo && !!owner;
 
   const liveOptions = {
     enabled: liveEnabled,
@@ -142,8 +131,7 @@ export function useDashboard(
   const moduleSummary = useQuery({
     ...liveOptions,
     queryKey: ["dashboard-live", owner, "summary", today],
-    queryFn: ({ signal }) =>
-      fetchModuleSummary(today, signal, owner!),
+    queryFn: ({ signal }) => fetchModuleSummary(today, signal, owner!),
   });
 
   // DEMO MODE REFRESH

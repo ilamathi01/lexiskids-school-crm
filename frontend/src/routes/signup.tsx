@@ -110,7 +110,7 @@ function SignupPage() {
     if (name.trim().length < 2) e["name"] = "Enter your full name";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
       e["email"] = "Enter a valid email address";
-    if (password.length < 6) e["password"] = "Password must be at least 6 characters";
+    if (password.length < 8) e["password"] = "Password must be at least 8 characters";
     if (confirm !== password) e["confirm"] = "Passwords do not match";
     if (!role) e["role"] = "Select a role";
     setErrors(e);

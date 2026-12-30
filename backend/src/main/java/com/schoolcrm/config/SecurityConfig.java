@@ -3,6 +3,9 @@ package com.schoolcrm.config;
 import java.util.Arrays;
 import java.util.List;
 
+import jakarta.servlet.DispatcherType;
+
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -25,7 +28,8 @@ public class SecurityConfig {
     private final List<String> allowedOrigins;
 
     public SecurityConfig(
-            @Value("${app.cors.allowed-origins}") String allowedOrigins
+            @Value("${app.cors.allowed-origins:http://localhost:5173,http://127.0.0.1:5173,https://lexiskidscrm.duckdns.org}")
+            String allowedOrigins
     ) {
         this.allowedOrigins = Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)
@@ -50,10 +54,15 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             JwtAuthenticationConverter jwtAuthenticationConverter,
-            AuthenticationEntryPointConfig authenticationEntryPoint,
-            AccessDeniedHandlerConfig accessDeniedHandler,
+            ObjectProvider<AuthenticationEntryPointConfig> authenticationEntryPointProvider,
+            ObjectProvider<AccessDeniedHandlerConfig> accessDeniedHandlerProvider,
             CorsConfigurationSource corsConfigurationSource
     ) throws Exception {
+
+        AuthenticationEntryPointConfig authenticationEntryPoint =
+                authenticationEntryPointProvider.getIfAvailable();
+        AccessDeniedHandlerConfig accessDeniedHandler =
+                accessDeniedHandlerProvider.getIfAvailable();
 
         http
             .cors(cors -> cors.configurationSource(corsConfigurationSource))
@@ -63,25 +72,39 @@ public class SecurityConfig {
 
             .sessionManagement(session -> session
                     .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
-            )
+            );
 
-            .exceptionHandling(exception -> exception
-                    .authenticationEntryPoint(authenticationEntryPoint)
-                    .accessDeniedHandler(accessDeniedHandler)
-            )
+        if (authenticationEntryPoint != null || accessDeniedHandler != null) {
+            http.exceptionHandling(exception -> {
+                if (authenticationEntryPoint != null) {
+                    exception.authenticationEntryPoint(authenticationEntryPoint);
+                }
+                if (accessDeniedHandler != null) {
+                    exception.accessDeniedHandler(accessDeniedHandler);
+                }
+            });
+        }
 
+        http
             .authorizeHttpRequests(auth -> auth
+                    .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                    .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
-                    // Public login endpoint.
-                    .requestMatchers(
-                            HttpMethod.POST,
-                            "/api/auth/login"
-                    ).permitAll()
-
-                    // Health check.
+                    // Public health and authentication endpoints.
                     .requestMatchers(
                             HttpMethod.GET,
+                            "/",
+                            "/api/public/health",
                             "/actuator/health"
+                    ).permitAll()
+                    .requestMatchers(
+                            HttpMethod.POST,
+                            "/api/auth/login",
+                            "/api/auth/register",
+                            "/api/auth/verify-otp",
+                            "/api/auth/forgot-password",
+                            "/api/auth/verify-reset-otp",
+                            "/api/auth/reset-password"
                     ).permitAll()
 
                     // Admin-only endpoints.
@@ -90,34 +113,79 @@ public class SecurityConfig {
                             "/api/users/**",
                             "/api/settings/**"
                     ).hasRole("ADMIN")
+                    .requestMatchers("/api/teacher/**").hasAnyRole("ADMIN", "TEACHER")
+                    .requestMatchers("/api/office/**").hasAnyRole("ADMIN", "OFFICE")
 
-                    // Reports.
-                    .requestMatchers("/api/reports/**")
-                    .hasAnyRole("ADMIN", "OFFICE")
-
-                    // Students.
-                    .requestMatchers("/api/students/**")
+                    // Dashboard summary (controller filters fields by role).
+                    .requestMatchers(HttpMethod.GET, "/api/dashboard/summary")
                     .hasAnyRole("ADMIN", "TEACHER", "OFFICE")
 
-                    // Teachers.
-                    .requestMatchers("/api/teachers/**")
+                    // Students & documents.
+                    .requestMatchers(HttpMethod.GET, "/api/students/**")
+                    .hasAnyRole("ADMIN", "TEACHER", "OFFICE")
+                    .requestMatchers(HttpMethod.POST, "/api/students/**")
                     .hasAnyRole("ADMIN", "OFFICE")
+                    .requestMatchers(HttpMethod.PUT, "/api/students/**")
+                    .hasAnyRole("ADMIN", "OFFICE")
+                    .requestMatchers(HttpMethod.PATCH, "/api/students/*/archive")
+                    .hasRole("ADMIN")
+                    .requestMatchers(HttpMethod.DELETE, "/api/students/**")
+                    .hasRole("ADMIN")
+
+                    // Student attendance.
+                    .requestMatchers(HttpMethod.GET, "/api/attendance/**")
+                    .hasAnyRole("ADMIN", "TEACHER", "OFFICE")
+                    .requestMatchers(HttpMethod.POST, "/api/attendance/**")
+                    .hasAnyRole("ADMIN", "TEACHER", "OFFICE")
+                    .requestMatchers(HttpMethod.PUT, "/api/attendance/**")
+                    .hasRole("ADMIN")
+                    .requestMatchers(HttpMethod.DELETE, "/api/attendance/**")
+                    .hasRole("ADMIN")
 
                     // Parents.
                     .requestMatchers("/api/parents/**")
                     .hasAnyRole("ADMIN", "OFFICE")
 
-                    // Attendance.
-                    .requestMatchers("/api/attendance/**")
-                    .hasAnyRole("ADMIN", "TEACHER", "OFFICE")
+                    // Fees, fee payments, service payments & daycare.
+                    .requestMatchers(
+                            "/api/fees/**",
+                            "/api/fee-payments/**",
+                            "/api/service-payments/**",
+                            "/api/daycare/**"
+                    ).hasAnyRole("ADMIN", "OFFICE")
 
-                    // Fees.
-                    .requestMatchers("/api/fees/**")
+                    // Expenses, staff profiles, payslips, private files & salaries.
+                    .requestMatchers(
+                            "/api/expenses/**",
+                            "/api/staff/**",
+                            "/api/salaries/**"
+                    ).hasRole("ADMIN")
+                    .requestMatchers("/api/staff-attendance/**")
+                    .hasAnyRole("ADMIN", "OFFICE")
+
+                    // Enquiries & messages.
+                    .requestMatchers("/api/enquiries/**", "/api/messages/**")
                     .hasAnyRole("ADMIN", "OFFICE")
 
                     // Calendar.
-                    .requestMatchers("/api/calendar/**")
+                    .requestMatchers(HttpMethod.GET, "/api/calendar/**")
                     .hasAnyRole("ADMIN", "TEACHER", "OFFICE")
+                    .requestMatchers(HttpMethod.POST, "/api/calendar/**")
+                    .hasAnyRole("ADMIN", "OFFICE")
+                    .requestMatchers(HttpMethod.PUT, "/api/calendar/**")
+                    .hasAnyRole("ADMIN", "OFFICE")
+                    .requestMatchers(HttpMethod.DELETE, "/api/calendar/**")
+                    .hasRole("ADMIN")
+
+                    // Reports & SSE report events.
+                    .requestMatchers(HttpMethod.GET, "/api/reports/**")
+                    .hasAnyRole("ADMIN", "TEACHER", "OFFICE")
+
+                    // Tuition programs.
+                    .requestMatchers(HttpMethod.GET, "/api/tuition/programs")
+                    .hasAnyRole("ADMIN", "TEACHER", "OFFICE")
+                    .requestMatchers("/api/tuition/**")
+                    .hasAnyRole("ADMIN", "OFFICE")
 
                     // Unknown endpoints are denied by default.
                     .anyRequest().denyAll()
@@ -129,7 +197,9 @@ public class SecurityConfig {
                                     jwtAuthenticationConverter
                             )
                     )
-            );
+            )
+            .httpBasic(basic -> basic.disable())
+            .formLogin(form -> form.disable());
 
         return http.build();
     }
@@ -139,7 +209,7 @@ public class SecurityConfig {
 
         CorsConfiguration configuration = new CorsConfiguration();
 
-        configuration.setAllowedOrigins(allowedOrigins);
+        configuration.setAllowedOriginPatterns(allowedOrigins);
 
         configuration.setAllowedMethods(
                 List.of(

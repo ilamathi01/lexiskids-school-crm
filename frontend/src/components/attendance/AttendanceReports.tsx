@@ -141,11 +141,16 @@ function useRecords() {
   useEffect(() => {
     let active = true;
     loadAttendanceReport()
-      .then((rows) => { if (active) setR(rows); })
+      .then((rows) => {
+        if (active) setR(rows);
+      })
       .catch((reason: unknown) => {
-        if (active) setError(reason instanceof Error ? reason.message : "Unable to load attendance report");
+        if (active)
+          setError(reason instanceof Error ? reason.message : "Unable to load attendance report");
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, []);
   if (error) console.error(error);
   return r;

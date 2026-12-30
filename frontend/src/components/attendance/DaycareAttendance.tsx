@@ -16,7 +16,15 @@ import {
 import { reportToday } from "@/lib/report-period";
 
 export function DaycareAttendance({ students, date }: { students: Student[]; date: string }) {
-  const { data, update, settingsReady, settingsConfigured, settingsError, visitsReady, visitsError } = useCareData();
+  const {
+    data,
+    update,
+    settingsReady,
+    settingsConfigured,
+    settingsError,
+    visitsReady,
+    visitsError,
+  } = useCareData();
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<CareVisit | null>(null);
@@ -24,19 +32,52 @@ export function DaycareAttendance({ students, date }: { students: Student[]; dat
   const [snacks, setSnacks] = useState(false);
   const run = async (fn: (d: CareData) => CareData) => {
     const saved = await update(fn);
-    setError(saved ? "" : "Unable to save attendance to the server. Check the error above and retry.");
+    setError(
+      saved ? "" : "Unable to save attendance to the server. Check the error above and retry.",
+    );
   };
   const kids = attendanceStudents(students, "Day Care");
   // Billing-only payments are not check-in/check-out attendance sessions.
   const rows = data.visits.filter((v) => !v.billingDetails && (v.date === date || !v.checkOut));
   return (
     <>
-      {!settingsReady && <p role="status" className="text-[12px] text-muted-foreground">Loading daycare rates from server…</p>}
-      {!visitsReady && <p role="status" className="text-[12px] text-muted-foreground">Loading daycare attendance from server…</p>}
-      {visitsError && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-[12px] text-destructive">{visitsError}</p>}
-      {settingsReady && !settingsConfigured && <p role="alert" className="rounded-lg bg-muted p-3 text-[12px] text-ink">Configure daycare rates in Fees → Daycare before recording chargeable attendance.</p>}
-      {settingsError && <p role="alert" className="text-[12px] text-destructive">{settingsError}</p>}
-      <PrimaryButton disabled={!visitsReady || Boolean(visitsError) || !settingsReady || !settingsConfigured || Boolean(settingsError)} onClick={() => setAdding(true)}>Save Day Care Attendance</PrimaryButton>
+      {!settingsReady && (
+        <p role="status" className="text-[12px] text-muted-foreground">
+          Loading daycare rates from server…
+        </p>
+      )}
+      {!visitsReady && (
+        <p role="status" className="text-[12px] text-muted-foreground">
+          Loading daycare attendance from server…
+        </p>
+      )}
+      {visitsError && (
+        <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-[12px] text-destructive">
+          {visitsError}
+        </p>
+      )}
+      {settingsReady && !settingsConfigured && (
+        <p role="alert" className="rounded-lg bg-muted p-3 text-[12px] text-ink">
+          Configure daycare rates in Fees → Daycare before recording chargeable attendance.
+        </p>
+      )}
+      {settingsError && (
+        <p role="alert" className="text-[12px] text-destructive">
+          {settingsError}
+        </p>
+      )}
+      <PrimaryButton
+        disabled={
+          !visitsReady ||
+          Boolean(visitsError) ||
+          !settingsReady ||
+          !settingsConfigured ||
+          Boolean(settingsError)
+        }
+        onClick={() => setAdding(true)}
+      >
+        Save Day Care Attendance
+      </PrimaryButton>
       <div className="flex flex-wrap items-end gap-3">
         <Field t="Care type">
           <select
@@ -83,7 +124,11 @@ export function DaycareAttendance({ students, date }: { students: Student[]; dat
             key={s.id}
             variant="ghost"
             disabled={
-              !visitsReady || Boolean(visitsError) || !settingsReady || !settingsConfigured || Boolean(settingsError) ||
+              !visitsReady ||
+              Boolean(visitsError) ||
+              !settingsReady ||
+              !settingsConfigured ||
+              Boolean(settingsError) ||
               date !== reportToday() ||
               data.visits.some((v) => !v.billingDetails && v.studentId === s.id && !v.checkOut)
             }
@@ -149,7 +194,10 @@ export function DaycareAttendance({ students, date }: { students: Student[]; dat
                 <td className="px-3 py-2">
                   <div className="flex gap-1">
                     {!v.checkOut && (
-                      <PrimaryButton disabled={!settingsReady || !settingsConfigured || Boolean(settingsError)} onClick={() => run((d) => completeCare(d, v.id))}>
+                      <PrimaryButton
+                        disabled={!settingsReady || !settingsConfigured || Boolean(settingsError)}
+                        onClick={() => run((d) => completeCare(d, v.id))}
+                      >
                         Check Out
                       </PrimaryButton>
                     )}

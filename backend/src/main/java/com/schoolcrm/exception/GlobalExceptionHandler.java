@@ -6,6 +6,11 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import com.schoolcrm.service.DuplicateEmailException;
+import com.schoolcrm.service.ParentNotFoundException;
+import com.schoolcrm.service.StaffNotFoundException;
+import com.schoolcrm.service.StudentNotFoundException;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 
@@ -26,10 +31,9 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
-
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -40,13 +44,73 @@ public class GlobalExceptionHandler {
             LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     // =====================================================
+    // DOMAIN CONFLICTS & NOT FOUND
+    // =====================================================
+
+    @ExceptionHandler(StudentNotFoundException.class)
+    public ResponseEntity<Map<String, String>> handleStudentNotFound(
+            StudentNotFoundException exception) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("error", exception.getMessage(), "message", exception.getMessage()));
+    }
+
+    @ExceptionHandler(ParentNotFoundException.class)
+    public ResponseEntity<Map<String, String>> handleParentNotFound(
+            ParentNotFoundException exception) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("error", exception.getMessage(), "message", exception.getMessage()));
+    }
+
+    @ExceptionHandler(StaffNotFoundException.class)
+    public ResponseEntity<Map<String, String>> handleStaffNotFound(
+            StaffNotFoundException exception) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("error", exception.getMessage(), "message", exception.getMessage()));
+    }
+
+    @ExceptionHandler(StaffInUseException.class)
+    public ResponseEntity<Map<String, String>> handleStaffInUse(
+            StaffInUseException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("error", exception.getMessage(), "message", exception.getMessage()));
+    }
+
+    @ExceptionHandler(StudentInUseException.class)
+    public ResponseEntity<Map<String, String>> handleStudentInUse(
+            StudentInUseException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("error", exception.getMessage(), "message", exception.getMessage()));
+    }
+
+    @ExceptionHandler(PayslipConflictException.class)
+    public ResponseEntity<Map<String, String>> handlePayslipConflict(
+            PayslipConflictException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("error", exception.getMessage(), "message", exception.getMessage()));
+    }
+
+    @ExceptionHandler(DuplicateEmailException.class)
+    public ResponseEntity<Map<String, String>> handleDuplicateEmail(
+            DuplicateEmailException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("error", exception.getMessage(), "message", exception.getMessage()));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String, String>> handleUploadSizeExceeded(
+            MaxUploadSizeExceededException exception) {
+        String message = "File size exceeds maximum allowed limit (10MB)";
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(Map.of("error", message, "message", message));
+    }
+
+    // =====================================================
     // VALIDATION ERRORS - 400
     // =====================================================
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ApiError> handleValidationErrors(
-            MethodArgumentNotValidException exception,
-            HttpServletRequest request) {
+    public ResponseEntity<Map<String, Object>> handleValidation(
+            MethodArgumentNotValidException exception) {
 
         Map<String, String> errors = new LinkedHashMap<>();
 
@@ -61,12 +125,12 @@ public class GlobalExceptionHandler {
             );
         }
 
-        return buildResponse(
-                HttpStatus.BAD_REQUEST,
-                "Validation failed",
-                request,
-                errors
-        );
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("error", "Validation failed");
+        response.put("message", "Validation failed");
+        response.put("fields", errors);
+        response.put("validationErrors", errors);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
@@ -210,16 +274,11 @@ public class GlobalExceptionHandler {
     // =====================================================
 
     @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<ApiError> handleIllegalArgument(
-            IllegalArgumentException exception,
-            HttpServletRequest request) {
+    public ResponseEntity<Map<String, String>> handleBadRequest(
+            IllegalArgumentException exception) {
 
-        return buildResponse(
-                HttpStatus.BAD_REQUEST,
-                "Invalid request",
-                request,
-                Map.of()
-        );
+        return ResponseEntity.badRequest()
+                .body(Map.of("error", "Invalid request", "message", "Invalid request"));
     }
 
     // =====================================================

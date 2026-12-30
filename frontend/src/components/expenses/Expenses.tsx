@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { Download, Pencil, Paperclip, Trash2, Upload } from "lucide-react";
 import {
@@ -31,9 +30,7 @@ import {
 const EXPENSES_UPDATED_EVENT = "lexis-expenses-updated";
 
 export function ExpensesModule({ demo = false }: { demo?: boolean }) {
-  const [list, setList] = useState<Expense[]>(() =>
-    demo ? loadExpenses() : [],
-  );
+  const [list, setList] = useState<Expense[]>(() => (demo ? loadExpenses() : []));
   const [loading, setLoading] = useState(!demo);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -66,11 +63,7 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Could not load expenses.",
-          );
+          setError(err instanceof Error ? err.message : "Could not load expenses.");
         }
       })
       .finally(() => {
@@ -91,10 +84,7 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
     )
     .sort((a, b) => b.date.localeCompare(a.date));
 
-  const total = shown.reduce(
-    (sum, expense) => sum + expense.amount,
-    0,
-  );
+  const total = shown.reduce((sum, expense) => sum + expense.amount, 0);
 
   const addExpense = async (expense: Expense) => {
     if (saving) return;
@@ -104,27 +94,26 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
 
     try {
       if (demo) {
-        const next = expense.id.startsWith("demo-") && list.some((item) => item.id === expense.id)
-          ? list.map((item) => item.id === expense.id ? expense : item)
-          : [expense, ...list];
+        const next =
+          expense.id.startsWith("demo-") && list.some((item) => item.id === expense.id)
+            ? list.map((item) => (item.id === expense.id ? expense : item))
+            : [expense, ...list];
         saveExpenses(next);
         setList(next);
       } else {
         const saved = expense.id ? await updateExpense(expense) : await createExpense(expense);
-        setList((current) => expense.id
-          ? current.map((item) => item.id === saved.id ? saved : item)
-          : [saved, ...current]);
+        setList((current) =>
+          expense.id
+            ? current.map((item) => (item.id === saved.id ? saved : item))
+            : [saved, ...current],
+        );
       }
 
       window.dispatchEvent(new Event(EXPENSES_UPDATED_EVENT));
       setAdding(false);
       setEditing(null);
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Could not save expense.",
-      );
+      setError(err instanceof Error ? err.message : "Could not save expense.");
       throw err;
     } finally {
       setSaving(false);
@@ -139,18 +128,14 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
 
     try {
       if (demo) {
-        const next = list.filter(
-          (item) => item.id !== expense.id,
-        );
+        const next = list.filter((item) => item.id !== expense.id);
 
         saveExpenses(next);
         setList(next);
       } else {
         await deleteExpense(expense.id);
 
-        setList((current) =>
-          current.filter((item) => item.id !== expense.id),
-        );
+        setList((current) => current.filter((item) => item.id !== expense.id));
       }
 
       window.dispatchEvent(new Event(EXPENSES_UPDATED_EVENT));
@@ -161,11 +146,7 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
         setViewing(null);
       }
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Could not delete expense.",
-      );
+      setError(err instanceof Error ? err.message : "Could not delete expense.");
     } finally {
       setSaving(false);
     }
@@ -176,10 +157,7 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
       <PageHeader
         title="Expenses"
         action={
-          <PrimaryButton
-            onClick={() => setAdding(true)}
-            disabled={loading || saving}
-          >
+          <PrimaryButton onClick={() => setAdding(true)} disabled={loading || saving}>
             + Add Expense
           </PrimaryButton>
         }
@@ -194,13 +172,9 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
 
         <Card className="flex items-center justify-between p-4">
           <div>
-            <p className="text-[11px] font-medium text-muted-foreground">
-              Total expenses
-            </p>
+            <p className="text-[11px] font-medium text-muted-foreground">Total expenses</p>
 
-            <p className="text-[26px] font-bold leading-tight text-ink">
-              {inr(total)}
-            </p>
+            <p className="text-[26px] font-bold leading-tight text-ink">{inr(total)}</p>
           </div>
 
           <span className="rounded-full bg-pending-soft px-3 py-1 text-[11px] font-semibold text-pending">
@@ -230,11 +204,7 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
 
         <div className="filter-strip flex gap-2 overflow-x-auto pb-1">
           {["All", ...expenseCategories].map((category) => (
-            <Chip
-              key={category}
-              active={cat === category}
-              onClick={() => setCat(category)}
-            >
+            <Chip key={category} active={cat === category} onClick={() => setCat(category)}>
               {category}
             </Chip>
           ))}
@@ -242,17 +212,12 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
 
         <div className="record-grid gap-2.5">
           {loading && (
-            <p className="py-6 text-center text-[13px] text-muted-foreground">
-              Loading expenses…
-            </p>
+            <p className="py-6 text-center text-[13px] text-muted-foreground">Loading expenses…</p>
           )}
 
           {!loading &&
             shown.map((expense) => (
-              <Card
-                key={expense.id}
-                className="flex items-center gap-3 p-3"
-              >
+              <Card key={expense.id} className="flex items-center gap-3 p-3">
                 <span className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-[10px] bg-pending-soft text-pending">
                   <span className="text-sm font-bold leading-none">
                     {fmtDate(expense.date).split(" ")[0]}
@@ -275,9 +240,7 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
                 </div>
 
                 <div className="shrink-0 text-right">
-                  <p className="text-[13px] font-bold text-ink">
-                    {inr(expense.amount)}
-                  </p>
+                  <p className="text-[13px] font-bold text-ink">{inr(expense.amount)}</p>
 
                   <div className="ml-auto mt-0.5 flex justify-end gap-1">
                     {expense.billPath && (
@@ -342,24 +305,13 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
         />
       )}
 
-      {viewing && (
-        <BillPreview
-          expense={viewing}
-          onClose={() => setViewing(null)}
-        />
-      )}
+      {viewing && <BillPreview expense={viewing} onClose={() => setViewing(null)} />}
 
       {deleting && (
-        <Sheet
-          title="Delete expense?"
-          onClose={() => !saving && setDeleting(null)}
-        >
+        <Sheet title="Delete expense?" onClose={() => !saving && setDeleting(null)}>
           <p className="text-[13px] text-ink">
-            Delete{" "}
-            <strong>
-              {deleting.description || deleting.category}
-            </strong>
-            ? This removes the expense and its attached bill from the saved list.
+            Delete <strong>{deleting.description || deleting.category}</strong>? This removes the
+            expense and its attached bill from the saved list.
           </p>
 
           <div className="flex gap-2">
@@ -387,13 +339,7 @@ export function ExpensesModule({ demo = false }: { demo?: boolean }) {
   );
 }
 
-function BillPreview({
-  expense,
-  onClose,
-}: {
-  expense: Expense;
-  onClose: () => void;
-}) {
+function BillPreview({ expense, onClose }: { expense: Expense; onClose: () => void }) {
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -410,11 +356,7 @@ function BillPreview({
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Could not open the attached file.",
-          );
+          setError(err instanceof Error ? err.message : "Could not open the attached file.");
           setLoading(false);
         }
       });
@@ -424,19 +366,12 @@ function BillPreview({
     };
   }, [expense.billPath]);
 
-  const kind = billKind(
-    expense.billName || expense.billPath || "",
-  );
+  const kind = billKind(expense.billName || expense.billPath || "");
 
   return (
-    <Sheet
-      title={`Bill — ${expense.description || expense.category}`}
-      onClose={onClose}
-    >
+    <Sheet title={`Bill — ${expense.description || expense.category}`} onClose={onClose}>
       {loading && (
-        <p className="py-10 text-center text-[13px] text-muted-foreground">
-          Loading attachment…
-        </p>
+        <p className="py-10 text-center text-[13px] text-muted-foreground">Loading attachment…</p>
       )}
 
       {error && (
@@ -480,11 +415,7 @@ function BillPreview({
         </a>
       )}
 
-      <PrimaryButton
-        variant="ghost"
-        className="w-full"
-        onClick={onClose}
-      >
+      <PrimaryButton variant="ghost" className="w-full" onClick={onClose}>
         Close
       </PrimaryButton>
     </Sheet>
@@ -519,14 +450,12 @@ function ExpenseForm({
 
   const amt = Number(f.amount) || 0;
 
-  const set =
-    (key: keyof typeof f) =>
-    (ev: { target: { value: string } }) => {
-      setF((current) => ({
-        ...current,
-        [key]: ev.target.value,
-      }));
-    };
+  const set = (key: keyof typeof f) => (ev: { target: { value: string } }) => {
+    setF((current) => ({
+      ...current,
+      [key]: ev.target.value,
+    }));
+  };
 
   const save = async () => {
     if (!amt || saving) return;
@@ -547,9 +476,9 @@ function ExpenseForm({
       const expense: Expense = {
         ...f,
         amount: amt,
-        id: initialExpense?.id ?? (demo
-          ? `demo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-          : ""),
+        id:
+          initialExpense?.id ??
+          (demo ? `demo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` : ""),
         billPath,
         billName,
       };
@@ -557,12 +486,14 @@ function ExpenseForm({
       await onSave(expense);
     } catch (err) {
       if (newlyUploadedPath) {
-        try { await deleteExpenseBill(newlyUploadedPath); } catch { /* retain original save error */ }
+        try {
+          await deleteExpenseBill(newlyUploadedPath);
+        } catch {
+          /* retain original save error */
+        }
       }
       setError(
-        err instanceof Error
-          ? err.message
-          : "Could not save the expense. Please try again.",
+        err instanceof Error ? err.message : "Could not save the expense. Please try again.",
       );
     }
   };
@@ -586,20 +517,11 @@ function ExpenseForm({
         </Field>
 
         <Field t="Date">
-          <input
-            className={inputCls}
-            type="date"
-            value={f.date}
-            onChange={set("date")}
-          />
+          <input className={inputCls} type="date" value={f.date} onChange={set("date")} />
         </Field>
 
         <Field t="Category">
-          <select
-            className={inputCls}
-            value={f.category}
-            onChange={set("category")}
-          >
+          <select className={inputCls} value={f.category} onChange={set("category")}>
             {expenseCategories.map((category) => (
               <option key={category}>{category}</option>
             ))}
@@ -607,11 +529,7 @@ function ExpenseForm({
         </Field>
 
         <Field t="Payment method">
-          <select
-            className={inputCls}
-            value={f.method}
-            onChange={set("method")}
-          >
+          <select className={inputCls} value={f.method} onChange={set("method")}>
             {paymentMethods.map((method) => (
               <option key={method}>{method}</option>
             ))}
@@ -620,19 +538,11 @@ function ExpenseForm({
       </div>
 
       <Field t="Description">
-        <input
-          className={inputCls}
-          value={f.description}
-          onChange={set("description")}
-        />
+        <input className={inputCls} value={f.description} onChange={set("description")} />
       </Field>
 
       <Field t="Vendor">
-        <input
-          className={inputCls}
-          value={f.vendor}
-          onChange={set("vendor")}
-        />
+        <input className={inputCls} value={f.vendor} onChange={set("vendor")} />
       </Field>
 
       <Field t="Bill">
@@ -644,17 +554,13 @@ function ExpenseForm({
           <label className="flex h-11 cursor-pointer items-center gap-2 rounded-[12px] border border-dashed border-border px-3 text-[13px] text-muted-foreground">
             <Upload className="h-4 w-4" />
 
-            <span className="truncate">
-              {bill ? bill.name : "Upload bill photo / PDF"}
-            </span>
+            <span className="truncate">{bill ? bill.name : "Upload bill photo / PDF"}</span>
 
             <input
               type="file"
               accept="image/*,application/pdf"
               className="hidden"
-              onChange={(e) =>
-                setBill(e.target.files?.[0] ?? null)
-              }
+              onChange={(e) => setBill(e.target.files?.[0] ?? null)}
             />
           </label>
         )}

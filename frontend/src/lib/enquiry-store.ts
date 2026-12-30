@@ -28,9 +28,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await apiFetch(path, init);
   const body = await response.json().catch(() => null);
   if (!response.ok) {
-    const message = body && typeof body === "object" && "message" in body
-      ? String(body.message)
-      : `Request failed (${response.status})`;
+    const message =
+      body && typeof body === "object" && "message" in body
+        ? String(body.message)
+        : `Request failed (${response.status})`;
     throw new Error(message);
   }
   return body as T;
@@ -72,4 +73,32 @@ export async function saveEnquiry(enquiry: Enquiry): Promise<Enquiry> {
 export async function deleteEnquiry(id: string): Promise<void> {
   const response = await apiFetch(`/api/enquiries/${encodeURIComponent(id)}`, { method: "DELETE" });
   if (!response.ok) throw new Error(`Unable to delete enquiry (${response.status})`);
+}
+
+const DEMO_ENQUIRIES_KEY = "lexis-demo-enquiries-v1";
+
+export function loadDemoEnquiries(): Enquiry[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(DEMO_ENQUIRIES_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? (parsed as Enquiry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveDemoEnquiry(enquiry: Enquiry): Enquiry {
+  const current = loadDemoEnquiries();
+  const next = current.some((item) => item.id === enquiry.id)
+    ? current.map((item) => (item.id === enquiry.id ? enquiry : item))
+    : [enquiry, ...current];
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(DEMO_ENQUIRIES_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return enquiry;
 }

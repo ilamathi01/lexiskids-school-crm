@@ -84,7 +84,6 @@ describe("marking a student as Left", () => {
   });
 });
 
-
 describe("student cloud persistence", () => {
   it("updates the existing database student and returns the server record", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
@@ -111,11 +110,14 @@ describe("student cloud persistence", () => {
       parent: "Updated Guardian",
     });
 
-    expect(fetchMock).toHaveBeenCalledWith("/api/students/24", expect.objectContaining({
-      method: "PUT",
-      headers: expect.any(Headers),
-      body: expect.stringContaining('"parentDetails"'),
-    }));
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/students/24",
+      expect.objectContaining({
+        method: "PUT",
+        headers: expect.any(Headers),
+        body: expect.stringContaining('"parentDetails"'),
+      }),
+    );
     expect(saved.id).toBe("24");
     expect(saved.parentId).toBe(8);
     expect(saved.parent).toBe("Updated Guardian");

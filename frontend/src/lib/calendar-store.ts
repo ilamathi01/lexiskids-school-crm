@@ -1,8 +1,10 @@
 import { queryOptions } from "@tanstack/react-query";
 import {
   calendarMonthRange,
+  eventCategories,
   validateEvent,
   type CalendarEvent,
+  type EventCategory,
   type EventDraft,
 } from "@/lib/calendar-events";
 import { apiFetch } from "@/lib/session";
@@ -23,13 +25,16 @@ function isoDate(value: string | null | undefined): string {
 }
 
 function toCalendarEvent(row: BackendCalendarEvent): CalendarEvent {
+  const category = row.eventType;
   return {
     id: String(row.id ?? ""),
     title: row.title ?? "Untitled event",
     start_date: isoDate(row.eventDate),
     end_date: row.endDate ? isoDate(row.endDate) : null,
     time: String(row.eventTime ?? "").slice(0, 5),
-    category: "Events",
+    category: eventCategories.includes(category as EventCategory)
+      ? (category as EventCategory)
+      : "Events",
     description: row.description ?? "",
     location: row.location ?? "",
   };

@@ -75,13 +75,7 @@ export function StudentForm({
       >
         {text("name", "Student name")}
         <Field t="Student ID">
-          <input
-            className={inputCls}
-            value={form.id}
-            readOnly
-            aria-readonly="true"
-            required
-          />
+          <input className={inputCls} value={form.id} readOnly aria-readonly="true" required />
         </Field>
         <Field t="Class">
           <select

@@ -33,8 +33,16 @@ export function LinkedDaycareBills({ studentId }: { studentId?: string } = {}) {
   const students = [...new Set(rows.map((v) => v.studentId))];
   return (
     <section className="space-y-3" aria-label="Saved daycare bills">
-      {!visitsReady && <p role="status" className="text-[12px] text-muted-foreground">Loading daycare bills from server…</p>}
-      {visitsError && <p role="alert" className="text-[12px] text-destructive">{visitsError}</p>}
+      {!visitsReady && (
+        <p role="status" className="text-[12px] text-muted-foreground">
+          Loading daycare bills from server…
+        </p>
+      )}
+      {visitsError && (
+        <p role="alert" className="text-[12px] text-destructive">
+          {visitsError}
+        </p>
+      )}
       <h2 className="text-[13px] font-bold text-ink">Attendance-linked daycare bills</h2>
       <div className="flex flex-wrap gap-3">
         {!studentId && (
@@ -87,14 +95,20 @@ export function LinkedDaycareBills({ studentId }: { studentId?: string } = {}) {
             key={id}
             variant="ghost"
             className="border border-border text-daycare disabled:opacity-50"
-            disabled={!visitsReady || Boolean(visitsError) || !rows.some((r) => r.studentId === id && hasCareCharge(r) && !r.billedAt)}
+            disabled={
+              !visitsReady ||
+              Boolean(visitsError) ||
+              !rows.some((r) => r.studentId === id && hasCareCharge(r) && !r.billedAt)
+            }
             onClick={async () => {
               const saved = await update((d) =>
                 rows
                   .filter((r) => r.studentId === id && hasCareCharge(r))
                   .reduce((next, r) => billCare(next, r.id), d),
               );
-              setError(saved ? "" : "Unable to generate bill. Check server connectivity and retry.");
+              setError(
+                saved ? "" : "Unable to generate bill. Check server connectivity and retry.",
+              );
             }}
           >
             Generate Monthly Bill · {rows.find((r) => r.studentId === id)?.studentName} · {id}

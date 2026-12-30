@@ -185,7 +185,13 @@ function Login() {
         <img src={logoAsset.url} alt="lexiskidsplayschool" className="mx-auto mb-4 w-40" />
         <h1 className="text-center text-xl font-bold text-ink">Playschool Management System</h1>
         <h2 className="mb-6 mt-2 text-center text-sm text-muted-foreground">
-          {authView === "login" ? "Sign In" : authView === "forgot" ? "Forgot Password" : authView === "verify" ? "Verify OTP" : "Set New Password"}
+          {authView === "login"
+            ? "Sign In"
+            : authView === "forgot"
+              ? "Forgot Password"
+              : authView === "verify"
+                ? "Verify OTP"
+                : "Set New Password"}
         </h2>
         {authView === "login" && demoAvailable && (
           <label className="mb-4 flex min-h-11 items-center gap-2 text-sm text-muted-foreground">
@@ -203,53 +209,195 @@ function Login() {
             Local demo
           </label>
         )}
-        {notice && <p role="status" className="mb-3 rounded-lg bg-muted p-3 text-sm text-ink">{notice}</p>}
+        {notice && (
+          <p role="status" className="mb-3 rounded-lg bg-muted p-3 text-sm text-ink">
+            {notice}
+          </p>
+        )}
         {authView === "login" && (
           <>
             <form onSubmit={login} className="space-y-4">
               <Field t={demo ? "Username" : "Email address"}>
-                <input required type={demo ? "text" : "email"} autoComplete="username" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} disabled={pending} />
+                <input
+                  required
+                  type={demo ? "text" : "email"}
+                  autoComplete="username"
+                  className={inputCls}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  disabled={pending}
+                />
               </Field>
               <div>
-                <label htmlFor="login-password" className="mb-1 block text-[11px] font-semibold text-muted-foreground">Password</label>
+                <label
+                  htmlFor="login-password"
+                  className="mb-1 block text-[11px] font-semibold text-muted-foreground"
+                >
+                  Password
+                </label>
                 <div className="relative">
-                  <input id="login-password" required type={showPassword ? "text" : "password"} autoComplete="current-password" className={`${inputCls} pr-12`} value={password} onChange={(e) => setPassword(e.target.value)} disabled={pending} />
-                  <PrimaryButton type="button" variant="ghost" aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} onClick={() => setShowPassword((v) => !v)} className="absolute right-0 top-0 grid w-11 place-items-center px-0">
+                  <input
+                    id="login-password"
+                    required
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
+                    className={`${inputCls} pr-12`}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    disabled={pending}
+                  />
+                  <PrimaryButton
+                    type="button"
+                    variant="ghost"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-pressed={showPassword}
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="absolute right-0 top-0 grid w-11 place-items-center px-0"
+                  >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </PrimaryButton>
                 </div>
               </div>
-              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-              {!demo && <div className="text-right"><button type="button" className="text-sm font-semibold text-primary underline-offset-4 hover:underline" onClick={() => { setError(""); setNotice(""); setAuthView("forgot"); }}>Forgot password?</button></div>}
-              <PrimaryButton type="submit" disabled={pending} className="flex w-full items-center justify-center gap-2"><LogIn className="h-4 w-4" />{pending ? "Signing in…" : "Sign In"}</PrimaryButton>
+              {error && (
+                <p role="alert" className="text-sm text-destructive">
+                  {error}
+                </p>
+              )}
+              {!demo && (
+                <div className="text-right">
+                  <button
+                    type="button"
+                    className="text-sm font-semibold text-primary underline-offset-4 hover:underline"
+                    onClick={() => {
+                      setError("");
+                      setNotice("");
+                      setAuthView("forgot");
+                    }}
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+              )}
+              <PrimaryButton
+                type="submit"
+                disabled={pending}
+                className="flex w-full items-center justify-center gap-2"
+              >
+                <LogIn className="h-4 w-4" />
+                {pending ? "Signing in…" : "Sign In"}
+              </PrimaryButton>
             </form>
-            <p className="mt-5 text-center text-sm text-muted-foreground">New here? <Link to="/signup" className="text-primary">Create account</Link></p>
+            <p className="mt-5 text-center text-sm text-muted-foreground">
+              New here?{" "}
+              <Link to="/signup" className="text-primary">
+                Create account
+              </Link>
+            </p>
           </>
         )}
         {authView === "forgot" && (
           <form onSubmit={requestReset} className="space-y-4">
-            <p className="text-sm text-muted-foreground">Enter your registered email. If the account exists, we will send a one-time code.</p>
-            <Field t="Registered email address"><input required type="email" autoComplete="email" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} disabled={pending} /></Field>
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            <PrimaryButton type="submit" disabled={pending} className="w-full">{pending ? "Sending…" : "Send OTP"}</PrimaryButton>
-            <button type="button" onClick={backToLogin} className="w-full text-sm text-primary">Back to sign in</button>
+            <p className="text-sm text-muted-foreground">
+              Enter your registered email. If the account exists, we will send a one-time code.
+            </p>
+            <Field t="Registered email address">
+              <input
+                required
+                type="email"
+                autoComplete="email"
+                className={inputCls}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                disabled={pending}
+              />
+            </Field>
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
+            <PrimaryButton type="submit" disabled={pending} className="w-full">
+              {pending ? "Sending…" : "Send OTP"}
+            </PrimaryButton>
+            <button type="button" onClick={backToLogin} className="w-full text-sm text-primary">
+              Back to sign in
+            </button>
           </form>
         )}
         {authView === "verify" && (
           <form onSubmit={verifyResetOtp} className="space-y-4">
             <p className="text-sm text-muted-foreground">Enter the 6-digit code sent to {email}.</p>
-            <Field t="6-digit OTP"><input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} className={inputCls} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))} disabled={pending} /></Field>
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            <PrimaryButton type="submit" disabled={pending || otp.length !== 6} className="w-full">{pending ? "Verifying…" : "Verify OTP"}</PrimaryButton>
-            <button type="button" onClick={() => { setAuthView("forgot"); setOtp(""); setError(""); setNotice(""); }} className="w-full text-sm text-primary">Request another OTP</button>
+            <Field t="6-digit OTP">
+              <input
+                required
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                className={inputCls}
+                value={otp}
+                onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                disabled={pending}
+              />
+            </Field>
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
+            <PrimaryButton type="submit" disabled={pending || otp.length !== 6} className="w-full">
+              {pending ? "Verifying…" : "Verify OTP"}
+            </PrimaryButton>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthView("forgot");
+                setOtp("");
+                setError("");
+                setNotice("");
+              }}
+              className="w-full text-sm text-primary"
+            >
+              Request another OTP
+            </button>
           </form>
         )}
         {authView === "reset" && (
           <form onSubmit={resetPassword} className="space-y-4">
-            <Field t="New password"><input required type="password" autoComplete="new-password" minLength={8} maxLength={72} className={inputCls} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} disabled={pending} /></Field>
-            <Field t="Confirm new password"><input required type="password" autoComplete="new-password" minLength={8} maxLength={72} className={inputCls} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} disabled={pending} /></Field>
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            <PrimaryButton type="submit" disabled={pending} className="w-full">{pending ? "Updating…" : "Reset Password"}</PrimaryButton>
+            <Field t="New password">
+              <input
+                required
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                maxLength={72}
+                className={inputCls}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                disabled={pending}
+              />
+            </Field>
+            <Field t="Confirm new password">
+              <input
+                required
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                maxLength={72}
+                className={inputCls}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                disabled={pending}
+              />
+            </Field>
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
+            <PrimaryButton type="submit" disabled={pending} className="w-full">
+              {pending ? "Updating…" : "Reset Password"}
+            </PrimaryButton>
           </form>
         )}
       </div>

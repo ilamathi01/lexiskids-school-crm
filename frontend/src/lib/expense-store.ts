@@ -1,4 +1,3 @@
-
 import { initialExpenses, type Expense } from "@/data/staff";
 import { apiFetch } from "@/lib/session";
 
@@ -72,10 +71,8 @@ export function saveExpenses(list: Expense[]): void {
 }
 
 // Production: PostgreSQL through Spring Boot.
-export async function fetchExpenses(
-  signal?: AbortSignal,
-): Promise<Expense[]> {
-  const response = await apiFetch("/api/expenses", { signal });
+export async function fetchExpenses(signal?: AbortSignal): Promise<Expense[]> {
+  const response = await apiFetch("/api/expenses", signal ? { signal } : undefined);
 
   if (!response.ok) {
     throw new Error(`Could not load expenses (${response.status}).`);
@@ -86,9 +83,7 @@ export async function fetchExpenses(
   return rows.map(toFrontendExpense);
 }
 
-export async function createExpense(
-  expense: Expense,
-): Promise<Expense> {
+export async function createExpense(expense: Expense): Promise<Expense> {
   const response = await apiFetch("/api/expenses", {
     method: "POST",
     body: JSON.stringify(toBackendPayload(expense)),
@@ -98,9 +93,7 @@ export async function createExpense(
     throw new Error(`Could not save expense (${response.status}).`);
   }
 
-  return toFrontendExpense(
-    (await response.json()) as BackendExpense,
-  );
+  return toFrontendExpense((await response.json()) as BackendExpense);
 }
 
 export async function updateExpense(expense: Expense): Promise<Expense> {
@@ -118,10 +111,7 @@ export async function deleteExpense(id: string): Promise<void> {
     throw new Error("Invalid database expense ID.");
   }
 
-  const response = await apiFetch(
-    `/api/expenses/${encodeURIComponent(id)}`,
-    { method: "DELETE" },
-  );
+  const response = await apiFetch(`/api/expenses/${encodeURIComponent(id)}`, { method: "DELETE" });
 
   if (!response.ok) {
     throw new Error(`Could not delete expense (${response.status}).`);

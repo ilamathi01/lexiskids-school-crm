@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { appendPayment, demoLedgerOwner } from "@/lib/fee-store";
 import { fetchDemoSummary, fetchDemoStudents } from "@/lib/dashboard-store";
-import { saveClassAttendance } from "@/lib/attendance-store";
+import { saveDemoAttendance } from "@/lib/attendance-store";
 import { saveExpenses } from "@/lib/expense-store";
-import { saveEnquiry } from "@/lib/enquiry-store";
+import { saveDemoEnquiry } from "@/lib/enquiry-store";
 import {
   saveCareData,
   emptyCareData,
@@ -95,8 +95,8 @@ describe("demo dashboard summary", () => {
       },
       "school",
     );
-    await saveEnquiry(enquiry("E1"));
-    await saveEnquiry(enquiry("E2", { stage: "Admission", followUpDone: true }));
+    saveDemoEnquiry(enquiry("E1"));
+    saveDemoEnquiry(enquiry("E2", { stage: "Admission", followUpDone: true }));
     saveExpenses([expense("X1", 300), expense("X2", 200)]);
 
     let care = checkInCare(
@@ -126,12 +126,12 @@ describe("demo dashboard summary", () => {
     expect(summary.followUps).toBe(1);
     expect(summary.daycareCollected).toBe(100);
     expect(summary.daycarePending).toBe(100);
-    expect(fetchDemoStudents(new AbortController().signal)).resolves.toBe(1);
+    await expect(fetchDemoStudents(new AbortController().signal)).resolves.toBe(1);
   });
 
   it("counts today's present students", async () => {
     const today = "2026-12-11";
-    saveClassAttendance(today, student.className, [
+    saveDemoAttendance(today, student.className, [
       {
         date: today,
         studentId: student.id,

@@ -127,6 +127,7 @@ public class AuthService {
                 .subject(user.getUsername())
                 .issuedAt(now)
                 .expiresAt(now.plusMillis(expirationMs))
+                .claim("login_type", "NORMAL")
                 .claim("roles", List.of(role))
                 .build();
 
@@ -289,6 +290,40 @@ public class AuthService {
         return active
                 ? "User account activated successfully"
                 : "User account deactivated successfully";
+    }
+
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN')")
+    public String approveAdmin(
+            Long userId,
+            String approvedBy) {
+
+        validateUserId(userId);
+
+        if (!StringUtils.hasText(approvedBy)) {
+            throw new AccessDeniedException(
+                    "Approving administrator identity is required");
+        }
+
+        AuthUser user = userRepository.findById(userId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "User",
+                                "id",
+                                userId
+                        ));
+
+        if (!ADMIN_ROLE.equalsIgnoreCase(user.getRole())) {
+            throw new IllegalArgumentException(
+                    "The selected user does not have the ADMIN role");
+        }
+
+        user.setActive(true);
+        userRepository.save(user);
+
+        logger.info("Administrator account approved. User ID: {}", userId);
+
+        return "Administrator approved successfully";
     }
 
     // =====================================================

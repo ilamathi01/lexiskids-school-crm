@@ -3,6 +3,7 @@ package com.schoolcrm.config;
 
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -13,6 +14,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
@@ -26,9 +28,7 @@ import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
-import org.springframework.security.oauth2.jwt.JwtAuthenticationConverter;
-
-import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 
 @Configuration
 public class JwtConfig {
@@ -164,19 +164,31 @@ public class JwtConfig {
     @Bean
     public JwtAuthenticationConverter jwtAuthenticationConverter() {
 
-        JwtGrantedAuthoritiesConverter authoritiesConverter =
-                new JwtGrantedAuthoritiesConverter();
-
-        authoritiesConverter.setAuthoritiesClaimName("roles");
-
-        authoritiesConverter.setAuthorityPrefix("ROLE_");
-
         JwtAuthenticationConverter authenticationConverter =
                 new JwtAuthenticationConverter();
 
-        authenticationConverter.setJwtGrantedAuthoritiesConverter(
-                authoritiesConverter
-        );
+        authenticationConverter.setJwtGrantedAuthoritiesConverter(jwt -> {
+
+            String loginType = jwt.getClaimAsString("login_type");
+
+            if (!"NORMAL".equals(loginType)) {
+                return List.of();
+            }
+
+            List<String> roles = jwt.getClaimAsStringList("roles");
+
+            if (roles == null || roles.isEmpty()) {
+                return List.of();
+            }
+
+            return roles.stream()
+                    .filter(role -> role != null)
+                    .map(role -> role.trim().toUpperCase(Locale.ROOT))
+                    .filter(role -> List.of("ADMIN", "TEACHER", "OFFICE").contains(role))
+                    .map(role -> (org.springframework.security.core.GrantedAuthority)
+                            new SimpleGrantedAuthority("ROLE_" + role))
+                    .toList();
+        });
 
         return authenticationConverter;
     }

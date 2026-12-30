@@ -33,7 +33,8 @@ export function DaycarePaymentForm({ onClose }: { onClose: () => void }) {
   const [requestId] = useState(() => `BILL-${crypto.randomUUID()}`);
   const [saved, setSaved] = useState(false);
   useEffect(() => {
-    if (!studentId && students.length > 0) setStudentId(students[0].id);
+    const first = students[0];
+    if (!studentId && first) setStudentId(first.id);
   }, [studentId, students]);
   useEffect(() => {
     if (settingsReady && settingsConfigured) {
@@ -54,9 +55,22 @@ export function DaycarePaymentForm({ onClose }: { onClose: () => void }) {
   };
   return (
     <Sheet title="Add Payment" onClose={onClose}>
-      {!settingsReady && <p role="status" className="text-[12px] text-muted-foreground">Loading server daycare rates…</p>}
-      {settingsReady && !settingsConfigured && <p role="alert" className="rounded-lg bg-muted p-3 text-[12px] text-ink">Daycare rates are not configured on the server. Configure and save the actual rates before recording a payment.</p>}
-      {settingsError && <p role="alert" className="text-[12px] text-destructive">{settingsError}</p>}
+      {!settingsReady && (
+        <p role="status" className="text-[12px] text-muted-foreground">
+          Loading server daycare rates…
+        </p>
+      )}
+      {settingsReady && !settingsConfigured && (
+        <p role="alert" className="rounded-lg bg-muted p-3 text-[12px] text-ink">
+          Daycare rates are not configured on the server. Configure and save the actual rates before
+          recording a payment.
+        </p>
+      )}
+      {settingsError && (
+        <p role="alert" className="text-[12px] text-destructive">
+          {settingsError}
+        </p>
+      )}
       <Field t="Student">
         <select
           aria-label="Daycare payment student"
@@ -220,7 +234,19 @@ export function DaycarePaymentForm({ onClose }: { onClose: () => void }) {
         </p>
       )}
       <PrimaryButton
-        disabled={saved || !settingsReady || !settingsConfigured || Boolean(settingsError) || !studentsReady || !studentId || Boolean(calculationError) || amount <= 0 || !Number.isFinite(actualReceived) || actualReceived <= 0 || actualReceived > amount}
+        disabled={
+          saved ||
+          !settingsReady ||
+          !settingsConfigured ||
+          Boolean(settingsError) ||
+          !studentsReady ||
+          !studentId ||
+          Boolean(calculationError) ||
+          amount <= 0 ||
+          !Number.isFinite(actualReceived) ||
+          actualReceived <= 0 ||
+          actualReceived > amount
+        }
         className="w-full disabled:opacity-50"
         onClick={async () => {
           try {
@@ -229,7 +255,12 @@ export function DaycarePaymentForm({ onClose }: { onClose: () => void }) {
             const billingDate = details.method === "Monthly" ? `${details.month}-01` : details.date;
             // Validate the local billing rules before recording an irreversible server transaction.
             const preparedBilling = addDaycarePayment(
-              data, student, details, actualReceived, method, requestId,
+              data,
+              student,
+              details,
+              actualReceived,
+              method,
+              requestId,
             );
             const attendance = preparedBilling.visits.find((visit) => visit.id === requestId);
             if (!attendance) throw new Error("Unable to prepare the daycare billing record.");
@@ -249,12 +280,15 @@ export function DaycarePaymentForm({ onClose }: { onClose: () => void }) {
               }),
             });
             const result = await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(result.message || `Payment save failed (${response.status}).`);
+            if (!response.ok)
+              throw new Error(result.message || `Payment save failed (${response.status}).`);
             setSaved(true);
             window.dispatchEvent(new Event("lexis-fees-updated"));
             toast.success("Daycare payment saved to the server.");
             onClose();
-          } catch (e) { setError(e instanceof Error ? e.message : "Unable to save payment."); }
+          } catch (e) {
+            setError(e instanceof Error ? e.message : "Unable to save payment.");
+          }
         }}
       >
         Save Payment

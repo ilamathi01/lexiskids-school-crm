@@ -50,8 +50,7 @@ public class AdminApprovalController {
                 "message",
                 authService.updateUserRole(
                         userId,
-                        request.getRole(),
-                        authentication.getName())));
+                        request.getRole())));
     }
 
     @PreAuthorize("hasRole('ADMIN')")

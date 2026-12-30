@@ -116,8 +116,16 @@ export function DaycareMonthlyReport({ onBack }: { onBack: () => void }) {
     <>
       <PageHeader title="Daycare Monthly Report" onBack={onBack} />
       <div className="page-content space-y-3 pb-6 pt-3">
-        {!visitsReady && <p role="status" className="text-sm text-muted-foreground">Loading daycare report from server…</p>}
-        {visitsError && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{visitsError}</p>}
+        {!visitsReady && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Loading daycare report from server…
+          </p>
+        )}
+        {visitsError && (
+          <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+            {visitsError}
+          </p>
+        )}
         <PrimaryButton
           variant="ghost"
           className="no-print border border-border bg-card text-primary"

@@ -29,6 +29,7 @@ import com.schoolcrm.dto.StudentResponse;
 import com.schoolcrm.exception.StudentInUseException;
 import com.schoolcrm.service.PayslipService;
 import com.schoolcrm.service.PrivateFileService;
+import com.schoolcrm.service.ReportEventPublisher;
 import com.schoolcrm.service.StudentDocumentService;
 import com.schoolcrm.service.StudentService;
 import com.schoolcrm.service.StaffAttendanceService;
@@ -73,6 +74,9 @@ class DocumentApiSecurityTest {
 
     @MockitoBean
     private StaffAttendanceService staffAttendance;
+
+    @MockitoBean
+    private ReportEventPublisher reportEvents;
 
     @Test
     void staffAttendanceIsAdminOnly() throws Exception {

@@ -49,16 +49,13 @@ public class TuitionProgramService {
 
         validate(request);
 
-        request.setProgramName(
-                request.getProgramName().trim());
+        TuitionProgram program = new TuitionProgram();
+        program.setProgramName(request.getProgramName().trim());
+        program.setDescription(request.getDescription());
+        program.setMonthlyFee(request.getMonthlyFee());
+        program.setActive(request.getActive() == null ? 1 : (request.getActive() == 1 ? 1 : 0));
 
-        if (request.getActive() == null) {
-            request.setActive(1);
-        }
-
-        request.setId(null);
-
-        return programRepository.save(request);
+        return programRepository.save(program);
     }
 
     // UPDATE

@@ -1,4 +1,3 @@
-
 const TOKEN_KEY = "lexiskids_jwt";
 
 export const AUTH_CHANGED_EVENT = "lexiskids-auth-changed";
@@ -73,31 +72,19 @@ function decodeJwtClaims(): JwtClaims | null {
   }
 
   try {
-    const payload = parts[1]
-      .replace(/-/g, "+")
-      .replace(/_/g, "/");
+    const payload = parts[1].replace(/-/g, "+").replace(/_/g, "/");
 
-    const paddedPayload = payload.padEnd(
-      Math.ceil(payload.length / 4) * 4,
-      "="
-    );
+    const paddedPayload = payload.padEnd(Math.ceil(payload.length / 4) * 4, "=");
 
     const binary = window.atob(paddedPayload);
 
-    const bytes = Uint8Array.from(
-      binary,
-      (character) => character.charCodeAt(0)
-    );
+    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
 
     const decoded = new TextDecoder().decode(bytes);
 
     const claims: unknown = JSON.parse(decoded);
 
-    if (
-      typeof claims !== "object" ||
-      claims === null ||
-      Array.isArray(claims)
-    ) {
+    if (typeof claims !== "object" || claims === null || Array.isArray(claims)) {
       return null;
     }
 
@@ -138,14 +125,9 @@ export function getSessionOwner(): string | null {
 
   const claims = decodeJwtClaims();
 
-  const owner =
-    claims?.sub ??
-    claims?.nameid ??
-    claims?.username;
+  const owner = claims?.sub ?? claims?.nameid ?? claims?.username;
 
-  return typeof owner === "string" && owner.trim()
-    ? owner
-    : null;
+  return typeof owner === "string" && owner.trim() ? owner : null;
 }
 
 /**
@@ -180,7 +162,7 @@ export function hasSessionRole(role: string): boolean {
 export class ApiError extends Error {
   constructor(
     message: string,
-    public readonly status: number
+    public readonly status: number,
   ) {
     super(message);
     this.name = "ApiError";
@@ -190,15 +172,8 @@ export class ApiError extends Error {
 /**
  * Authenticated API request.
  */
-export async function apiFetch(
-  path: string,
-  init: RequestInit = {}
-): Promise<Response> {
-  if (
-    typeof path !== "string" ||
-    !path.startsWith("/") ||
-    path.startsWith("//")
-  ) {
+export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  if (typeof path !== "string" || !path.startsWith("/") || path.startsWith("//")) {
     throw new Error("API path must be a relative application path");
   }
 
@@ -247,20 +222,11 @@ export async function apiFetch(
 /**
  * Parse successful API response.
  */
-export async function apiGet<T>(
-  path: string,
-  signal?: AbortSignal
-): Promise<T> {
-  const response = await apiFetch(path, {
-    method: "GET",
-    signal,
-  });
+export async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const response = await apiFetch(path, signal ? { method: "GET", signal } : { method: "GET" });
 
   if (!response.ok) {
-    throw new ApiError(
-      `API request failed: ${response.status}`,
-      response.status
-    );
+    throw new ApiError(`API request failed: ${response.status}`, response.status);
   }
 
   return response.json() as Promise<T>;

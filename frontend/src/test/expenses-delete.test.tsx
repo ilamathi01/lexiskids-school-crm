@@ -31,7 +31,7 @@ describe("Expense deletion", () => {
   afterEach(cleanup);
 
   it("removes only after confirmation and persists the change", () => {
-    render(<ExpensesModule />);
+    render(<ExpensesModule demo />);
 
     fireEvent.click(screen.getByRole("button", { name: "Delete expense Notebooks" }));
     const dialog = screen.getByRole("dialog", { name: "Delete expense?" });
@@ -44,7 +44,7 @@ describe("Expense deletion", () => {
   });
 
   it("keeps the expense when the deletion is cancelled", () => {
-    render(<ExpensesModule />);
+    render(<ExpensesModule demo />);
 
     fireEvent.click(screen.getByRole("button", { name: "Delete expense Notebooks" }));
     const dialog = screen.getByRole("dialog", { name: "Delete expense?" });

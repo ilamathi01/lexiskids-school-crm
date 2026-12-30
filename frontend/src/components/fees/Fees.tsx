@@ -1,11 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  useFeeLedger,
-  type FeeStudent,
-  activityMonths,
-  type SavedActivity,
-} from "@/lib/fee-store";
+import { useFeeLedger, type FeeStudent, activityMonths, type SavedActivity } from "@/lib/fee-store";
 import { reportToday } from "@/lib/report-period";
 import { apiFetch } from "@/lib/session";
 import { toast } from "sonner";
@@ -162,16 +157,28 @@ type BackendFee = {
   status?: string | null;
   activity?: string | null;
 };
-type BackendFeeStudent = { id: number; studentName: string; className?: string | null; status?: string | null };
+type BackendFeeStudent = {
+  id: number;
+  studentName: string;
+  className?: string | null;
+  status?: string | null;
+};
 
 function SchoolFees() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [adding, setAdding] = useState(false);
   const [paying, setPaying] = useState<BackendFee | null>(null);
-  const [newFee, setNewFee] = useState({ studentId: "", feeType: "Term 1", totalAmount: "", dueDate: "" });
+  const [newFee, setNewFee] = useState({
+    studentId: "",
+    feeType: "Term 1",
+    totalAmount: "",
+    dueDate: "",
+  });
   const [paymentAmount, setPaymentAmount] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<"Cash" | "UPI" | "Bank Transfer" | "Cheque" | "Card">("UPI");
+  const [paymentMethod, setPaymentMethod] = useState<
+    "Cash" | "UPI" | "Bank Transfer" | "Cheque" | "Card"
+  >("UPI");
   const [paymentDate, setPaymentDate] = useState(reportToday());
   const [receiptNumber, setReceiptNumber] = useState("");
   const [busy, setBusy] = useState(false);
@@ -181,7 +188,8 @@ function SchoolFees() {
     queryFn: async ({ signal }) => {
       const response = await apiFetch("/api/fees", { signal });
       const body = await response.json().catch(() => null);
-      if (!response.ok || !Array.isArray(body)) throw new Error(`Unable to load school fees (${response.status}).`);
+      if (!response.ok || !Array.isArray(body))
+        throw new Error(`Unable to load school fees (${response.status}).`);
       return body as BackendFee[];
     },
     refetchOnWindowFocus: true,
@@ -191,7 +199,8 @@ function SchoolFees() {
     queryFn: async ({ signal }) => {
       const response = await apiFetch("/api/students", { signal });
       const body = await response.json().catch(() => null);
-      if (!response.ok || !Array.isArray(body)) throw new Error(`Unable to load students (${response.status}).`);
+      if (!response.ok || !Array.isArray(body))
+        throw new Error(`Unable to load students (${response.status}).`);
       return body as BackendFeeStudent[];
     },
   });
@@ -219,36 +228,69 @@ function SchoolFees() {
   });
   const students = studentsQuery.data ?? [];
   const names = new Map(students.map((student) => [student.id, student.studentName]));
-  const rows = (feesQuery.data ?? []).filter((fee) => (names.get(fee.studentId) ?? "").toLowerCase().includes(search.toLowerCase()));
+  const rows = (feesQuery.data ?? []).filter((fee) =>
+    (names.get(fee.studentId) ?? "").toLowerCase().includes(search.toLowerCase()),
+  );
   const collected = rows.reduce((sum, fee) => sum + Number(fee.paidAmount || 0), 0);
   const discountTotal = rows.reduce((sum, fee) => sum + Number(fee.discount || 0), 0);
-  const balance = rows.reduce((sum, fee) => sum + Math.max(0, Number(fee.totalAmount || 0) - Number(fee.discount || 0) - Number(fee.paidAmount || 0)), 0);
+  const balance = rows.reduce(
+    (sum, fee) =>
+      sum +
+      Math.max(
+        0,
+        Number(fee.totalAmount || 0) - Number(fee.discount || 0) - Number(fee.paidAmount || 0),
+      ),
+    0,
+  );
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["school-fees-live"] });
   const saveNewFee = async () => {
     const amount = Number(newFee.totalAmount);
     if (!newFee.studentId || !newFee.feeType.trim() || !Number.isFinite(amount) || amount <= 0) {
-      setFormError("Select a student and enter a valid fee amount."); return;
+      setFormError("Select a student and enter a valid fee amount.");
+      return;
     }
-    setBusy(true); setFormError("");
+    setBusy(true);
+    setFormError("");
     try {
-      const response = await apiFetch("/api/fees", { method: "POST", body: JSON.stringify({
-        studentId: Number(newFee.studentId), feeType: newFee.feeType, termOrMonth: newFee.feeType,
-        totalAmount: amount, paidAmount: 0, discount: 0, dueDate: newFee.dueDate || null,
-      }) });
+      const response = await apiFetch("/api/fees", {
+        method: "POST",
+        body: JSON.stringify({
+          studentId: Number(newFee.studentId),
+          feeType: newFee.feeType,
+          termOrMonth: newFee.feeType,
+          totalAmount: amount,
+          paidAmount: 0,
+          discount: 0,
+          dueDate: newFee.dueDate || null,
+        }),
+      });
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.message || `Fee creation failed (${response.status}).`);
-      setAdding(false); setNewFee({ studentId: "", feeType: "Term 1", totalAmount: "", dueDate: "" });
-      await refresh(); toast.success("Fee record saved to the school database.");
-    } catch (error) { setFormError(error instanceof Error ? error.message : "Unable to save fee."); }
-    finally { setBusy(false); }
+      if (!response.ok)
+        throw new Error(body.message || `Fee creation failed (${response.status}).`);
+      setAdding(false);
+      setNewFee({ studentId: "", feeType: "Term 1", totalAmount: "", dueDate: "" });
+      await refresh();
+      toast.success("Fee record saved to the school database.");
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Unable to save fee.");
+    } finally {
+      setBusy(false);
+    }
   };
   const savePayment = async () => {
     if (!paying) return;
     const amount = Number(paymentAmount);
-    const due = Math.max(0, Number(paying.totalAmount) - Number(paying.discount || 0) - Number(paying.paidAmount || 0));
-    if (!Number.isFinite(amount) || amount <= 0 || amount > due) { setFormError("Enter a payment amount within the outstanding balance."); return; }
-    setBusy(true); setFormError("");
+    const due = Math.max(
+      0,
+      Number(paying.totalAmount) - Number(paying.discount || 0) - Number(paying.paidAmount || 0),
+    );
+    if (!Number.isFinite(amount) || amount <= 0 || amount > due) {
+      setFormError("Enter a payment amount within the outstanding balance.");
+      return;
+    }
+    setBusy(true);
+    setFormError("");
     try {
       const response = await apiFetch(`/api/fees/${paying.id}/payments`, {
         method: "POST",
@@ -261,7 +303,8 @@ function SchoolFees() {
         }),
       });
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.message || `Payment save failed (${response.status}).`);
+      if (!response.ok)
+        throw new Error(body.message || `Payment save failed (${response.status}).`);
       setPaying(null);
       setPaymentAmount("");
       setReceiptNumber("");
@@ -269,61 +312,243 @@ function SchoolFees() {
       await queryClient.invalidateQueries({ queryKey: ["school-fee-receipts", paying.id] });
       window.dispatchEvent(new Event("lexis-fees-updated"));
       toast.success(`Payment saved. Receipt: ${body.receiptNumber ?? receiptNumber}`);
-    } catch (error) { setFormError(error instanceof Error ? error.message : "Unable to save payment."); }
-    finally { setBusy(false); }
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Unable to save payment.");
+    } finally {
+      setBusy(false);
+    }
   };
 
-  if (feesQuery.isPending || studentsQuery.isPending) return <p role="status" className="py-8 text-center text-sm text-muted-foreground">Loading live fee records…</p>;
-  if (feesQuery.isError || studentsQuery.isError) return <p role="alert" className="py-6 text-center text-sm text-destructive">{feesQuery.error?.message || studentsQuery.error?.message || "Unable to load live fee records."}</p>;
+  if (feesQuery.isPending || studentsQuery.isPending)
+    return (
+      <p role="status" className="py-8 text-center text-sm text-muted-foreground">
+        Loading live fee records…
+      </p>
+    );
+  if (feesQuery.isError || studentsQuery.isError)
+    return (
+      <p role="alert" className="py-6 text-center text-sm text-destructive">
+        {feesQuery.error?.message ||
+          studentsQuery.error?.message ||
+          "Unable to load live fee records."}
+      </p>
+    );
 
-  return <>
-    <div className="grid grid-cols-3 gap-2">
-      <Stat label="Collected" value={inr(collected)} cls="bg-income-soft text-income" />
-      <Stat label="Discount" value={inr(discountTotal)} cls="bg-primary-soft text-primary" />
-      <Stat label="Balance" value={inr(balance)} cls="bg-pending-soft text-pending" />
-    </div>
-    <div className="action-row gap-2">
-      <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search student" className={field} />
-      <PrimaryButton onClick={() => { setFormError(""); setAdding(true); }} className="shrink-0">Create Fee</PrimaryButton>
-    </div>
-    <div className="record-grid gap-2.5">
-      {rows.map((fee) => {
-        const total = Number(fee.totalAmount || 0); const paid = Number(fee.paidAmount || 0); const discount = Number(fee.discount || 0);
-        const due = Math.max(0, total - paid - discount); const status = due <= 0 ? "Paid" : paid > 0 ? "Partial" : "Pending";
-        return <Card key={fee.id} className="flex items-center gap-3 p-3">
-          <Avatar name={names.get(fee.studentId) ?? `Student ${fee.studentId}`} size={40} />
-          <div className="min-w-0 flex-1"><p className="truncate text-[13px] font-bold text-ink">{names.get(fee.studentId) ?? `Student #${fee.studentId}`}</p><p className="text-[11px] text-muted-foreground">{fee.feeType} · Paid {inr(paid)} / {inr(total)} · Due {fee.dueDate || "—"}</p><p className="text-[11px] text-muted-foreground">Balance {inr(due)} · {status}</p></div>
-          <PrimaryButton disabled={due <= 0} onClick={() => { setPaying(fee); setPaymentAmount(String(due)); setPaymentDate(reportToday()); setReceiptNumber(`FEE-${crypto.randomUUID()}`); setFormError(""); }}>Record payment</PrimaryButton>
-        </Card>;
-      })}
-      {rows.length === 0 && <p className="py-6 text-center text-[13px] text-muted-foreground">No database fee records found. Create a fee record to begin.</p>}
-    </div>
-    {adding && <Sheet title="Create school fee" onClose={() => setAdding(false)}>
-      <Label t="Student"><select className={field} value={newFee.studentId} onChange={(event) => setNewFee({ ...newFee, studentId: event.target.value })}><option value="">Select student</option>{students.filter((student) => student.status === "Active").map((student) => <option key={student.id} value={student.id}>{student.studentName} · {student.className}</option>)}</select></Label>
-      <Label t="Fee type"><select className={field} value={newFee.feeType} onChange={(event) => setNewFee({ ...newFee, feeType: event.target.value })}>{["Application", "Term 1", "Term 2", "Term 3", "Annual", "Other"].map((type) => <option key={type}>{type}</option>)}</select></Label>
-      <Label t="Total amount (₹)"><input className={field} inputMode="decimal" value={newFee.totalAmount} onChange={(event) => setNewFee({ ...newFee, totalAmount: event.target.value })} /></Label>
-      <Label t="Due date"><input className={field} type="date" value={newFee.dueDate} onChange={(event) => setNewFee({ ...newFee, dueDate: event.target.value })} /></Label>
-      {formError && <p role="alert" className="text-xs text-destructive">{formError}</p>}
-      <PrimaryButton className="w-full" disabled={busy} onClick={() => void saveNewFee()}>{busy ? "Saving…" : "Save fee"}</PrimaryButton>
-    </Sheet>}
-    {paying && <Sheet title="Record school fee payment" onClose={() => setPaying(null)}>
-      <p className="text-sm text-muted-foreground">{names.get(paying.studentId) ?? `Student #${paying.studentId}`} · {paying.feeType}</p>
-      <p className="text-sm">Outstanding: <b>{inr(Math.max(0, Number(paying.totalAmount) - Number(paying.discount || 0) - Number(paying.paidAmount || 0)))}</b></p>
-      <Label t="Amount received (₹)"><input className={field} inputMode="decimal" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} /></Label>
-      <Label t="Payment method"><select className={field} value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value as typeof paymentMethod)}>{["Cash", "UPI", "Bank Transfer", "Cheque", "Card"].map((method) => <option key={method}>{method}</option>)}</select></Label>
-      <Label t="Payment date"><input className={field} type="date" max={reportToday()} value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} /></Label>
-      <p className="text-xs text-muted-foreground">Receipt: {receiptNumber || "Generating…"}. Payment and fee balance are saved together on the server.</p>
-      <div className="rounded-lg border border-border p-3">
-        <p className="mb-2 text-xs font-bold text-ink">Payment history</p>
-        {receiptsQuery.isPending ? <p className="text-xs text-muted-foreground">Loading receipts…</p>
-          : receiptsQuery.isError ? <p role="alert" className="text-xs text-destructive">{receiptsQuery.error instanceof Error ? receiptsQuery.error.message : "Unable to load receipts."}</p>
-          : (receiptsQuery.data ?? []).length === 0 ? <p className="text-xs text-muted-foreground">No payments recorded yet.</p>
-          : <div className="space-y-2">{(receiptsQuery.data ?? []).map((receipt) => <div key={receipt.id} className="flex items-center justify-between gap-3 text-xs"><div className="min-w-0"><p className="truncate font-semibold text-ink">{receipt.receiptNumber}</p><p className="text-muted-foreground">{receipt.paymentMethod} · {String(receipt.paymentDate).slice(0, 10)}</p></div><p className="shrink-0 font-bold text-ink">{inr(Number(receipt.amount))}</p></div>)}</div>}
+  return (
+    <>
+      <div className="grid grid-cols-3 gap-2">
+        <Stat label="Collected" value={inr(collected)} cls="bg-income-soft text-income" />
+        <Stat label="Discount" value={inr(discountTotal)} cls="bg-primary-soft text-primary" />
+        <Stat label="Balance" value={inr(balance)} cls="bg-pending-soft text-pending" />
       </div>
-      {formError && <p role="alert" className="text-xs text-destructive">{formError}</p>}
-      <PrimaryButton className="w-full" disabled={busy || !receiptNumber || !paymentDate || !paymentAmount} onClick={() => void savePayment()}>{busy ? "Saving…" : "Save payment"}</PrimaryButton>
-    </Sheet>}
-  </>;
+      <div className="action-row gap-2">
+        <input
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search student"
+          className={field}
+        />
+        <PrimaryButton
+          onClick={() => {
+            setFormError("");
+            setAdding(true);
+          }}
+          className="shrink-0"
+        >
+          Create Fee
+        </PrimaryButton>
+      </div>
+      <div className="record-grid gap-2.5">
+        {rows.map((fee) => {
+          const total = Number(fee.totalAmount || 0);
+          const paid = Number(fee.paidAmount || 0);
+          const discount = Number(fee.discount || 0);
+          const due = Math.max(0, total - paid - discount);
+          const status = due <= 0 ? "Paid" : paid > 0 ? "Partial" : "Pending";
+          return (
+            <Card key={fee.id} className="flex items-center gap-3 p-3">
+              <Avatar name={names.get(fee.studentId) ?? `Student ${fee.studentId}`} size={40} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13px] font-bold text-ink">
+                  {names.get(fee.studentId) ?? `Student #${fee.studentId}`}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {fee.feeType} · Paid {inr(paid)} / {inr(total)} · Due {fee.dueDate || "—"}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Balance {inr(due)} · {status}
+                </p>
+              </div>
+              <PrimaryButton
+                disabled={due <= 0}
+                onClick={() => {
+                  setPaying(fee);
+                  setPaymentAmount(String(due));
+                  setPaymentDate(reportToday());
+                  setReceiptNumber(`FEE-${crypto.randomUUID()}`);
+                  setFormError("");
+                }}
+              >
+                Record payment
+              </PrimaryButton>
+            </Card>
+          );
+        })}
+        {rows.length === 0 && (
+          <p className="py-6 text-center text-[13px] text-muted-foreground">
+            No database fee records found. Create a fee record to begin.
+          </p>
+        )}
+      </div>
+      {adding && (
+        <Sheet title="Create school fee" onClose={() => setAdding(false)}>
+          <Label t="Student">
+            <select
+              className={field}
+              value={newFee.studentId}
+              onChange={(event) => setNewFee({ ...newFee, studentId: event.target.value })}
+            >
+              <option value="">Select student</option>
+              {students
+                .filter((student) => student.status === "Active")
+                .map((student) => (
+                  <option key={student.id} value={student.id}>
+                    {student.studentName} · {student.className}
+                  </option>
+                ))}
+            </select>
+          </Label>
+          <Label t="Fee type">
+            <select
+              className={field}
+              value={newFee.feeType}
+              onChange={(event) => setNewFee({ ...newFee, feeType: event.target.value })}
+            >
+              {["Application", "Term 1", "Term 2", "Term 3", "Annual", "Other"].map((type) => (
+                <option key={type}>{type}</option>
+              ))}
+            </select>
+          </Label>
+          <Label t="Total amount (₹)">
+            <input
+              className={field}
+              inputMode="decimal"
+              value={newFee.totalAmount}
+              onChange={(event) => setNewFee({ ...newFee, totalAmount: event.target.value })}
+            />
+          </Label>
+          <Label t="Due date">
+            <input
+              className={field}
+              type="date"
+              value={newFee.dueDate}
+              onChange={(event) => setNewFee({ ...newFee, dueDate: event.target.value })}
+            />
+          </Label>
+          {formError && (
+            <p role="alert" className="text-xs text-destructive">
+              {formError}
+            </p>
+          )}
+          <PrimaryButton className="w-full" disabled={busy} onClick={() => void saveNewFee()}>
+            {busy ? "Saving…" : "Save fee"}
+          </PrimaryButton>
+        </Sheet>
+      )}
+      {paying && (
+        <Sheet title="Record school fee payment" onClose={() => setPaying(null)}>
+          <p className="text-sm text-muted-foreground">
+            {names.get(paying.studentId) ?? `Student #${paying.studentId}`} · {paying.feeType}
+          </p>
+          <p className="text-sm">
+            Outstanding:{" "}
+            <b>
+              {inr(
+                Math.max(
+                  0,
+                  Number(paying.totalAmount) -
+                    Number(paying.discount || 0) -
+                    Number(paying.paidAmount || 0),
+                ),
+              )}
+            </b>
+          </p>
+          <Label t="Amount received (₹)">
+            <input
+              className={field}
+              inputMode="decimal"
+              value={paymentAmount}
+              onChange={(event) => setPaymentAmount(event.target.value)}
+            />
+          </Label>
+          <Label t="Payment method">
+            <select
+              className={field}
+              value={paymentMethod}
+              onChange={(event) => setPaymentMethod(event.target.value as typeof paymentMethod)}
+            >
+              {["Cash", "UPI", "Bank Transfer", "Cheque", "Card"].map((method) => (
+                <option key={method}>{method}</option>
+              ))}
+            </select>
+          </Label>
+          <Label t="Payment date">
+            <input
+              className={field}
+              type="date"
+              max={reportToday()}
+              value={paymentDate}
+              onChange={(event) => setPaymentDate(event.target.value)}
+            />
+          </Label>
+          <p className="text-xs text-muted-foreground">
+            Receipt: {receiptNumber || "Generating…"}. Payment and fee balance are saved together on
+            the server.
+          </p>
+          <div className="rounded-lg border border-border p-3">
+            <p className="mb-2 text-xs font-bold text-ink">Payment history</p>
+            {receiptsQuery.isPending ? (
+              <p className="text-xs text-muted-foreground">Loading receipts…</p>
+            ) : receiptsQuery.isError ? (
+              <p role="alert" className="text-xs text-destructive">
+                {receiptsQuery.error instanceof Error
+                  ? receiptsQuery.error.message
+                  : "Unable to load receipts."}
+              </p>
+            ) : (receiptsQuery.data ?? []).length === 0 ? (
+              <p className="text-xs text-muted-foreground">No payments recorded yet.</p>
+            ) : (
+              <div className="space-y-2">
+                {(receiptsQuery.data ?? []).map((receipt) => (
+                  <div key={receipt.id} className="flex items-center justify-between gap-3 text-xs">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-ink">{receipt.receiptNumber}</p>
+                      <p className="text-muted-foreground">
+                        {receipt.paymentMethod} · {String(receipt.paymentDate).slice(0, 10)}
+                      </p>
+                    </div>
+                    <p className="shrink-0 font-bold text-ink">{inr(Number(receipt.amount))}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          {formError && (
+            <p role="alert" className="text-xs text-destructive">
+              {formError}
+            </p>
+          )}
+          <PrimaryButton
+            className="w-full"
+            disabled={busy || !receiptNumber || !paymentDate || !paymentAmount}
+            onClick={() => void savePayment()}
+          >
+            {busy ? "Saving…" : "Save payment"}
+          </PrimaryButton>
+        </Sheet>
+      )}
+    </>
+  );
 }
 
 /* =====================================================
@@ -560,9 +785,22 @@ function DaycareBilling() {
     <>
       <Card className="p-3">
         <p className="mb-2 text-[12px] font-bold text-ink">Rates (₹)</p>
-        {!settingsReady && <p role="status" className="mb-2 text-[12px] text-muted-foreground">Loading saved daycare rates from server…</p>}
-        {settingsReady && !settingsConfigured && !settingsError && <p role="status" className="mb-2 rounded-lg bg-muted p-2 text-[12px] text-ink">Daycare rates are not configured yet. Enter the actual school rates and save them to the server before accepting payments.</p>}
-        {settingsError && <p role="alert" className="mb-2 text-[12px] text-destructive">{settingsError} Rates cannot be treated as configured until the server responds.</p>}
+        {!settingsReady && (
+          <p role="status" className="mb-2 text-[12px] text-muted-foreground">
+            Loading saved daycare rates from server…
+          </p>
+        )}
+        {settingsReady && !settingsConfigured && !settingsError && (
+          <p role="status" className="mb-2 rounded-lg bg-muted p-2 text-[12px] text-ink">
+            Daycare rates are not configured yet. Enter the actual school rates and save them to the
+            server before accepting payments.
+          </p>
+        )}
+        {settingsError && (
+          <p role="alert" className="mb-2 text-[12px] text-destructive">
+            {settingsError} Rates cannot be treated as configured until the server responds.
+          </p>
+        )}
 
         <div className="mb-3 grid grid-cols-2 gap-2">
           <Label t="Billing method">
@@ -670,7 +908,6 @@ function DaycareBilling() {
       {adding && <DaycarePaymentForm onClose={() => setAdding(false)} />}
 
       <LinkedDaycareBills />
-
     </>
   );
 }
@@ -689,34 +926,78 @@ function ExtraCurricular() {
   const [adding, setAdding] = useState(false);
 
   const monthDate = new Date(`${month} 1`);
-  const monthStart = Number.isNaN(monthDate.getTime()) ? "" : `${monthDate.getFullYear()}-${String(monthDate.getMonth() + 1).padStart(2, "0")}-01`;
-  const monthEnd = Number.isNaN(monthDate.getTime()) ? "" : `${monthDate.getFullYear()}-${String(monthDate.getMonth() + 1).padStart(2, "0")}-${String(new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0).getDate()).padStart(2, "0")}`;
-  type LiveActivityPayment = { id: number; studentId: number; amount: number; paymentDate: string; paymentMethod: string; receiptNumber?: string; description?: string; schoolShareAmount: number; providerShareAmount: number };
-  type LiveActivityReport = { totalCollection: number; schoolShareTotal: number; providerShareTotal: number; payments: LiveActivityPayment[] };
+  const monthStart = Number.isNaN(monthDate.getTime())
+    ? ""
+    : `${monthDate.getFullYear()}-${String(monthDate.getMonth() + 1).padStart(2, "0")}-01`;
+  const monthEnd = Number.isNaN(monthDate.getTime())
+    ? ""
+    : `${monthDate.getFullYear()}-${String(monthDate.getMonth() + 1).padStart(2, "0")}-${String(new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0).getDate()).padStart(2, "0")}`;
+  type LiveActivityPayment = {
+    id: number;
+    studentId: number;
+    amount: number;
+    paymentDate: string;
+    paymentMethod: string;
+    receiptNumber?: string;
+    description?: string;
+    schoolShareAmount: number;
+    providerShareAmount: number;
+  };
+  type LiveActivityReport = {
+    totalCollection: number;
+    schoolShareTotal: number;
+    providerShareTotal: number;
+    payments: LiveActivityPayment[];
+  };
   const reportQuery = useQuery({
     queryKey: ["reports", "service-payments", "EXTRA_CURRICULAR", monthStart, monthEnd],
     enabled: Boolean(owner && monthStart && monthEnd),
     staleTime: 30_000,
     retry: false,
     queryFn: async ({ signal }) => {
-      const response = await apiFetch(`/api/reports/service-payments?serviceType=EXTRA_CURRICULAR&startDate=${monthStart}&endDate=${monthEnd}`, { signal });
+      const response = await apiFetch(
+        `/api/reports/service-payments?serviceType=EXTRA_CURRICULAR&startDate=${monthStart}&endDate=${monthEnd}`,
+        { signal },
+      );
       if (!response.ok) throw new Error(`Unable to load activity payments (${response.status}).`);
-      return await response.json() as LiveActivityReport;
+      return (await response.json()) as LiveActivityReport;
     },
   });
-  const list = (reportQuery.data?.payments ?? []).filter((payment) => act === "All" || (payment.description ?? "").startsWith(act));
-  const total = act === "All" ? Number(reportQuery.data?.totalCollection ?? 0) : list.reduce((sum, payment) => sum + payment.amount, 0);
-  const providerTotal = act === "All" ? Number(reportQuery.data?.providerShareTotal ?? 0) : list.reduce((sum, payment) => sum + payment.providerShareAmount, 0);
-  const schoolTotal = act === "All" ? Number(reportQuery.data?.schoolShareTotal ?? 0) : list.reduce((sum, payment) => sum + payment.schoolShareAmount, 0);
+  const list = (reportQuery.data?.payments ?? []).filter(
+    (payment) => act === "All" || (payment.description ?? "").startsWith(act),
+  );
+  const total =
+    act === "All"
+      ? Number(reportQuery.data?.totalCollection ?? 0)
+      : list.reduce((sum, payment) => sum + payment.amount, 0);
+  const providerTotal =
+    act === "All"
+      ? Number(reportQuery.data?.providerShareTotal ?? 0)
+      : list.reduce((sum, payment) => sum + payment.providerShareAmount, 0);
+  const schoolTotal =
+    act === "All"
+      ? Number(reportQuery.data?.schoolShareTotal ?? 0)
+      : list.reduce((sum, payment) => sum + payment.schoolShareAmount, 0);
 
   return (
     <>
       <Card className="p-3">
         <div className="flex items-center justify-between">
           <p className="text-[12px] font-bold text-ink">Revenue sharing</p>
-          <p className="text-[11px] text-muted-foreground">The selected provider/school split is saved with each payment transaction.</p>
+          <p className="text-[11px] text-muted-foreground">
+            The selected provider/school split is saved with each payment transaction.
+          </p>
         </div>
-        <input type="range" min={0} max={100} step={5} value={share} onChange={(e) => setShare(Number(e.target.value))} aria-label="Provider share percentage" className="mt-2 h-8 w-full accent-primary" />
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          value={share}
+          onChange={(e) => setShare(Number(e.target.value))}
+          aria-label="Provider share percentage"
+          className="mt-2 h-8 w-full accent-primary"
+        />
         <div className="mt-2 grid grid-cols-3 gap-2">
           <Stat label="Collected" value={inr(total)} cls="bg-primary-soft text-primary" />
           <Stat label="Provider" value={inr(providerTotal)} cls="bg-activity-soft text-activity" />
@@ -724,30 +1005,77 @@ function ExtraCurricular() {
         </div>
       </Card>
       <div className="action-row gap-2">
-        <select className={field} value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
-          {months.map((m) => <option key={m}>{m}</option>)}
+        <select
+          className={field}
+          value={month}
+          onChange={(e) => setMonth(e.target.value)}
+          aria-label="Month"
+        >
+          {months.map((m) => (
+            <option key={m}>{m}</option>
+          ))}
         </select>
-        <PrimaryButton onClick={() => setAdding(true)} className="shrink-0">Add Activity Payment</PrimaryButton>
+        <PrimaryButton onClick={() => setAdding(true)} className="shrink-0">
+          Add Activity Payment
+        </PrimaryButton>
       </div>
       <div className="filter-strip flex gap-2 overflow-x-auto">
-        {["All", ...activities].map((a) => <Chip key={a} active={act === a} onClick={() => setAct(a)}>{a}</Chip>)}
+        {["All", ...activities].map((a) => (
+          <Chip key={a} active={act === a} onClick={() => setAct(a)}>
+            {a}
+          </Chip>
+        ))}
       </div>
-      {reportQuery.isPending ? <p className="py-6 text-center text-sm text-muted-foreground">Loading live payments…</p> : reportQuery.isError ? <p role="alert" className="py-6 text-center text-sm text-destructive">{reportQuery.error instanceof Error ? reportQuery.error.message : "Unable to load live payments."}</p> : (
+      {reportQuery.isPending ? (
+        <p className="py-6 text-center text-sm text-muted-foreground">Loading live payments…</p>
+      ) : reportQuery.isError ? (
+        <p role="alert" className="py-6 text-center text-sm text-destructive">
+          {reportQuery.error instanceof Error
+            ? reportQuery.error.message
+            : "Unable to load live payments."}
+        </p>
+      ) : (
         <div className="record-grid gap-2.5">
           {list.map((payment) => {
             const student = students.find((item) => Number(item.id) === payment.studentId);
             const studentName = student?.name ?? `Student #${payment.studentId}`;
             const activityName = payment.description?.split(" · ")[0] || "Activity";
-            return <Card key={payment.id} className="flex items-center gap-3 p-3"><Avatar name={studentName} size={36} /><div className="min-w-0 flex-1"><p className="truncate text-[13px] font-bold text-ink">{studentName}</p><p className="truncate text-[11px] text-muted-foreground">{activityName} · Provider {inr(payment.providerShareAmount)} · School {inr(payment.schoolShareAmount)}</p></div><p className="shrink-0 text-[13px] font-bold text-ink">{inr(payment.amount)}</p></Card>;
+            return (
+              <Card key={payment.id} className="flex items-center gap-3 p-3">
+                <Avatar name={studentName} size={36} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-bold text-ink">{studentName}</p>
+                  <p className="truncate text-[11px] text-muted-foreground">
+                    {activityName} · Provider {inr(payment.providerShareAmount)} · School{" "}
+                    {inr(payment.schoolShareAmount)}
+                  </p>
+                </div>
+                <p className="shrink-0 text-[13px] font-bold text-ink">{inr(payment.amount)}</p>
+              </Card>
+            );
           })}
-          {list.length === 0 && <p className="py-6 text-center text-[13px] text-muted-foreground">No live payments for this filter.</p>}
+          {list.length === 0 && (
+            <p className="py-6 text-center text-[13px] text-muted-foreground">
+              No live payments for this filter.
+            </p>
+          )}
         </div>
       )}
-      {adding && <ActivityPaymentForm month={month} share={share} students={students} onClose={() => setAdding(false)} onSave={(payment) => {
-        setMonth(payment.month);
-        setAdding(false);
-        void queryClient.invalidateQueries({ queryKey: ["reports", "service-payments", "EXTRA_CURRICULAR"] });
-      }} />}
+      {adding && (
+        <ActivityPaymentForm
+          month={month}
+          share={share}
+          students={students}
+          onClose={() => setAdding(false)}
+          onSave={(payment) => {
+            setMonth(payment.month);
+            setAdding(false);
+            void queryClient.invalidateQueries({
+              queryKey: ["reports", "service-payments", "EXTRA_CURRICULAR"],
+            });
+          }}
+        />
+      )}
     </>
   );
 }
@@ -766,7 +1094,12 @@ function ActivityPaymentForm({
   onSave: (p: SavedActivity) => void;
 }) {
   const months = activityMonths();
-  const [f, setF] = useState({ studentId: students[0]?.id ?? "", activity: "Chess", month, amount: "" });
+  const [f, setF] = useState({
+    studentId: students[0]?.id ?? "",
+    activity: "Chess",
+    month,
+    amount: "",
+  });
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
 
@@ -786,7 +1119,11 @@ function ActivityPaymentForm({
           value={f.studentId}
           onChange={(e) => setF({ ...f, studentId: e.target.value })}
         >
-          {students.map((student) => <option key={student.id} value={student.id}>{student.name}</option>)}
+          {students.map((student) => (
+            <option key={student.id} value={student.id}>
+              {student.name}
+            </option>
+          ))}
         </select>
       </Label>
 
@@ -848,25 +1185,65 @@ function ActivityPaymentForm({
         <b className="text-ink"> {inr(schoolAmount)}</b>
       </p>
 
-      {formError && <p role="alert" className="text-xs text-destructive">{formError}</p>}
-      <PrimaryButton className="w-full" disabled={saving || !f.studentId || !Number.isFinite(amt) || amt <= 0} onClick={async () => {
-        const student = students.find((item) => item.id === f.studentId);
-        if (!student) { setFormError("Select a valid backend student."); return; }
-        setSaving(true); setFormError("");
-        try {
-          const [monthLabel, yearLabel] = f.month.split(" ");
-          const monthDate = new Date(`${monthLabel} 1, ${yearLabel}`);
-          if (!Number.isFinite(monthDate.getTime())) throw new Error("Invalid payment month.");
-          const paymentDate = `${monthDate.getFullYear()}-${String(monthDate.getMonth() + 1).padStart(2, "0")}-01T12:00:00`;
-          const response = await apiFetch("/api/service-payments", { method: "POST", body: JSON.stringify({ serviceType: "EXTRA_CURRICULAR", studentId: Number(student.id), amount: amt, paymentDate, paymentMethod: "Cash", receiptNumber: `ACT-${crypto.randomUUID()}`, description: `${f.activity} · ${f.month}`, schoolSharePercent: 100 - activityShare, providerSharePercent: activityShare }) });
-          const result = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(result.message || `Payment save failed (${response.status}).`);
-          onSave({ id: `ap-${crypto.randomUUID()}`, teacherShare: activityShare, paidDate: reportToday(), studentName: student.name, activity: f.activity, month: f.month, amount: amt, registrationAmount: amt });
-          window.dispatchEvent(new Event("lexis-fees-updated"));
-          onClose();
-        } catch (error) { setFormError(error instanceof Error ? error.message : "Unable to save payment."); }
-        finally { setSaving(false); }
-      }}>{saving ? "Saving…" : "Save"}</PrimaryButton>
+      {formError && (
+        <p role="alert" className="text-xs text-destructive">
+          {formError}
+        </p>
+      )}
+      <PrimaryButton
+        className="w-full"
+        disabled={saving || !f.studentId || !Number.isFinite(amt) || amt <= 0}
+        onClick={async () => {
+          const student = students.find((item) => item.id === f.studentId);
+          if (!student) {
+            setFormError("Select a valid backend student.");
+            return;
+          }
+          setSaving(true);
+          setFormError("");
+          try {
+            const [monthLabel, yearLabel] = f.month.split(" ");
+            const monthDate = new Date(`${monthLabel} 1, ${yearLabel}`);
+            if (!Number.isFinite(monthDate.getTime())) throw new Error("Invalid payment month.");
+            const paymentDate = `${monthDate.getFullYear()}-${String(monthDate.getMonth() + 1).padStart(2, "0")}-01T12:00:00`;
+            const response = await apiFetch("/api/service-payments", {
+              method: "POST",
+              body: JSON.stringify({
+                serviceType: "EXTRA_CURRICULAR",
+                studentId: Number(student.id),
+                amount: amt,
+                paymentDate,
+                paymentMethod: "Cash",
+                receiptNumber: `ACT-${crypto.randomUUID()}`,
+                description: `${f.activity} · ${f.month}`,
+                schoolSharePercent: 100 - activityShare,
+                providerSharePercent: activityShare,
+              }),
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok)
+              throw new Error(result.message || `Payment save failed (${response.status}).`);
+            onSave({
+              id: `ap-${crypto.randomUUID()}`,
+              teacherShare: activityShare,
+              paidDate: reportToday(),
+              studentName: student.name,
+              activity: f.activity,
+              month: f.month,
+              amount: amt,
+              registrationAmount: amt,
+            });
+            window.dispatchEvent(new Event("lexis-fees-updated"));
+            onClose();
+          } catch (error) {
+            setFormError(error instanceof Error ? error.message : "Unable to save payment.");
+          } finally {
+            setSaving(false);
+          }
+        }}
+      >
+        {saving ? "Saving…" : "Save"}
+      </PrimaryButton>
     </Sheet>
   );
 }

@@ -2,8 +2,13 @@
 package com.schoolcrm;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.boot.test.context.SpringBootTest;
 
+@EnabledIfEnvironmentVariable(
+    named = "SPRING_DATASOURCE_URL",
+    matches = ".+"
+)
 @SpringBootTest(properties = {
     "spring.datasource.url=${SPRING_DATASOURCE_URL:${DB_URL:jdbc:postgresql://localhost:5432/schoolcrm_test}}",
     "spring.datasource.driver-class-name=org.postgresql.Driver",

@@ -54,11 +54,27 @@ export function AttendanceModule() {
         const body = await response.json().catch(() => []);
         if (!response.ok) throw new Error(`Unable to load students (${response.status})`);
         if (!Array.isArray(body)) throw new Error("Invalid student response from server");
-        const mapped: Student[] = body.map((row: Record<string, unknown>) => ({
+        type BackendStudent = {
+          id?: number | string;
+          studentName?: string | null;
+          className?: string | null;
+          dateOfBirth?: string | null;
+          joiningDate?: string | null;
+          parentName?: string | null;
+          phone?: string | null;
+          whatsappNumber?: string | null;
+          emergencyContact?: string | null;
+          status?: string | null;
+          documents?: unknown;
+          activities?: unknown;
+          daycare?: unknown;
+        };
+        const mapped: Student[] = (body as BackendStudent[]).map((row) => ({
           id: String(row.id ?? ""),
           name: String(row.studentName ?? ""),
           className: (["Play Group", "Pre-KG", "LKG", "UKG"].includes(String(row.className))
-            ? String(row.className) : "Play Group") as ClassName,
+            ? String(row.className)
+            : "Play Group") as ClassName,
           dob: String(row.dateOfBirth ?? ""),
           joined: String(row.joiningDate ?? ""),
           parent: String(row.parentName ?? ""),
@@ -73,10 +89,15 @@ export function AttendanceModule() {
         if (active) setStudents(mapped);
       })
       .catch((error: unknown) => {
-        if (active) setStudentsError(error instanceof Error ? error.message : "Unable to load students");
+        if (active)
+          setStudentsError(error instanceof Error ? error.message : "Unable to load students");
       })
-      .finally(() => { if (active) setStudentsLoading(false); });
-    return () => { active = false; };
+      .finally(() => {
+        if (active) setStudentsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const active = students.filter((s) => s.status === "Active");
@@ -107,8 +128,16 @@ export function AttendanceModule() {
       <PageHeader title="Attendance" />
 
       <div className="page-content space-y-3 pt-3">
-        {studentsLoading && <p role="status" className="text-sm text-muted-foreground">Loading students from server…</p>}
-        {studentsError && <p role="alert" className="text-sm text-destructive">{studentsError}</p>}
+        {studentsLoading && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Loading students from server…
+          </p>
+        )}
+        {studentsError && (
+          <p role="alert" className="text-sm text-destructive">
+            {studentsError}
+          </p>
+        )}
         <div className="grid grid-cols-2 rounded-[12px] bg-muted p-1">
           {(["Class", "Daycare"] as const).map((t) => (
             <button
@@ -132,7 +161,12 @@ export function AttendanceModule() {
                 const n = active.filter((s) => s.className === c).length;
 
                 return (
-                  <button key={c} disabled={studentsLoading || !!studentsError} onClick={() => setCls(c)} className="text-left disabled:opacity-50">
+                  <button
+                    key={c}
+                    disabled={studentsLoading || !!studentsError}
+                    onClick={() => setCls(c)}
+                    className="text-left disabled:opacity-50"
+                  >
                     <Card className="flex min-h-[62px] items-center justify-between px-3.5 py-3">
                       <div>
                         <p className="text-[13px] font-bold text-ink">{c}</p>
@@ -249,34 +283,41 @@ function MarkAttendance({
     let active = true;
     setLoadingAttendance(true);
     setAttendanceError("");
-    loadAttendance(date, cls).then((dateRecords) => {
-      if (!active) return;
-      if (dateRecords.length > 0) {
-      const savedMarks: Record<string, Status> = {};
-      const savedRemarks: Record<string, string> = {};
+    loadAttendance(date, cls)
+      .then((dateRecords) => {
+        if (!active) return;
+        if (dateRecords.length > 0) {
+          const savedMarks: Record<string, Status> = {};
+          const savedRemarks: Record<string, string> = {};
 
-      dateRecords.forEach((record) => {
-        savedMarks[record.studentId] = record.status;
-        savedRemarks[record.studentId] = record.remarks ?? "";
+          dateRecords.forEach((record) => {
+            savedMarks[record.studentId] = record.status;
+            savedRemarks[record.studentId] = record.remarks ?? "";
+          });
+
+          setMarks(savedMarks);
+          setRemarks(savedRemarks);
+          setSaved(true);
+        } else {
+          // New date: clear previous date's attendance
+          setMarks({});
+          setRemarks({});
+          setSaved(false);
+        }
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setMarks({});
+        setRemarks({});
+        setSaved(false);
+        setAttendanceError(error instanceof Error ? error.message : "Unable to load attendance");
+      })
+      .finally(() => {
+        if (active) setLoadingAttendance(false);
       });
-
-      setMarks(savedMarks);
-      setRemarks(savedRemarks);
-      setSaved(true);
-    } else {
-      // New date: clear previous date's attendance
-      setMarks({});
-      setRemarks({});
-      setSaved(false);
-    }
-    }).catch((error: unknown) => {
-      if (!active) return;
-      setMarks({});
-      setRemarks({});
-      setSaved(false);
-      setAttendanceError(error instanceof Error ? error.message : "Unable to load attendance");
-    }).finally(() => { if (active) setLoadingAttendance(false); });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [date, cls]);
 
   // Update individual student attendance
@@ -364,8 +405,16 @@ function MarkAttendance({
         </div>
 
         {/* Attendance Actions */}
-        {loadingAttendance && <p role="status" className="text-xs text-muted-foreground">Loading saved attendance…</p>}
-        {attendanceError && <p role="alert" className="text-xs text-destructive">{attendanceError}</p>}
+        {loadingAttendance && (
+          <p role="status" className="text-xs text-muted-foreground">
+            Loading saved attendance…
+          </p>
+        )}
+        {attendanceError && (
+          <p role="alert" className="text-xs text-destructive">
+            {attendanceError}
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
           <button
             onClick={() => {
@@ -389,7 +438,11 @@ function MarkAttendance({
             Reset
           </button>
 
-          <PrimaryButton onClick={() => void handleSave()} disabled={saving || loadingAttendance || !!attendanceError} className="ml-auto">
+          <PrimaryButton
+            onClick={() => void handleSave()}
+            disabled={saving || loadingAttendance || !!attendanceError}
+            className="ml-auto"
+          >
             {saving ? "Saving…" : saved ? "✓ Attendance saved" : "Save Attendance"}
           </PrimaryButton>
         </div>

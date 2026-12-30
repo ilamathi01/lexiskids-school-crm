@@ -205,9 +205,7 @@ async function getJson<T>(path: string, signal: AbortSignal): Promise<T> {
   });
 
   if (!response.ok) {
-    const error = new Error(
-      `Report request failed (${response.status})`,
-    ) as ApiError;
+    const error = new Error(`Report request failed (${response.status})`) as ApiError;
     error.status = response.status;
     throw error;
   }
@@ -248,13 +246,7 @@ function dateParams(startDate: string, endDate: string) {
   return params.toString();
 }
 
-function ReportCard({
-  title,
-  children,
-}: {
-  title: string;
-  children: ReactNode;
-}) {
+function ReportCard({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Card className="space-y-3 p-4">
       <h2 className="text-[13px] font-bold text-ink">{title}</h2>
@@ -263,11 +255,7 @@ function ReportCard({
   );
 }
 
-function Stats({
-  items,
-}: {
-  items: [string, string, Tone][];
-}) {
+function Stats({ items }: { items: [string, string, Tone][] }) {
   return (
     <div
       className={`grid gap-2 ${
@@ -342,11 +330,7 @@ function Bars({
 }
 
 function Empty() {
-  return (
-    <p className="py-2 text-[11px] text-muted-foreground">
-      No records for this period.
-    </p>
-  );
+  return <p className="py-2 text-[11px] text-muted-foreground">No records for this period.</p>;
 }
 
 function Loading() {
@@ -388,9 +372,7 @@ function RecordLine({
         <p className="truncate text-xs font-semibold text-ink">{title}</p>
         <p className="truncate text-[11px] text-muted-foreground">{subtitle}</p>
       </div>
-      <span className="shrink-0 text-xs font-bold text-ink">
-        {displayMoney(amount)}
-      </span>
+      <span className="shrink-0 text-xs font-bold text-ink">{displayMoney(amount)}</span>
     </div>
   );
 }
@@ -424,18 +406,29 @@ export function ReportsModule() {
     if (!canViewFinancialReports && !hasSessionRole("TEACHER")) return;
     const controller = new AbortController();
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
-    const pause = () => new Promise<void>((resolve) => {
-      const timer = window.setTimeout(resolve, 3000);
-      controller.signal.addEventListener("abort", () => { window.clearTimeout(timer); resolve(); }, { once: true });
-    });
+    const pause = () =>
+      new Promise<void>((resolve) => {
+        const timer = window.setTimeout(resolve, 3000);
+        controller.signal.addEventListener(
+          "abort",
+          () => {
+            window.clearTimeout(timer);
+            resolve();
+          },
+          { once: true },
+        );
+      });
     const connect = async () => {
       while (!controller.signal.aborted) {
         try {
           const response = await apiFetch("/api/reports/events", {
-            method: "GET", headers: { Accept: "text/event-stream" }, signal: controller.signal,
+            method: "GET",
+            headers: { Accept: "text/event-stream" },
+            signal: controller.signal,
           });
           if (response.status === 401 || response.status === 403) return;
-          if (!response.ok || !response.body) throw new Error(`SSE connection failed (${response.status})`);
+          if (!response.ok || !response.body)
+            throw new Error(`SSE connection failed (${response.status})`);
           reader = response.body.getReader();
           const decoder = new TextDecoder();
           let buffer = "";
@@ -455,14 +448,21 @@ export function ReportsModule() {
           if (controller.signal.aborted) return;
           // Report queries remain functional when the streaming connection is unavailable.
         } finally {
-          try { await reader?.cancel(); } catch { /* already closed */ }
+          try {
+            await reader?.cancel();
+          } catch {
+            /* already closed */
+          }
           reader = undefined;
         }
         await pause();
       }
     };
     void connect();
-    return () => { controller.abort(); void reader?.cancel(); };
+    return () => {
+      controller.abort();
+      void reader?.cancel();
+    };
   }, [canViewFinancialReports, queryClient]);
 
   useEffect(() => {
@@ -482,19 +482,13 @@ export function ReportsModule() {
     };
   }, [queryClient]);
 
-  const { startDate, endDate } = useMemo(
-    () => reportQueryRange(period),
-    [period],
-  );
+  const { startDate, endDate } = useMemo(() => reportQueryRange(period), [period]);
   const rangeQuery = dateParams(startDate, endDate);
 
   const attendanceQuery = useQuery({
     queryKey: ["reports", "attendance-summary", startDate, endDate],
     queryFn: ({ signal }) =>
-      getJson<AttendanceSummary>(
-        `/api/reports/attendance/summary?${rangeQuery}`,
-        signal,
-      ),
+      getJson<AttendanceSummary>(`/api/reports/attendance/summary?${rangeQuery}`, signal),
     enabled: true,
     staleTime: 30_000,
     retry: false,
@@ -503,10 +497,7 @@ export function ReportsModule() {
   const admissionsQuery = useQuery({
     queryKey: ["reports", "admissions", startDate, endDate],
     queryFn: ({ signal }) =>
-      getJson<AdmissionsReport>(
-        `/api/reports/admissions?${rangeQuery}`,
-        signal,
-      ),
+      getJson<AdmissionsReport>(`/api/reports/admissions?${rangeQuery}`, signal),
     enabled: canViewFinancialReports,
     staleTime: 30_000,
     retry: false,
@@ -515,10 +506,7 @@ export function ReportsModule() {
   const enquirySourcesQuery = useQuery({
     queryKey: ["reports", "enquiry-sources", startDate, endDate],
     queryFn: ({ signal }) =>
-      getJson<EnquiryCountReport>(
-        `/api/reports/enquiries/sources?${rangeQuery}`,
-        signal,
-      ),
+      getJson<EnquiryCountReport>(`/api/reports/enquiries/sources?${rangeQuery}`, signal),
     enabled: canViewFinancialReports,
     staleTime: 30_000,
     retry: false,
@@ -527,10 +515,7 @@ export function ReportsModule() {
   const enquiryStagesQuery = useQuery({
     queryKey: ["reports", "enquiry-stages", startDate, endDate],
     queryFn: ({ signal }) =>
-      getJson<EnquiryCountReport>(
-        `/api/reports/enquiries/stages?${rangeQuery}`,
-        signal,
-      ),
+      getJson<EnquiryCountReport>(`/api/reports/enquiries/stages?${rangeQuery}`, signal),
     enabled: canViewFinancialReports,
     staleTime: 30_000,
     retry: false,
@@ -539,10 +524,7 @@ export function ReportsModule() {
   const followUpsQuery = useQuery({
     queryKey: ["reports", "follow-ups", startDate, endDate],
     queryFn: ({ signal }) =>
-      getJson<FollowUpReport>(
-        `/api/reports/enquiries/follow-ups?${rangeQuery}`,
-        signal,
-      ),
+      getJson<FollowUpReport>(`/api/reports/enquiries/follow-ups?${rangeQuery}`, signal),
     enabled: canViewFinancialReports,
     staleTime: 30_000,
     retry: false,
@@ -550,23 +532,32 @@ export function ReportsModule() {
 
   const daycarePaymentsQuery = useQuery({
     queryKey: ["reports", "service-payments", "DAYCARE", startDate, endDate],
-    queryFn: ({ signal }) => getJson<ServicePaymentReport>(`/api/reports/service-payments?serviceType=DAYCARE&${rangeQuery}`, signal),
-    enabled: canViewFinancialReports, staleTime: 30_000, retry: false,
+    queryFn: ({ signal }) =>
+      getJson<ServicePaymentReport>(
+        `/api/reports/service-payments?serviceType=DAYCARE&${rangeQuery}`,
+        signal,
+      ),
+    enabled: canViewFinancialReports,
+    staleTime: 30_000,
+    retry: false,
   });
 
   const activityPaymentsQuery = useQuery({
     queryKey: ["reports", "service-payments", "EXTRA_CURRICULAR", startDate, endDate],
-    queryFn: ({ signal }) => getJson<ServicePaymentReport>(`/api/reports/service-payments?serviceType=EXTRA_CURRICULAR&${rangeQuery}`, signal),
-    enabled: canViewFinancialReports, staleTime: 30_000, retry: false,
+    queryFn: ({ signal }) =>
+      getJson<ServicePaymentReport>(
+        `/api/reports/service-payments?serviceType=EXTRA_CURRICULAR&${rangeQuery}`,
+        signal,
+      ),
+    enabled: canViewFinancialReports,
+    staleTime: 30_000,
+    retry: false,
   });
 
   const summaryQuery = useQuery({
     queryKey: ["reports", "summary", startDate, endDate],
     queryFn: ({ signal }) =>
-      getJson<FinancialSummary>(
-        `/api/reports/summary?${rangeQuery}`,
-        signal,
-      ),
+      getJson<FinancialSummary>(`/api/reports/summary?${rangeQuery}`, signal),
     enabled: canViewFinancialReports,
     staleTime: 30_000,
     retry: false,
@@ -575,10 +566,7 @@ export function ReportsModule() {
   const feeCollectionQuery = useQuery({
     queryKey: ["reports", "fee-collection", startDate, endDate],
     queryFn: ({ signal }) =>
-      getJson<FeeCollectionReport>(
-        `/api/reports/fee-collection?${rangeQuery}`,
-        signal,
-      ),
+      getJson<FeeCollectionReport>(`/api/reports/fee-collection?${rangeQuery}`, signal),
     enabled: canViewFinancialReports,
     staleTime: 30_000,
     retry: false,
@@ -586,11 +574,7 @@ export function ReportsModule() {
 
   const expensesQuery = useQuery({
     queryKey: ["reports", "expenses", startDate, endDate],
-    queryFn: ({ signal }) =>
-      getJson<ExpenseReport>(
-        `/api/reports/expenses?${rangeQuery}`,
-        signal,
-      ),
+    queryFn: ({ signal }) => getJson<ExpenseReport>(`/api/reports/expenses?${rangeQuery}`, signal),
     enabled: canViewFinancialReports,
     staleTime: 30_000,
     retry: false,
@@ -599,10 +583,7 @@ export function ReportsModule() {
   const expenseBreakdownQuery = useQuery({
     queryKey: ["reports", "expense-breakdown", startDate, endDate],
     queryFn: ({ signal }) =>
-      getJson<ExpenseBreakdown>(
-        `/api/reports/expenses/breakdown?${rangeQuery}`,
-        signal,
-      ),
+      getJson<ExpenseBreakdown>(`/api/reports/expenses/breakdown?${rangeQuery}`, signal),
     enabled: canViewFinancialReports,
     staleTime: 30_000,
     retry: false,
@@ -610,41 +591,23 @@ export function ReportsModule() {
 
   const pendingFeesQuery = useQuery({
     queryKey: ["reports", "pending-fees"],
-    queryFn: ({ signal }) =>
-      getJson<PendingFeesReport>(
-        "/api/reports/pending-fees",
-        signal,
-      ),
+    queryFn: ({ signal }) => getJson<PendingFeesReport>("/api/reports/pending-fees", signal),
     enabled: canViewFinancialReports,
     staleTime: 30_000,
     retry: false,
   });
 
   const salaryQuery = useQuery({
-    queryKey: [
-      "reports",
-      "salary",
-      period.mode,
-      period.year,
-      period.month,
-      period.date,
-    ],
+    queryKey: ["reports", "salary", period.mode, period.year, period.month, period.date],
     queryFn: async ({ signal }): Promise<SalaryCollection> => {
       const months =
         period.mode === "year"
           ? Array.from({ length: 12 }, (_, index) => index + 1)
-          : [
-              period.mode === "day"
-                ? Number(period.date.slice(5, 7))
-                : period.month + 1,
-            ];
+          : [period.mode === "day" ? Number(period.date.slice(5, 7)) : period.month + 1];
 
       const reports = await Promise.all(
         months.map((month) =>
-          getJson<SalaryReport>(
-            `/api/reports/salary?year=${period.year}&month=${month}`,
-            signal,
-          ),
+          getJson<SalaryReport>(`/api/reports/salary?year=${period.year}&month=${month}`, signal),
         ),
       );
 
@@ -661,13 +624,9 @@ export function ReportsModule() {
     retry: false,
   });
 
-  const attendanceCounts = normalizeStatusCounts(
-    attendanceQuery.data?.statusCounts,
-  );
+  const attendanceCounts = normalizeStatusCounts(attendanceQuery.data?.statusCounts);
 
-  const expenseCategoryRows = Object.entries(
-    expenseBreakdownQuery.data?.categoryBreakdown ?? {},
-  )
+  const expenseCategoryRows = Object.entries(expenseBreakdownQuery.data?.categoryBreakdown ?? {})
     .map(([category, amount]) => [category, asNumber(amount)] as [string, number])
     .sort((a, b) => b[1] - a[1]);
 
@@ -691,21 +650,17 @@ export function ReportsModule() {
       <PageHeader title="Reports" />
 
       <div className="page-content space-y-3 pt-3">
-        <ReportPeriodControls
-          period={period}
-          today={today}
-          onChange={setPeriod}
-        />
+        <ReportPeriodControls period={period} today={today} onChange={setPeriod} />
 
         <p className="text-[11px] text-muted-foreground">
-          Report figures are loaded from the authenticated backend APIs. The
-          selected end date is included in each date-range report.
+          Report figures are loaded from the authenticated backend APIs. The selected end date is
+          included in each date-range report.
         </p>
 
         {futurePeriod && (
           <p className="text-[11px] text-muted-foreground" role="status">
-            This is a future period. Completed collections, expenses and
-            attendance may not yet exist.
+            This is a future period. Completed collections, expenses and attendance may not yet
+            exist.
           </p>
         )}
 
@@ -739,10 +694,10 @@ export function ReportsModule() {
               <>
                 <Stats
                   items={[
-                    ["Present", displayNumber(attendanceCounts.PRESENT), "income"],
-                    ["Absent", displayNumber(attendanceCounts.ABSENT), "pending"],
-                    ["Leave", displayNumber(attendanceCounts.LEAVE), "expense"],
-                    ["Late", displayNumber(attendanceCounts.LATE), "activity"],
+                    ["Present", displayNumber(attendanceCounts["PRESENT"]), "income"],
+                    ["Absent", displayNumber(attendanceCounts["ABSENT"]), "pending"],
+                    ["Leave", displayNumber(attendanceCounts["LEAVE"]), "expense"],
+                    ["Late", displayNumber(attendanceCounts["LATE"]), "activity"],
                   ]}
                 />
                 <p className="text-[11px] text-muted-foreground">
@@ -766,21 +721,42 @@ export function ReportsModule() {
                   <>
                     <Stats
                       items={[
-                        ["Admissions", displayNumber(admissionsQuery.data?.admissionCount), "primary"],
-                        ["Classes", String(Object.keys(admissionsQuery.data?.classCounts ?? {}).length), "activity"],
+                        [
+                          "Admissions",
+                          displayNumber(admissionsQuery.data?.admissionCount),
+                          "primary",
+                        ],
+                        [
+                          "Classes",
+                          String(Object.keys(admissionsQuery.data?.classCounts ?? {}).length),
+                          "activity",
+                        ],
                       ]}
                     />
                     <Bars
-                      rows={Object.entries(admissionsQuery.data?.classCounts ?? {})
-                        .map(([label, count]) => [label, asNumber(count)] as [string, number])}
+                      rows={Object.entries(admissionsQuery.data?.classCounts ?? {}).map(
+                        ([label, count]) => [label, asNumber(count)] as [string, number],
+                      )}
                     />
                     {(admissionsQuery.data?.students ?? []).length > 0 && (
                       <div className="max-h-48 overflow-y-auto">
                         {(admissionsQuery.data?.students ?? []).map((student, index) => (
-                          <div key={student.id ?? `${student.admissionNumber}-${index}`} className="border-t border-border py-2 first:border-0">
-                            <p className="text-xs font-semibold text-ink">{student.studentName || "Unnamed student"}</p>
+                          <div
+                            key={student.id ?? `${student.admissionNumber}-${index}`}
+                            className="border-t border-border py-2 first:border-0"
+                          >
+                            <p className="text-xs font-semibold text-ink">
+                              {student.studentName || "Unnamed student"}
+                            </p>
                             <p className="text-[11px] text-muted-foreground">
-                              {[student.admissionNumber, student.className, student.joiningDate, student.status].filter(Boolean).join(" · ")}
+                              {[
+                                student.admissionNumber,
+                                student.className,
+                                student.joiningDate,
+                                student.status,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
                             </p>
                           </div>
                         ))}
@@ -797,9 +773,20 @@ export function ReportsModule() {
                   <QueryError error={enquirySourcesQuery.error} />
                 ) : (
                   <>
-                    <Stats items={[["Enquiries", displayNumber(enquirySourcesQuery.data?.enquiryCount), "primary"]]} />
-                    <Bars rows={Object.entries(enquirySourcesQuery.data?.sourceCounts ?? {})
-                      .map(([label, count]) => [label, asNumber(count)] as [string, number])} />
+                    <Stats
+                      items={[
+                        [
+                          "Enquiries",
+                          displayNumber(enquirySourcesQuery.data?.enquiryCount),
+                          "primary",
+                        ],
+                      ]}
+                    />
+                    <Bars
+                      rows={Object.entries(enquirySourcesQuery.data?.sourceCounts ?? {}).map(
+                        ([label, count]) => [label, asNumber(count)] as [string, number],
+                      )}
+                    />
                   </>
                 )}
               </ReportCard>
@@ -811,9 +798,20 @@ export function ReportsModule() {
                   <QueryError error={enquiryStagesQuery.error} />
                 ) : (
                   <>
-                    <Stats items={[["Enquiries", displayNumber(enquiryStagesQuery.data?.enquiryCount), "primary"]]} />
-                    <Bars rows={Object.entries(enquiryStagesQuery.data?.stageCounts ?? {})
-                      .map(([label, count]) => [label, asNumber(count)] as [string, number])} />
+                    <Stats
+                      items={[
+                        [
+                          "Enquiries",
+                          displayNumber(enquiryStagesQuery.data?.enquiryCount),
+                          "primary",
+                        ],
+                      ]}
+                    />
+                    <Bars
+                      rows={Object.entries(enquiryStagesQuery.data?.stageCounts ?? {}).map(
+                        ([label, count]) => [label, asNumber(count)] as [string, number],
+                      )}
+                    />
                   </>
                 )}
               </ReportCard>
@@ -825,16 +823,31 @@ export function ReportsModule() {
                   <QueryError error={followUpsQuery.error} />
                 ) : (
                   <>
-                    <Stats items={[["Pending follow-ups", displayNumber(followUpsQuery.data?.pendingFollowUpCount), "pending"]]} />
+                    <Stats
+                      items={[
+                        [
+                          "Pending follow-ups",
+                          displayNumber(followUpsQuery.data?.pendingFollowUpCount),
+                          "pending",
+                        ],
+                      ]}
+                    />
                     {(followUpsQuery.data?.followUps ?? []).length === 0 ? (
                       <Empty />
                     ) : (
                       <div className="max-h-64 overflow-y-auto">
                         {(followUpsQuery.data?.followUps ?? []).map((item, index) => (
-                          <div key={item.id ?? index} className="border-t border-border py-2 first:border-0">
-                            <p className="text-xs font-semibold text-ink">{item.child || "Unnamed enquiry"}</p>
+                          <div
+                            key={item.id ?? index}
+                            className="border-t border-border py-2 first:border-0"
+                          >
+                            <p className="text-xs font-semibold text-ink">
+                              {item.child || "Unnamed enquiry"}
+                            </p>
                             <p className="text-[11px] text-muted-foreground">
-                              {[item.parent, item.phone, item.stage, item.nextFollowUp].filter(Boolean).join(" · ")}
+                              {[item.parent, item.phone, item.stage, item.nextFollowUp]
+                                .filter(Boolean)
+                                .join(" · ")}
                             </p>
                           </div>
                         ))}
@@ -845,12 +858,32 @@ export function ReportsModule() {
               </ReportCard>
 
               <ReportCard title={`Follow-up activity history · ${periodLabel(period)}`}>
-                {followUpsQuery.isPending ? <Loading /> : followUpsQuery.isError ? <QueryError error={followUpsQuery.error} /> : (followUpsQuery.data?.history ?? []).length === 0 ? <Empty /> : (
+                {followUpsQuery.isPending ? (
+                  <Loading />
+                ) : followUpsQuery.isError ? (
+                  <QueryError error={followUpsQuery.error} />
+                ) : (followUpsQuery.data?.history ?? []).length === 0 ? (
+                  <Empty />
+                ) : (
                   <div className="max-h-64 overflow-y-auto">
                     {(followUpsQuery.data?.history ?? []).map((item, index) => (
-                      <div key={item.id ?? index} className="border-t border-border py-2 first:border-0">
-                        <p className="text-xs font-semibold text-ink">{item.eventType || "FOLLOW-UP"} · {item.childName || "Enquiry"}</p>
-                        <p className="text-[11px] text-muted-foreground">{[item.eventAt?.replace("T", " "), item.scheduledDate, item.parentName, item.stage].filter(Boolean).join(" · ")}</p>
+                      <div
+                        key={item.id ?? index}
+                        className="border-t border-border py-2 first:border-0"
+                      >
+                        <p className="text-xs font-semibold text-ink">
+                          {item.eventType || "FOLLOW-UP"} · {item.childName || "Enquiry"}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          {[
+                            item.eventAt?.replace("T", " "),
+                            item.scheduledDate,
+                            item.parentName,
+                            item.stage,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
                       </div>
                     ))}
                   </div>
@@ -862,19 +895,97 @@ export function ReportsModule() {
           {canViewFinancialReports && (
             <>
               <ReportCard title={`Daycare revenue · ${periodLabel(period)}`}>
-                {daycarePaymentsQuery.isPending ? <Loading /> : daycarePaymentsQuery.isError ? <QueryError error={daycarePaymentsQuery.error} /> : (
+                {daycarePaymentsQuery.isPending ? (
+                  <Loading />
+                ) : daycarePaymentsQuery.isError ? (
+                  <QueryError error={daycarePaymentsQuery.error} />
+                ) : (
                   <>
-                    <Stats items={[["Collected", displayMoney(daycarePaymentsQuery.data?.totalCollection), "income"], ["Payments", displayNumber(daycarePaymentsQuery.data?.paymentCount), "primary"]]} />
-                    {(daycarePaymentsQuery.data?.payments ?? []).length === 0 ? <Empty /> : <div className="max-h-64 overflow-y-auto">{(daycarePaymentsQuery.data?.payments ?? []).map((payment, index) => <RecordLine key={payment.id ?? index} title={payment.description || `Student #${payment.studentId ?? "—"}`} subtitle={[payment.paymentDate?.replace("T", " "), payment.paymentMethod, payment.receiptNumber ? `Receipt ${payment.receiptNumber}` : null].filter(Boolean).join(" · ")} amount={payment.amount} />)}</div>}
+                    <Stats
+                      items={[
+                        [
+                          "Collected",
+                          displayMoney(daycarePaymentsQuery.data?.totalCollection),
+                          "income",
+                        ],
+                        [
+                          "Payments",
+                          displayNumber(daycarePaymentsQuery.data?.paymentCount),
+                          "primary",
+                        ],
+                      ]}
+                    />
+                    {(daycarePaymentsQuery.data?.payments ?? []).length === 0 ? (
+                      <Empty />
+                    ) : (
+                      <div className="max-h-64 overflow-y-auto">
+                        {(daycarePaymentsQuery.data?.payments ?? []).map((payment, index) => (
+                          <RecordLine
+                            key={payment.id ?? index}
+                            title={payment.description || `Student #${payment.studentId ?? "—"}`}
+                            subtitle={[
+                              payment.paymentDate?.replace("T", " "),
+                              payment.paymentMethod,
+                              payment.receiptNumber ? `Receipt ${payment.receiptNumber}` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                            amount={payment.amount}
+                          />
+                        ))}
+                      </div>
+                    )}
                   </>
                 )}
               </ReportCard>
 
               <ReportCard title={`Extra-curricular revenue sharing · ${periodLabel(period)}`}>
-                {activityPaymentsQuery.isPending ? <Loading /> : activityPaymentsQuery.isError ? <QueryError error={activityPaymentsQuery.error} /> : (
+                {activityPaymentsQuery.isPending ? (
+                  <Loading />
+                ) : activityPaymentsQuery.isError ? (
+                  <QueryError error={activityPaymentsQuery.error} />
+                ) : (
                   <>
-                    <Stats items={[["Collected", displayMoney(activityPaymentsQuery.data?.totalCollection), "primary"], ["School share", displayMoney(activityPaymentsQuery.data?.schoolShareTotal), "income"], ["Provider share", displayMoney(activityPaymentsQuery.data?.providerShareTotal), "activity"]]} />
-                    {(activityPaymentsQuery.data?.payments ?? []).length === 0 ? <Empty /> : <div className="max-h-64 overflow-y-auto">{(activityPaymentsQuery.data?.payments ?? []).map((payment, index) => <RecordLine key={payment.id ?? index} title={payment.description || `Student #${payment.studentId ?? "—"}`} subtitle={[payment.paymentDate?.replace("T", " "), payment.paymentMethod, `School ${displayMoney(payment.schoolShareAmount)}`, `Provider ${displayMoney(payment.providerShareAmount)}`].filter(Boolean).join(" · ")} amount={payment.amount} />)}</div>}
+                    <Stats
+                      items={[
+                        [
+                          "Collected",
+                          displayMoney(activityPaymentsQuery.data?.totalCollection),
+                          "primary",
+                        ],
+                        [
+                          "School share",
+                          displayMoney(activityPaymentsQuery.data?.schoolShareTotal),
+                          "income",
+                        ],
+                        [
+                          "Provider share",
+                          displayMoney(activityPaymentsQuery.data?.providerShareTotal),
+                          "activity",
+                        ],
+                      ]}
+                    />
+                    {(activityPaymentsQuery.data?.payments ?? []).length === 0 ? (
+                      <Empty />
+                    ) : (
+                      <div className="max-h-64 overflow-y-auto">
+                        {(activityPaymentsQuery.data?.payments ?? []).map((payment, index) => (
+                          <RecordLine
+                            key={payment.id ?? index}
+                            title={payment.description || `Student #${payment.studentId ?? "—"}`}
+                            subtitle={[
+                              payment.paymentDate?.replace("T", " "),
+                              payment.paymentMethod,
+                              `School ${displayMoney(payment.schoolShareAmount)}`,
+                              `Provider ${displayMoney(payment.providerShareAmount)}`,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                            amount={payment.amount}
+                          />
+                        ))}
+                      </div>
+                    )}
                   </>
                 )}
               </ReportCard>
@@ -904,24 +1015,20 @@ export function ReportsModule() {
                       <Empty />
                     ) : (
                       <div className="max-h-64 overflow-y-auto">
-                        {(feeCollectionQuery.data?.payments ?? []).map(
-                          (payment, index) => (
-                            <RecordLine
-                              key={payment.id ?? `${payment.paymentDate}-${index}`}
-                              title={`Student #${payment.studentId ?? "—"}`}
-                              subtitle={[
-                                payment.paymentDate?.replace("T", " ") ?? "Date unavailable",
-                                payment.paymentMethod ?? "Method unavailable",
-                                payment.receiptNumber
-                                  ? `Receipt ${payment.receiptNumber}`
-                                  : null,
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                              amount={payment.amount}
-                            />
-                          ),
-                        )}
+                        {(feeCollectionQuery.data?.payments ?? []).map((payment, index) => (
+                          <RecordLine
+                            key={payment.id ?? `${payment.paymentDate}-${index}`}
+                            title={`Student #${payment.studentId ?? "—"}`}
+                            subtitle={[
+                              payment.paymentDate?.replace("T", " ") ?? "Date unavailable",
+                              payment.paymentMethod ?? "Method unavailable",
+                              payment.receiptNumber ? `Receipt ${payment.receiptNumber}` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                            amount={payment.amount}
+                          />
+                        ))}
                       </div>
                     )}
                   </>
@@ -957,13 +1064,15 @@ export function ReportsModule() {
                           <RecordLine
                             key={fee.id ?? `${fee.studentId}-${index}`}
                             title={`Student #${fee.studentId ?? "—"} · ${fee.feeType ?? "Fee"}`}
-                            subtitle={[
-                              fee.termOrMonth,
-                              fee.dueDate ? `Due ${fee.dueDate}` : null,
-                              fee.status,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ") || "Outstanding balance"}
+                            subtitle={
+                              [
+                                fee.termOrMonth,
+                                fee.dueDate ? `Due ${fee.dueDate}` : null,
+                                fee.status,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ") || "Outstanding balance"
+                            }
                             amount={
                               asNumber(fee.totalAmount) -
                               asNumber(fee.discount) -
@@ -1002,27 +1111,23 @@ export function ReportsModule() {
                       <Empty />
                     ) : (
                       <div className="max-h-64 overflow-y-auto">
-                        {(expensesQuery.data?.expenses ?? []).map(
-                          (expense, index) => (
-                            <RecordLine
-                              key={expense.id ?? `${expense.expenseDate}-${index}`}
-                              title={
-                                expense.description?.trim() ||
-                                expense.category?.trim() ||
-                                "Expense"
-                              }
-                              subtitle={[
-                                expense.expenseDate,
-                                expense.category,
-                                expense.vendor,
-                                expense.paymentMethod,
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                              amount={expense.amount}
-                            />
-                          ),
-                        )}
+                        {(expensesQuery.data?.expenses ?? []).map((expense, index) => (
+                          <RecordLine
+                            key={expense.id ?? `${expense.expenseDate}-${index}`}
+                            title={
+                              expense.description?.trim() || expense.category?.trim() || "Expense"
+                            }
+                            subtitle={[
+                              expense.expenseDate,
+                              expense.category,
+                              expense.vendor,
+                              expense.paymentMethod,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                            amount={expense.amount}
+                          />
+                        ))}
                       </div>
                     )}
                   </>
@@ -1043,11 +1148,7 @@ export function ReportsModule() {
                           displayMoney(expenseBreakdownQuery.data?.totalExpenses),
                           "expense",
                         ],
-                        [
-                          "Categories",
-                          String(expenseCategoryRows.length),
-                          "primary",
-                        ],
+                        ["Categories", String(expenseCategoryRows.length), "primary"],
                       ]}
                     />
                     <Bars rows={expenseCategoryRows} money tone="expense" />
@@ -1064,11 +1165,7 @@ export function ReportsModule() {
                   <>
                     <Stats
                       items={[
-                        [
-                          "Net payable",
-                          displayMoney(salaryQuery.data?.totalNetSalary),
-                          "primary",
-                        ],
+                        ["Net payable", displayMoney(salaryQuery.data?.totalNetSalary), "primary"],
                         ["Paid", displayMoney(paidSalary), "income"],
                         ["Pending", displayMoney(pendingSalary), "pending"],
                       ]}
@@ -1077,25 +1174,21 @@ export function ReportsModule() {
                       <Empty />
                     ) : (
                       <div className="max-h-64 overflow-y-auto">
-                        {(salaryQuery.data?.records ?? []).map(
-                          (salary, index) => (
-                            <RecordLine
-                              key={salary.id ?? `${salary.staffId}-${index}`}
-                              title={`Staff #${salary.staffId ?? "—"}`}
-                              subtitle={[
-                                salary.month,
-                                salary.year,
-                                salary.paymentStatus,
-                                salary.paymentDate
-                                  ? `Paid ${salary.paymentDate}`
-                                  : null,
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                              amount={salary.netSalary}
-                            />
-                          ),
-                        )}
+                        {(salaryQuery.data?.records ?? []).map((salary, index) => (
+                          <RecordLine
+                            key={salary.id ?? `${salary.staffId}-${index}`}
+                            title={`Staff #${salary.staffId ?? "—"}`}
+                            subtitle={[
+                              salary.month,
+                              salary.year,
+                              salary.paymentStatus,
+                              salary.paymentDate ? `Paid ${salary.paymentDate}` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                            amount={salary.netSalary}
+                          />
+                        ))}
                       </div>
                     )}
                   </>
@@ -1104,7 +1197,6 @@ export function ReportsModule() {
             </>
           )}
         </div>
-
       </div>
     </>
   );

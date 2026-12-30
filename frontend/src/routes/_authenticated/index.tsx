@@ -1,9 +1,4 @@
-
-import {
-  createFileRoute,
-  useLocation,
-  useNavigate,
-} from "@tanstack/react-router";
+import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
 
 import {
   CountBadge,
@@ -17,12 +12,7 @@ import {
   type DashLink,
 } from "@/components/dashboard/Dashboard";
 
-import {
-  AppShell,
-  ModulePlaceholder,
-  modules,
-  type ModuleId,
-} from "@/components/shell/AppShell";
+import { AppShell, ModulePlaceholder, modules, type ModuleId } from "@/components/shell/AppShell";
 
 import { StudentsModule } from "@/components/students/Students";
 import { AdmissionsModule } from "@/components/admissions/Admissions";
@@ -59,8 +49,7 @@ export const Route = createFileRoute("/_authenticated/")({
       },
       {
         property: "og:description",
-        content:
-          "Fees, attendance, admissions and follow-ups at a glance.",
+        content: "Fees, attendance, admissions and follow-ups at a glance.",
       },
       {
         property: "og:type",
@@ -79,15 +68,8 @@ export const Route = createFileRoute("/_authenticated/")({
     m?: string;
     tab?: string;
   } => ({
-    m:
-      typeof search["m"] === "string"
-        ? search["m"]
-        : undefined,
-
-    tab:
-      typeof search["tab"] === "string"
-        ? search["tab"]
-        : undefined,
+    ...(typeof search["m"] === "string" ? { m: search["m"] } : {}),
+    ...(typeof search["tab"] === "string" ? { tab: search["tab"] } : {}),
   }),
 
   component: Index,
@@ -165,9 +147,7 @@ const summary: {
   },
 ];
 
-const moduleIds = modules.map(
-  (module) => module.id as string,
-);
+const moduleIds = modules.map((module) => module.id as string);
 
 // --------------------------------------------------
 // MAIN ROUTE
@@ -181,21 +161,11 @@ function Index() {
 // CRM SCREEN
 // --------------------------------------------------
 
-export function CrmScreen({
-  m,
-  tab,
-}: {
-  m?: string;
-  tab?: string;
-}) {
+export function CrmScreen({ m, tab }: { m?: string; tab?: string }) {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const active = (
-    m && moduleIds.includes(m)
-      ? m
-      : "dashboard"
-  ) as ModuleId;
+  const active = (m && moduleIds.includes(m) ? m : "dashboard") as ModuleId;
 
   const demo = location.pathname === "/demo";
 
@@ -205,15 +175,10 @@ export function CrmScreen({
       onSelect={(id) =>
         navigate({
           to: demo ? "/demo" : "/",
-          search:
-            id === "dashboard"
-              ? {}
-              : { m: id },
+          search: id === "dashboard" ? {} : { m: id },
         })
       }
-      render={(id) =>
-        renderModule(id, tab, demo)
-      }
+      render={(id) => renderModule(id, tab, demo)}
     />
   );
 }
@@ -222,11 +187,7 @@ export function CrmScreen({
 // MODULE RENDERER
 // --------------------------------------------------
 
-function renderModule(
-  id: ModuleId,
-  tab?: string,
-  demo = false,
-) {
+function renderModule(id: ModuleId, tab?: string, demo = false) {
   if (id === "dashboard") {
     return <DashboardView demo={demo} />;
   }
@@ -240,21 +201,11 @@ function renderModule(
   }
 
   if (id === "fees") {
-    return (
-      <FeesModule
-        key={tab}
-        initialTab={tab}
-      />
-    );
+    return <FeesModule key={tab} initialTab={tab} />;
   }
 
   if (id === "admissions") {
-    return (
-      <AdmissionsModule
-        key={tab}
-        initialTab={tab}
-      />
-    );
+    return <AdmissionsModule key={tab} initialTab={tab} />;
   }
 
   if (id === "expenses") {
@@ -284,26 +235,16 @@ function renderModule(
 // FORMAT HELPERS
 // --------------------------------------------------
 
-function formatCount(
-  value: number | null | undefined,
-): string {
-  if (
-    value == null ||
-    !Number.isFinite(value)
-  ) {
+function formatCount(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) {
     return "—";
   }
 
   return value.toLocaleString("en-IN");
 }
 
-function formatMoney(
-  value: number | null | undefined,
-): string {
-  if (
-    value == null ||
-    !Number.isFinite(value)
-  ) {
+function formatMoney(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) {
     return "—";
   }
 
@@ -316,9 +257,7 @@ function formatMoney(
 }
 
 function formatMonth(today: string): string {
-  const date = new Date(
-    `${today}T00:00:00`,
-  );
+  const date = new Date(`${today}T00:00:00`);
 
   if (Number.isNaN(date.getTime())) {
     return "Current month";
@@ -331,9 +270,7 @@ function formatMonth(today: string): string {
 }
 
 function formatEventDate(dateValue: string): string {
-  const date = new Date(
-    `${dateValue}T00:00:00`,
-  );
+  const date = new Date(`${dateValue}T00:00:00`);
 
   if (Number.isNaN(date.getTime())) {
     return dateValue;
@@ -350,47 +287,30 @@ function formatEventDate(dateValue: string): string {
 // DASHBOARD VIEW
 // --------------------------------------------------
 
-function DashboardView({
-  demo = false,
-}: {
-  demo?: boolean;
-}) {
+function DashboardView({ demo = false }: { demo?: boolean }) {
   // IMPORTANT:
   // Enable the hook in both modes.
   // The hook itself separates demo and live queries.
 
-  const {
-    students,
-    events,
-    moduleSummary,
-    demoStudents,
-    demoSummary,
-    today,
-    available,
-  } = useDashboard(true, demo);
+  const { students, events, moduleSummary, demoStudents, demoSummary, today, available } =
+    useDashboard(true, demo);
 
   // --------------------------------------------------
   // STUDENT DATA
   // --------------------------------------------------
 
-  const studentQuery = demo
-    ? demoStudents
-    : students;
+  const studentQuery = demo ? demoStudents : students;
 
-  const studentCount =
-    studentQuery.data ?? null;
+  const studentCount = studentQuery.data ?? null;
 
-  const studentValue =
-    formatCount(studentCount);
+  const studentValue = formatCount(studentCount);
 
   // --------------------------------------------------
   // UPCOMING EVENTS
   // --------------------------------------------------
 
   const upcomingEvents: CalendarEvent[] =
-    !demo && available && !events.isError
-      ? events.data ?? []
-      : [];
+    !demo && available && !events.isError ? (events.data ?? []) : [];
 
   // --------------------------------------------------
   // SUMMARY DATA
@@ -411,64 +331,38 @@ function DashboardView({
   const values: Record<string, string> = {
     "Total students": studentValue,
 
-    "New enquiries": formatCount(
-      saved?.newEnquiries,
-    ),
+    "New enquiries": formatCount(saved?.newEnquiries),
 
-    Admissions: formatCount(
-      saved?.admissions,
-    ),
+    Admissions: formatCount(saved?.admissions),
 
-    "Fees collected": formatMoney(
-      saved?.finance?.feesCollected,
-    ),
+    "Fees collected": formatMoney(saved?.finance?.feesCollected),
 
-    "Pending fees": formatMoney(
-      saved?.finance?.pendingFees,
-    ),
+    "Pending fees": formatMoney(saved?.finance?.pendingFees),
 
-    "Daycare collection": formatMoney(
-      saved?.daycareCollected,
-    ),
+    "Daycare collection": formatMoney(saved?.daycareCollected),
 
-    "Extra-curricular": formatMoney(
-      saved?.finance?.extraCollected,
-    ),
+    "Extra-curricular": formatMoney(saved?.finance?.extraCollected),
 
-    Expenses: formatMoney(
-      saved?.monthExpenses,
-    ),
+    Expenses: formatMoney(saved?.monthExpenses),
 
-    "Net income": formatMoney(
-      saved?.finance?.netIncome,
-    ),
+    "Net income": formatMoney(saved?.finance?.netIncome),
 
-    "Today's attendance": formatCount(
-      saved?.present,
-    ),
+    "Today's attendance": formatCount(saved?.present),
   };
 
   // --------------------------------------------------
   // LOADING AND ERROR STATES
   // --------------------------------------------------
 
-  const isStudentLoading =
-    studentQuery.isPending;
+  const isStudentLoading = studentQuery.isPending;
 
-  const isSummaryLoading = demo
-    ? demoSummary.isPending
-    : available && moduleSummary.isPending;
+  const isSummaryLoading = demo ? demoSummary.isPending : available && moduleSummary.isPending;
 
-  const hasStudentError =
-    studentQuery.isError;
+  const hasStudentError = studentQuery.isError;
 
-  const hasSummaryError =
-    !demo &&
-    available &&
-    moduleSummary.isError;
+  const hasSummaryError = !demo && available && moduleSummary.isError;
 
-  const hasAuthenticationError =
-    !demo && !available;
+  const hasAuthenticationError = !demo && !available;
 
   // --------------------------------------------------
   // HEADER
@@ -479,9 +373,7 @@ function DashboardView({
       <DashboardHeader
         greeting="Good morning, Admin"
         school="lexiskidsplayschool"
-        present={formatCount(
-          saved?.present,
-        )}
+        present={formatCount(saved?.present)}
         total={studentValue}
         initials="AD"
       />
@@ -493,21 +385,14 @@ function DashboardView({
       <NetIncomeCard
         to={{ m: "reports" }}
         month={monthLabel}
-        net={formatMoney(
-          saved?.finance?.monthNet,
-        )}
+        net={formatMoney(saved?.finance?.monthNet)}
         change="—"
-        income={formatMoney(
-          saved?.finance?.monthIncome,
-        )}
-        expenses={formatMoney(
-          saved?.monthExpenses,
-        )}
+        income={formatMoney(saved?.finance?.monthIncome)}
+        expenses={formatMoney(saved?.monthExpenses)}
         trend={[]}
       />
 
       <main className="page-content space-y-3 pt-3">
-
         {/* ----------------------------------------
             API STATUS
         ----------------------------------------- */}
@@ -517,8 +402,7 @@ function DashboardView({
             role="alert"
             className="rounded-xl border border-pending/30 bg-pending-soft p-3 text-sm text-pending"
           >
-            Authentication unavailable. Please log
-            in again to load dashboard data.
+            Authentication unavailable. Please log in again to load dashboard data.
           </div>
         )}
 
@@ -527,26 +411,18 @@ function DashboardView({
             role="alert"
             className="rounded-xl border border-expense/30 bg-expense-soft p-3 text-sm text-expense"
           >
-            Unable to load some dashboard data.
-            Please check your server connection
-            and try again.
+            Unable to load some dashboard data. Please check your server connection and try again.
           </div>
         )}
 
         {isStudentLoading && (
-          <p
-            role="status"
-            className="px-1 text-xs text-muted-foreground"
-          >
+          <p role="status" className="px-1 text-xs text-muted-foreground">
             Loading student information...
           </p>
         )}
 
         {isSummaryLoading && (
-          <p
-            role="status"
-            className="px-1 text-xs text-muted-foreground"
-          >
+          <p role="status" className="px-1 text-xs text-muted-foreground">
             Loading dashboard summary...
           </p>
         )}
@@ -557,14 +433,7 @@ function DashboardView({
 
         <div className="stats-grid gap-3">
           {summary.map((item) => (
-            <SummaryCard
-              key={item.label}
-              {...item}
-              value={
-                values[item.label] ??
-                item.value
-              }
-            />
+            <SummaryCard key={item.label} {...item} value={values[item.label] ?? item.value} />
           ))}
         </div>
 
@@ -574,16 +443,8 @@ function DashboardView({
 
         <DashboardSection>
           <div className="record-grid gap-2.5">
-
             <ListRow
-              leading={
-                <CountBadge
-                  value={formatCount(
-                    saved?.followUps,
-                  )}
-                  tone="pending"
-                />
-              }
+              leading={<CountBadge value={formatCount(saved?.followUps)} tone="pending" />}
               to={{
                 m: "admissions",
                 tab: "Follow-ups",
@@ -604,12 +465,7 @@ function DashboardView({
 
             {upcomingEvents.length === 0 && (
               <ListRow
-                leading={
-                  <CountBadge
-                    value="—"
-                    tone="primary"
-                  />
-                }
+                leading={<CountBadge value="—" tone="primary" />}
                 to={{ m: "calendar" }}
                 title="Upcoming events"
                 subtitle={
@@ -636,29 +492,20 @@ function DashboardView({
                 leading={
                   <DateBadge
                     day={event.start_date.slice(8, 10)}
-                    month={new Date(
-                      `${event.start_date}T00:00:00`,
-                    )
-                      .toLocaleDateString(
-                        "en-GB",
-                        {
-                          month: "short",
-                        },
-                      )
+                    month={new Date(`${event.start_date}T00:00:00`)
+                      .toLocaleDateString("en-GB", {
+                        month: "short",
+                      })
                       .toUpperCase()}
                   />
                 }
                 to={{ m: "calendar" }}
                 title={event.title}
-                subtitle={`Event · ${formatEventDate(
-                  event.start_date,
-                )}`}
+                subtitle={`Event · ${formatEventDate(event.start_date)}`}
               />
             ))}
-
           </div>
         </DashboardSection>
-
       </main>
     </>
   );

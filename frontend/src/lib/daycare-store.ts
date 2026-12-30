@@ -108,7 +108,6 @@ type DaycareSettingsApi = {
   chargeAbsent: boolean;
 };
 
-
 export function useCareData() {
   const [data, setData] = useState<CareData>(() => ({
     settings: unconfiguredSettings(),
@@ -124,9 +123,7 @@ export function useCareData() {
     const response = await apiFetch("/api/daycare/attendance");
     const body = await response.json().catch(() => []);
     if (!response.ok) {
-      throw new Error(
-        body?.message || `Unable to load daycare attendance (${response.status}).`,
-      );
+      throw new Error(body?.message || `Unable to load daycare attendance (${response.status}).`);
     }
     if (!Array.isArray(body)) {
       throw new Error("Invalid daycare attendance response from server.");
@@ -189,14 +186,18 @@ export function useCareData() {
         setVisitsReady(true);
       } catch (error) {
         if (!active) return;
-        setVisitsError(error instanceof Error ? error.message : "Unable to load daycare attendance.");
+        setVisitsError(
+          error instanceof Error ? error.message : "Unable to load daycare attendance.",
+        );
         setVisitsReady(true);
       }
     };
 
     void syncSettings();
     void syncVisits();
-    const refresh = () => { void syncVisits(); };
+    const refresh = () => {
+      void syncVisits();
+    };
     window.addEventListener("focus", refresh);
     window.addEventListener("playschool-daycare-updated", refresh);
 
@@ -221,7 +222,9 @@ export function useCareData() {
           });
           if (!response.ok) {
             const body = await response.json().catch(() => ({}));
-            throw new Error(body.message || `Unable to delete daycare attendance (${response.status}).`);
+            throw new Error(
+              body.message || `Unable to delete daycare attendance (${response.status}).`,
+            );
           }
         }
       }
@@ -240,7 +243,9 @@ export function useCareData() {
         );
         const body = await response.json().catch(() => ({}));
         if (!response.ok) {
-          throw new Error(body.message || `Unable to save daycare attendance (${response.status}).`);
+          throw new Error(
+            body.message || `Unable to save daycare attendance (${response.status}).`,
+          );
         }
       }
 
@@ -276,7 +281,8 @@ export function useCareData() {
       }),
     });
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.message || `Unable to save daycare rates (${response.status}).`);
+    if (!response.ok)
+      throw new Error(body.message || `Unable to save daycare rates (${response.status}).`);
     setData((current) => ({ ...current, settings }));
     setSettingsConfigured(true);
     setSettingsReady(true);
@@ -285,8 +291,14 @@ export function useCareData() {
   };
 
   return {
-    data, update, settingsReady, settingsConfigured, settingsError, saveSettings,
-    visitsReady, visitsError,
+    data,
+    update,
+    settingsReady,
+    settingsConfigured,
+    settingsError,
+    saveSettings,
+    visitsReady,
+    visitsError,
   };
 }
 

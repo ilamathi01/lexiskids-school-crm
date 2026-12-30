@@ -10,7 +10,6 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -19,7 +18,6 @@ import com.schoolcrm.service.StaffAttendanceService.Mark;
 import com.schoolcrm.service.StaffAttendanceService.Register;
 
 @RestController
-@RequestMapping("/api/staff-attendance")
 public class StaffAttendanceController {
 
     private final StaffAttendanceService attendanceService;
@@ -29,8 +27,8 @@ public class StaffAttendanceController {
         this.attendanceService = attendanceService;
     }
 
-    @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'OFFICE')")
+    @GetMapping({"/api/staff/attendance-register", "/api/staff-attendance"})
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<Mark>> getAttendance(
             @RequestParam
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
@@ -41,8 +39,8 @@ public class StaffAttendanceController {
         );
     }
 
-    @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'OFFICE')")
+    @PostMapping({"/api/staff/attendance-register", "/api/staff-attendance"})
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> saveAttendance(
             @RequestBody Register register) {
 
@@ -51,7 +49,7 @@ public class StaffAttendanceController {
         return ResponseEntity.noContent().build();
     }
 
-    @DeleteMapping
+    @DeleteMapping({"/api/staff/attendance-register", "/api/staff-attendance"})
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> deleteAttendance(
             @RequestParam Long staffId,

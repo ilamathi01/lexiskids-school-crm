@@ -1,4 +1,3 @@
-
 import type { ReactNode } from "react";
 
 import { ChevronRight, LogOut } from "lucide-react";
@@ -24,21 +23,14 @@ export type DashLink = {
   tab?: string | undefined;
 };
 
-export type Tone =
-  | "income"
-  | "pending"
-  | "daycare"
-  | "activity"
-  | "primary"
-  | "expense";
+export type Tone = "income" | "pending" | "daycare" | "activity" | "primary" | "expense";
 
 // STYLES
 
 const focusCls =
   "block cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
 
-const clickCls =
-  `transition-[box-shadow,border-color,background-color] duration-200 hover:border-primary/40 hover:bg-primary-soft/30 hover:shadow-lg ${focusCls}`;
+const clickCls = `transition-[box-shadow,border-color,background-color] duration-200 hover:border-primary/40 hover:bg-primary-soft/30 hover:shadow-lg ${focusCls}`;
 
 const clickClsInstant = focusCls;
 
@@ -119,13 +111,9 @@ export function DashboardHeader({
     <header className="dashboard-header bg-header md:rounded-[16px] rounded-b-[16px] pb-[64px] pt-8 text-primary-foreground">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-medium text-header-sub">
-            {greeting}
-          </p>
+          <p className="text-xs font-medium text-header-sub">{greeting}</p>
 
-          <h1 className="mt-1 text-[21px] font-bold leading-tight">
-            {school}
-          </h1>
+          <h1 className="mt-1 text-[21px] font-bold leading-tight">{school}</h1>
 
           <span className="mt-2 inline-flex h-[22px] items-center rounded-full bg-primary-foreground/20 px-3 text-[10.5px] font-semibold">
             Today {present} / {total} present
@@ -144,9 +132,7 @@ export function DashboardHeader({
           </DropdownMenuTrigger>
 
           <DropdownMenuContent align="end">
-            <DropdownMenuLabel>
-              User Profile
-            </DropdownMenuLabel>
+            <DropdownMenuLabel>User Profile</DropdownMenuLabel>
 
             <DropdownMenuSeparator />
 
@@ -186,13 +172,9 @@ export function NetIncomeCard({
 }) {
   const validTrend = trend.filter(Number.isFinite);
 
-  const max = validTrend.length
-    ? Math.max(...validTrend)
-    : 0;
+  const max = validTrend.length ? Math.max(...validTrend) : 0;
 
-  const min = validTrend.length
-    ? Math.min(...validTrend)
-    : 0;
+  const min = validTrend.length ? Math.min(...validTrend) : 0;
 
   const pts = validTrend.map((value, index) => [
     index * 26,
@@ -213,13 +195,9 @@ export function NetIncomeCard({
     >
       <div className="flex justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-[11px] font-medium text-muted-foreground">
-            Net income · {month}
-          </p>
+          <p className="text-[11px] font-medium text-muted-foreground">Net income · {month}</p>
 
-          <p className="mt-1 text-[26px] font-bold leading-tight text-ink">
-            {net}
-          </p>
+          <p className="mt-1 text-[26px] font-bold leading-tight text-ink">{net}</p>
 
           <span
             className={`mt-1.5 inline-flex h-5 items-center rounded-full px-2.5 text-[10px] font-semibold ${
@@ -230,20 +208,14 @@ export function NetIncomeCard({
                   : "bg-income-soft text-income"
             }`}
           >
-            {isUnavailable
-              ? "—"
-              : `${isNegative ? "▼" : "▲"} ${change.replace(/^[+-]/, "")}`}
+            {isUnavailable ? "—" : `${isNegative ? "▼" : "▲"} ${change.replace(/^[+-]/, "")}`}
           </span>
         </div>
 
         <div className="flex shrink-0 flex-col items-end">
-          <p className="text-[11px] font-semibold text-income">
-            Income {income}
-          </p>
+          <p className="text-[11px] font-semibold text-income">Income {income}</p>
 
-          <p className="mt-0.5 text-[11px] font-semibold text-expense">
-            Expenses {expenses}
-          </p>
+          <p className="mt-0.5 text-[11px] font-semibold text-expense">Expenses {expenses}</p>
 
           {pts.length > 0 && (
             <svg
@@ -253,9 +225,7 @@ export function NetIncomeCard({
               focusable="false"
             >
               <polyline
-                points={pts
-                  .map((point) => point.join(","))
-                  .join(" ")}
+                points={pts.map((point) => point.join(",")).join(" ")}
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="2.5"
@@ -263,12 +233,7 @@ export function NetIncomeCard({
                 strokeLinejoin="round"
               />
 
-              <circle
-                cx={last[0]}
-                cy={last[1]}
-                r="4"
-                fill="currentColor"
-              />
+              <circle cx={last[0]} cy={last[1]} r="4" fill="currentColor" />
             </svg>
           )}
         </div>
@@ -297,21 +262,15 @@ export function SummaryCard({
       className="flex min-h-[62px] items-start justify-between rounded-[14px] border border-border bg-card px-3.5 py-3 shadow-card"
     >
       <div>
-        <p className="text-[11px] font-medium text-muted-foreground">
-          {label}
-        </p>
+        <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
 
-        <p className="mt-1 text-lg font-bold text-ink">
-          {value}
-        </p>
+        <p className="mt-1 text-lg font-bold text-ink">{value}</p>
       </div>
 
       <span
         className={`grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full ${toneSoft[tone]}`}
       >
-        <span
-          className={`h-2 w-2 rounded-full ${toneSolid[tone]}`}
-        />
+        <span className={`h-2 w-2 rounded-full ${toneSolid[tone]}`} />
       </span>
     </CardLink>
   );
@@ -319,20 +278,10 @@ export function SummaryCard({
 
 // DASHBOARD SECTION
 
-export function DashboardSection({
-  title,
-  children,
-}: {
-  title?: string;
-  children: ReactNode;
-}) {
+export function DashboardSection({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <section className="space-y-2.5">
-      {title && (
-        <h2 className="px-1 text-[13px] font-bold text-ink">
-          {title}
-        </h2>
-      )}
+      {title && <h2 className="px-1 text-[13px] font-bold text-ink">{title}</h2>}
 
       {children}
     </section>
@@ -365,13 +314,9 @@ export function ListRow({
       {leading}
 
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[13px] font-bold text-ink">
-          {title}
-        </p>
+        <p className="truncate text-[13px] font-bold text-ink">{title}</p>
 
-        <p className="truncate text-[11px] text-muted-foreground">
-          {subtitle}
-        </p>
+        <p className="truncate text-[11px] text-muted-foreground">{subtitle}</p>
       </div>
 
       <ChevronRight className="h-4 w-4 text-muted-foreground" />
@@ -381,13 +326,7 @@ export function ListRow({
 
 // COUNT BADGE
 
-export function CountBadge({
-  value,
-  tone,
-}: {
-  value: number | string;
-  tone: Tone;
-}) {
+export function CountBadge({ value, tone }: { value: number | string; tone: Tone }) {
   return (
     <span
       className={`grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full text-sm font-bold ${toneSoft[tone]} ${toneText[tone]}`}
@@ -399,22 +338,12 @@ export function CountBadge({
 
 // DATE BADGE
 
-export function DateBadge({
-  day,
-  month,
-}: {
-  day: string;
-  month: string;
-}) {
+export function DateBadge({ day, month }: { day: string; month: string }) {
   return (
     <span className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-[10px] bg-primary-soft text-primary">
-      <span className="text-sm font-bold leading-none">
-        {day}
-      </span>
+      <span className="text-sm font-bold leading-none">{day}</span>
 
-      <span className="text-[8.5px] font-bold">
-        {month}
-      </span>
+      <span className="text-[8.5px] font-bold">{month}</span>
     </span>
   );
 }
