@@ -267,6 +267,7 @@ function SchoolFees() {
       setReceiptNumber("");
       await refresh();
       await queryClient.invalidateQueries({ queryKey: ["school-fee-receipts", paying.id] });
+      window.dispatchEvent(new Event("lexis-fees-updated"));
       toast.success(`Payment saved. Receipt: ${body.receiptNumber ?? receiptNumber}`);
     } catch (error) { setFormError(error instanceof Error ? error.message : "Unable to save payment."); }
     finally { setBusy(false); }
@@ -745,6 +746,7 @@ function ExtraCurricular() {
       {adding && <ActivityPaymentForm month={month} share={share} students={students} onClose={() => setAdding(false)} onSave={(payment) => {
         setMonth(payment.month);
         setAdding(false);
+        window.dispatchEvent(new Event("lexis-fees-updated"));
         void queryClient.invalidateQueries({ queryKey: ["reports", "service-payments", "EXTRA_CURRICULAR"] });
       }} />}
     </>
