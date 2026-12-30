@@ -1,6 +1,8 @@
 
 package com.schoolcrm.dto;
 
+import java.util.Objects;
+
 public class LoginResponse {
 
     private final String token;
@@ -13,9 +15,22 @@ public class LoginResponse {
             String username,
             String role
     ) {
-        this.token = token;
-        this.username = username;
-        this.role = role;
+
+        this.token = Objects.requireNonNull(
+                token,
+                "JWT token cannot be null"
+        );
+
+        this.username = Objects.requireNonNull(
+                username,
+                "Username cannot be null"
+        );
+
+        this.role = Objects.requireNonNull(
+                role,
+                "Role cannot be null"
+        );
+
         this.tokenType = "Bearer";
     }
 
