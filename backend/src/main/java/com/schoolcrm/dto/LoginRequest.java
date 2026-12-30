@@ -7,19 +7,11 @@ import jakarta.validation.constraints.Size;
 public class LoginRequest {
 
     @NotBlank(message = "Username is required")
-    @Size(
-            min = 3,
-            max = 254,
-            message = "Username must be between 3 and 254 characters"
-    )
+    @Size(max = 100, message = "Username cannot exceed 100 characters")
     private String username;
 
     @NotBlank(message = "Password is required")
-    @Size(
-            min = 1,
-            max = 128,
-            message = "Password must not exceed 128 characters"
-    )
+    @Size(max = 128, message = "Password cannot exceed 128 characters")
     private String password;
 
     public LoginRequest() {
