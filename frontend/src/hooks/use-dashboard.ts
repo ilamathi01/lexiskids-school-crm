@@ -13,20 +13,19 @@ import {
 import {
   AUTH_CHANGED_EVENT,
   getSessionOwner,
-  apiFetch,
 } from "@/lib/session";
 
 import { deviceDate } from "@/lib/calendar-events";
 
+// Local events are only relevant to demo mode.
 const EXPENSES_UPDATED_EVENT = "lexis-expenses-updated";
+
+// Dispatch this event after a successful backend mutation.
+export const BACKEND_DATA_UPDATED_EVENT =
+  "lexikids-backend-data-updated";
 
 const LIVE_REFETCH_INTERVAL = 30_000;
 const DEMO_REFETCH_INTERVAL = 30_000;
-
-const DASHBOARD_EVENTS_ENDPOINT = "/api/dashboard/events";
-
-export const BACKEND_DATA_UPDATED_EVENT =
-  "lexikids-backend-data-updated";
 
 export function useDashboard(
   enabled: boolean,
@@ -147,15 +146,6 @@ export function useDashboard(
       fetchModuleSummary(today, signal, owner!),
   });
 
-  // REFRESH ALL LIVE DASHBOARD QUERIES
-  const refreshLive = () => {
-    if (!owner) return;
-
-    void client.invalidateQueries({
-      queryKey: ["dashboard-live", owner],
-    });
-  };
-
   // DEMO MODE REFRESH
   useEffect(() => {
     if (!enabled || !demo) return;
@@ -184,9 +174,15 @@ export function useDashboard(
     };
   }, [client, enabled, demo]);
 
-  // LOCAL BACKEND UPDATE EVENT
+  // PRODUCTION BACKEND REFRESH
   useEffect(() => {
     if (!liveEnabled || !owner) return;
+
+    const refreshLive = () => {
+      void client.invalidateQueries({
+        queryKey: ["dashboard-live", owner],
+      });
+    };
 
     window.addEventListener(
       BACKEND_DATA_UPDATED_EVENT,
@@ -201,122 +197,14 @@ export function useDashboard(
     };
   }, [client, liveEnabled, owner]);
 
-  // AUTHENTICATED SSE SUBSCRIPTION
-  useEffect(() => {
-    if (!liveEnabled || !owner) return;
-
-    const controller = new AbortController();
-
-    let reader:
-      | ReadableStreamDefaultReader<Uint8Array>
-      | undefined;
-
-    const pause = () =>
-      new Promise<void>((resolve) => {
-        const timer = window.setTimeout(resolve, 3000);
-
-        controller.signal.addEventListener(
-          "abort",
-          () => {
-            window.clearTimeout(timer);
-            resolve();
-          },
-          { once: true },
-        );
-      });
-
-    const connect = async () => {
-      while (!controller.signal.aborted) {
-        try {
-          const response = await apiFetch(
-            DASHBOARD_EVENTS_ENDPOINT,
-            {
-              method: "GET",
-              headers: {
-                Accept: "text/event-stream",
-              },
-              signal: controller.signal,
-            },
-          );
-
-          if (
-            response.status === 401 ||
-            response.status === 403
-          ) {
-            return;
-          }
-
-          if (!response.ok || !response.body) {
-            throw new Error(
-              `SSE connection failed (${response.status})`,
-            );
-          }
-
-          reader = response.body.getReader();
-
-          const decoder = new TextDecoder();
-          let buffer = "";
-
-          while (!controller.signal.aborted) {
-            const { value, done } = await reader.read();
-
-            if (done) break;
-
-            buffer += decoder.decode(value, {
-              stream: true,
-            });
-
-            const blocks = buffer.split(/\r?\n\r?\n/);
-            buffer = blocks.pop() ?? "";
-
-            for (const block of blocks) {
-              const isUpdated = block
-                .split(/\r?\n/)
-                .some(
-                  (line) =>
-                    line.trim() ===
-                    "event: reports-updated",
-                );
-
-              if (isUpdated) {
-                refreshLive();
-              }
-            }
-          }
-        } catch {
-          if (controller.signal.aborted) return;
-        } finally {
-          try {
-            await reader?.cancel();
-          } catch {
-            // Reader may already be closed.
-          }
-
-          reader = undefined;
-        }
-
-        await pause();
-      }
-    };
-
-    void connect();
-
-    return () => {
-      controller.abort();
-      void reader?.cancel();
-    };
-  }, [client, liveEnabled, owner]);
-
+  // RETURN DASHBOARD QUERIES
   return {
     students,
     events,
     moduleSummary,
-
     demoStudents,
     demoSummary,
-
     today,
-
     available: liveEnabled,
   };
 }
