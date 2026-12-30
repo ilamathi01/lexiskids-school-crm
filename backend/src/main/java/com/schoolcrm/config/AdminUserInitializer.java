@@ -3,23 +3,16 @@ package com.schoolcrm.config;
 
 import com.schoolcrm.entity.AuthUser;
 import com.schoolcrm.repository.AuthUserRepository;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Locale;
-
-@Component
-public class AdminUserInitializer implements CommandLineRunner {
-
-    private static final Logger logger =
-            LoggerFactory.getLogger(AdminUserInitializer.class);
-
-    private static final int MIN_PASSWORD_LENGTH = 12;
+@Configuration
+public class AdminUserInitializer implements ApplicationRunner {
 
     private final AuthUserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -30,6 +23,9 @@ public class AdminUserInitializer implements CommandLineRunner {
     @Value("${app.admin.password:}")
     private String adminPassword;
 
+    @Value("${app.admin.full-name:}")
+    private String adminFullName;
+
     public AdminUserInitializer(
             AuthUserRepository userRepository,
             PasswordEncoder passwordEncoder
@@ -39,56 +35,63 @@ public class AdminUserInitializer implements CommandLineRunner {
     }
 
     @Override
-    public void run(String... args) {
+    @Transactional
+    public void run(ApplicationArguments args) {
 
-        boolean usernameConfigured = StringUtils.hasText(adminUsername);
-        boolean passwordConfigured = StringUtils.hasText(adminPassword);
+        boolean usernameProvided =
+            adminUsername != null && !adminUsername.isBlank();
 
-        if (!usernameConfigured && !passwordConfigured) {
-            logger.info(
-                    "Admin bootstrap credentials are not configured. Skipping initializer."
-            );
+        boolean passwordProvided =
+            adminPassword != null && !adminPassword.isBlank();
+
+        // Initial admin provisioning is optional after setup.
+        if (!usernameProvided && !passwordProvided) {
             return;
         }
 
-        if (!usernameConfigured || !passwordConfigured) {
+        if (!usernameProvided || !passwordProvided) {
             throw new IllegalStateException(
-                    "Both app.admin.username and app.admin.password must be configured."
+                "Both APP_ADMIN_USERNAME and APP_ADMIN_PASSWORD must be configured"
             );
         }
 
-        String normalizedEmail =
-                adminUsername.trim().toLowerCase(Locale.ROOT);
+        String normalizedUsername =
+            adminUsername.trim().toLowerCase(java.util.Locale.ROOT);
 
-        if (adminPassword.length() < MIN_PASSWORD_LENGTH) {
+        if (normalizedUsername.length() > 100) {
             throw new IllegalStateException(
-                    "Admin bootstrap password must contain at least 12 characters."
+                "Admin username cannot exceed 100 characters"
+            );
+        }
+
+        if (adminPassword.length() < 12) {
+            throw new IllegalStateException(
+                "Admin password must contain at least 12 characters"
             );
         }
 
         if (userRepository.existsByRoleAndActiveTrue("ADMIN")) {
-            logger.info(
-                    "Active administrator account already exists. Bootstrap skipped."
-            );
             return;
         }
 
-        if (userRepository.existsByUsernameIgnoreCase(normalizedEmail)) {
+        if (userRepository.existsByUsernameIgnoreCase(normalizedUsername)) {
             throw new IllegalStateException(
-                    "The configured bootstrap username already exists. "
-                    + "Administrator recovery must be performed explicitly."
+                "Configured admin username already exists. Verify its role and status."
             );
         }
 
         AuthUser admin = new AuthUser();
-        admin.setUsername(normalizedEmail);
-        admin.setFullName("System Administrator");
+
+        admin.setUsername(normalizedUsername);
         admin.setPasswordHash(passwordEncoder.encode(adminPassword));
         admin.setRole("ADMIN");
         admin.setActive(true);
+        admin.setFullName(
+            adminFullName == null || adminFullName.isBlank()
+                ? "System Administrator"
+                : adminFullName.trim()
+        );
 
         userRepository.save(admin);
-
-        logger.info("Bootstrap administrator account created successfully.");
     }
 }
