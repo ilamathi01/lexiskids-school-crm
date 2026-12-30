@@ -3,38 +3,35 @@ package com.schoolcrm.config;
 
 import java.util.Base64;
 import java.util.List;
-import java.util.Set;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 
+import com.nimbusds.jose.jwk.source.ImmutableSecret;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
+import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.jwt.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 
-import com.nimbusds.jose.JWSAlgorithm;
-import com.nimbusds.jose.jwk.JWKSet;
-import com.nimbusds.jose.jwk.KeyUse;
-import com.nimbusds.jose.jwk.OctetSequenceKey;
-import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
-import com.nimbusds.jose.jwk.source.JWKSource;
-import com.nimbusds.jose.proc.SecurityContext;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 
 @Configuration
 public class JwtConfig {
 
-    private static final String KEY_ID = "school-crm-hs256";
-
-    private static final Set<String> ALLOWED_ROLES =
-            Set.of("ADMIN", "TEACHER", "OFFICE");
+    private static final String EXPECTED_ISSUER = "school-crm";
+    private static final String EXPECTED_AUDIENCE = "school-crm-api";
 
     @Value("${app.jwt.secret}")
     private String jwtSecret;
@@ -44,92 +41,111 @@ public class JwtConfig {
 
         if (jwtSecret == null || jwtSecret.isBlank()) {
             throw new IllegalStateException(
-                    "JWT secret must be configured."
+                "JWT_SECRET must be configured"
             );
         }
 
-        final byte[] keyBytes;
+        final byte[] decodedSecret;
 
         try {
-            keyBytes = Base64.getDecoder().decode(jwtSecret);
+            decodedSecret = Base64.getDecoder().decode(jwtSecret);
         } catch (IllegalArgumentException exception) {
             throw new IllegalStateException(
-                    "JWT secret must be valid Base64.",
-                    exception
+                "JWT_SECRET must be a valid Base64-encoded value",
+                exception
             );
         }
 
-        if (keyBytes.length < 32) {
+        if (decodedSecret.length < 32) {
             throw new IllegalStateException(
-                    "JWT secret must contain at least 32 random bytes."
+                "JWT_SECRET must contain at least 32 bytes"
             );
         }
 
-        return new SecretKeySpec(keyBytes, "HmacSHA256");
-    }
-
-    @Bean
-    public JwtDecoder jwtDecoder(SecretKey jwtSecretKey) {
-
-        return NimbusJwtDecoder
-                .withSecretKey(jwtSecretKey)
-                .macAlgorithm(MacAlgorithm.HS256)
-                .build();
+        return new SecretKeySpec(decodedSecret, "HmacSHA256");
     }
 
     @Bean
     public JwtEncoder jwtEncoder(SecretKey jwtSecretKey) {
 
-        OctetSequenceKey signingKey =
-                new OctetSequenceKey.Builder(jwtSecretKey)
-                        .keyUse(KeyUse.SIGNATURE)
-                        .algorithm(JWSAlgorithm.HS256)
-                        .keyID(KEY_ID)
-                        .build();
+        return new NimbusJwtEncoder(
+            new ImmutableSecret<>(jwtSecretKey)
+        );
+    }
 
-        JWKSource<SecurityContext> jwkSource =
-                new ImmutableJWKSet<>(
-                        new JWKSet(signingKey)
-                );
+    @Bean
+    public JwtDecoder jwtDecoder(SecretKey jwtSecretKey) {
 
-        return new NimbusJwtEncoder(jwkSource);
+        NimbusJwtDecoder decoder = NimbusJwtDecoder
+            .withSecretKey(jwtSecretKey)
+            .macAlgorithm(MacAlgorithm.HS256)
+            .build();
+
+        OAuth2TokenValidator<Jwt> issuerValidator =
+            new JwtIssuerValidator(EXPECTED_ISSUER);
+
+        OAuth2TokenValidator<Jwt> audienceValidator = jwt -> {
+
+            List<String> audiences = jwt.getAudience();
+
+            if (audiences != null &&
+                audiences.contains(EXPECTED_AUDIENCE)) {
+
+                return OAuth2TokenValidatorResult.success();
+            }
+
+            OAuth2Error error = new OAuth2Error(
+                "invalid_token",
+                "Invalid JWT audience",
+                null
+            );
+
+            return OAuth2TokenValidatorResult.failure(error);
+        };
+
+        OAuth2TokenValidator<Jwt> timestampValidator =
+            new JwtTimestampValidator();
+
+        OAuth2TokenValidator<Jwt> validators = jwt -> {
+
+            OAuth2TokenValidatorResult issuerResult =
+                issuerValidator.validate(jwt);
+
+            if (issuerResult.hasErrors()) {
+                return issuerResult;
+            }
+
+            OAuth2TokenValidatorResult audienceResult =
+                audienceValidator.validate(jwt);
+
+            if (audienceResult.hasErrors()) {
+                return audienceResult;
+            }
+
+            return timestampValidator.validate(jwt);
+        };
+
+        decoder.setJwtValidator(validators);
+
+        return decoder;
     }
 
     @Bean
     public JwtAuthenticationConverter jwtAuthenticationConverter() {
 
-        JwtAuthenticationConverter converter =
-                new JwtAuthenticationConverter();
+        JwtGrantedAuthoritiesConverter authoritiesConverter =
+            new JwtGrantedAuthoritiesConverter();
 
-        converter.setJwtGrantedAuthoritiesConverter(jwt -> {
+        authoritiesConverter.setAuthoritiesClaimName("roles");
+        authoritiesConverter.setAuthorityPrefix("ROLE_");
 
-            String subject = jwt.getSubject();
+        JwtAuthenticationConverter authenticationConverter =
+            new JwtAuthenticationConverter();
 
-            if (subject == null || subject.isBlank()) {
-                return List.of();
-            }
+        authenticationConverter.setJwtGrantedAuthoritiesConverter(
+            authoritiesConverter
+        );
 
-            List<String> roles =
-                    jwt.getClaimAsStringList("roles");
-
-            if (roles == null || roles.isEmpty()) {
-                return List.of();
-            }
-
-            return roles.stream()
-                    .filter(role ->
-                            role != null
-                                    && ALLOWED_ROLES.contains(role)
-                    )
-                    .distinct()
-                    .map(role ->
-                            new SimpleGrantedAuthority(
-                                    "ROLE_" + role
-                            )
-                    )
-                    .toList();
-        });
-
-        return converter;
+        return authenticationConverter;
     }
 }
