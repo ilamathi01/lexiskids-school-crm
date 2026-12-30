@@ -9,8 +9,13 @@ import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
@@ -36,6 +41,8 @@ public class AuthService {
     private static final String ISSUER = "school-crm";
     private static final String AUDIENCE = "school-crm-api";
 
+    private static final String ADMIN_ROLE = "ADMIN";
+
     private static final Set<String> ALLOWED_ROLES =
             Set.of("ADMIN", "TEACHER", "OFFICE");
 
@@ -55,6 +62,10 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.jwtEncoder = jwtEncoder;
     }
+
+    // =====================================================
+    // LOGIN
+    // =====================================================
 
     @Transactional(readOnly = true)
     public LoginResponse login(LoginRequest request) {
@@ -125,7 +136,9 @@ public class AuthService {
                 .build();
 
         String token = jwtEncoder
-                .encode(JwtEncoderParameters.from(header, claims))
+                .encode(
+                    JwtEncoderParameters.from(header, claims)
+                )
                 .getTokenValue();
 
         logger.info("User authentication successful.");
@@ -133,13 +146,20 @@ public class AuthService {
         return new LoginResponse(
                 token,
                 user.getUsername(),
-                role);
+                role
+        );
     }
 
+    // =====================================================
+    // LIST USERS - ADMIN ONLY
+    // =====================================================
+
     @Transactional(readOnly = true)
+    @PreAuthorize("hasRole('ADMIN')")
     public List<Map<String, Object>> listUsers() {
 
-        return userRepository.findAll().stream()
+        return userRepository.findAll()
+                .stream()
                 .map(user -> Map.<String, Object>of(
                         "id", user.getId(),
                         "username", user.getUsername(),
@@ -147,14 +167,22 @@ public class AuthService {
                                 ? ""
                                 : user.getFullName(),
                         "role", user.getRole(),
-                        "active", user.isActive()))
+                        "active", user.isActive()
+                ))
                 .toList();
     }
 
+    // =====================================================
+    // UPDATE USER ROLE - ADMIN ONLY
+    // =====================================================
+
     @Transactional
-    public void updateUserRole(
+    @PreAuthorize("hasRole('ADMIN')")
+    public String updateUserRole(
             Long userId,
             String role) {
+
+        validateUserId(userId);
 
         String normalizedRole = role == null
                 ? ""
@@ -170,27 +198,143 @@ public class AuthService {
                         new IllegalArgumentException(
                                 "User not found"));
 
+        String currentUsername = getAuthenticatedUsername();
+
+        // Prevent administrator from changing their own role.
+        if (isSameUsername(user.getUsername(), currentUsername)) {
+            throw new AccessDeniedException(
+                    "You cannot change your own role");
+        }
+
+        String currentRole = user.getRole() == null
+                ? ""
+                : user.getRole().trim().toUpperCase(Locale.ROOT);
+
+        // Protect the last active administrator.
+        if (user.isActive()
+                && ADMIN_ROLE.equals(currentRole)
+                && !ADMIN_ROLE.equals(normalizedRole)) {
+
+            ensureAnotherActiveAdminExists();
+        }
+
         user.setRole(normalizedRole);
 
         userRepository.save(user);
 
-        logger.info("User role updated.");
+        logger.info("User role updated. User ID: {}", userId);
+
+        return "User role updated successfully";
     }
 
+    // =====================================================
+    // UPDATE USER STATUS - ADMIN ONLY
+    // =====================================================
+
     @Transactional
-    public void updateUserStatus(
+    @PreAuthorize("hasRole('ADMIN')")
+    public String updateUserStatus(
             Long userId,
             boolean active) {
+
+        validateUserId(userId);
 
         AuthUser user = userRepository.findById(userId)
                 .orElseThrow(() ->
                         new IllegalArgumentException(
                                 "User not found"));
 
+        String currentUsername = getAuthenticatedUsername();
+
+        // Prevent administrator from deactivating their own account.
+        if (!active
+                && isSameUsername(
+                        user.getUsername(),
+                        currentUsername)) {
+
+            throw new AccessDeniedException(
+                    "You cannot deactivate your own account");
+        }
+
+        String role = user.getRole() == null
+                ? ""
+                : user.getRole().trim().toUpperCase(Locale.ROOT);
+
+        // Protect the last active administrator.
+        if (!active
+                && user.isActive()
+                && ADMIN_ROLE.equals(role)) {
+
+            ensureAnotherActiveAdminExists();
+        }
+
         user.setActive(active);
 
         userRepository.save(user);
 
-        logger.info("User account status updated.");
+        logger.info(
+                "User account status updated. User ID: {}",
+                userId
+        );
+
+        return active
+                ? "User account activated successfully"
+                : "User account deactivated successfully";
+    }
+
+    // =====================================================
+    // SECURITY HELPERS
+    // =====================================================
+
+    private void validateUserId(Long userId) {
+
+        if (userId == null || userId <= 0) {
+            throw new IllegalArgumentException(
+                    "Invalid user ID");
+        }
+    }
+
+    private String getAuthenticatedUsername() {
+
+        Authentication authentication =
+                SecurityContextHolder
+                        .getContext()
+                        .getAuthentication();
+
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || !StringUtils.hasText(authentication.getName())) {
+
+            throw new AccessDeniedException(
+                    "Authenticated administrator required");
+        }
+
+        return authentication.getName()
+                .trim()
+                .toLowerCase(Locale.ROOT);
+    }
+
+    private boolean isSameUsername(
+            String firstUsername,
+            String secondUsername) {
+
+        if (!StringUtils.hasText(firstUsername)
+                || !StringUtils.hasText(secondUsername)) {
+            return false;
+        }
+
+        return firstUsername.trim().equalsIgnoreCase(
+                secondUsername.trim());
+    }
+
+    private void ensureAnotherActiveAdminExists() {
+
+        long activeAdminCount =
+                userRepository.countByRoleAndActiveTrue(ADMIN_ROLE);
+
+        if (activeAdminCount <= 1) {
+            throw new IllegalStateException(
+                    "Cannot remove or deactivate the last active administrator");
+        }
     }
 }
