@@ -20,4 +20,6 @@ public interface AuthUserRepository extends JpaRepository<AuthUser, Long> {
     boolean existsByUsernameIgnoreCaseAndActiveTrue(String username);
 
     boolean existsByRoleAndActiveTrue(String role);
+
+    long countByRoleAndActiveTrue(String role);
 }
