@@ -27,7 +27,10 @@ public class AuthController {
     }
 
     /**
-     * Authenticates a user and returns a JWT access token.
+     * Authenticate user and generate JWT access token.
+     *
+     * Endpoint:
+     * POST /api/auth/login
      */
     @PostMapping("/login")
     public ResponseEntity<LoginResponse> login(
@@ -39,18 +42,28 @@ public class AuthController {
     }
 
     /**
-     * Returns a generic error to avoid revealing
-     * whether a username exists.
+     * Handles invalid login credentials.
+     *
+     * Generic message prevents username enumeration.
      */
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<ErrorResponse> handleBadCredentials(
             BadCredentialsException exception) {
 
+        ErrorResponse error = new ErrorResponse(
+                "Invalid username or password"
+        );
+
         return ResponseEntity
-            .status(HttpStatus.UNAUTHORIZED)
-            .body(new ErrorResponse("Invalid username or password"));
+                .status(HttpStatus.UNAUTHORIZED)
+                .body(error);
     }
 
-    public record ErrorResponse(String message) {
+    /**
+     * Standard authentication error response.
+     */
+    public record ErrorResponse(
+            String message
+    ) {
     }
 }
