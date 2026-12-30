@@ -450,8 +450,10 @@ SQL
 
 # Write systemd EnvironmentFile values with correct escaping.
 # Export only the values needed by the writer; never print them to logs.
+# The frontend is served from DOMAIN, so allow that exact HTTPS origin.
+APP_CORS_ALLOWED_ORIGINS="https://$DOMAIN"
 export DB_PASSWORD JWT_SECRET MAIL_USERNAME MAIL_PASSWORD MAIL_FROM
-export APP_S3_BUCKET DB_NAME DB_USER REGION BACKEND_PORT
+export APP_S3_BUCKET DB_NAME DB_USER REGION BACKEND_PORT APP_CORS_ALLOWED_ORIGINS
 
 python3 - <<'PYENV'
 import os
@@ -460,6 +462,7 @@ from pathlib import Path
 keys = [
     "DB_URL", "DB_USERNAME", "DB_PASSWORD", "DDL_AUTO",
     "JWT_SECRET", "JWT_EXPIRATION_MS", "AWS_REGION", "AWS_S3_BUCKET",
+    "APP_CORS_ALLOWED_ORIGINS",
     "MAIL_HOST", "MAIL_PORT", "MAIL_USERNAME", "MAIL_PASSWORD",
     "MAIL_FROM", "PORT",
 ]
@@ -473,6 +476,7 @@ values = {
     "JWT_EXPIRATION_MS": "3600000",
     "AWS_REGION": os.environ["REGION"],
     "AWS_S3_BUCKET": os.environ["APP_S3_BUCKET"],
+    "APP_CORS_ALLOWED_ORIGINS": os.environ["APP_CORS_ALLOWED_ORIGINS"],
     "MAIL_HOST": "smtp.gmail.com",
     "MAIL_PORT": "587",
     "MAIL_USERNAME": os.environ["MAIL_USERNAME"],
