@@ -38,7 +38,7 @@ public class AuthService {
     private static final Logger logger =
             LoggerFactory.getLogger(AuthService.class);
 
-    private static final String KEY_ID = "school-crm-hs256";
+    private static final String KEY_ID = com.schoolcrm.auth.config.JwtEncoderConfig.KEY_ID;
     private static final String ISSUER = "school-crm";
     private static final String AUDIENCE = "school-crm-api";
     private static final String ADMIN_ROLE = "ADMIN";

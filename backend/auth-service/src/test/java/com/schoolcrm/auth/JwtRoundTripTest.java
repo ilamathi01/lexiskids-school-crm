@@ -45,6 +45,27 @@ class JwtRoundTripTest {
     }
 
     @Test
+    void loginStyleTokenWithKeyIdCanBeSignedAndValidated() {
+        // AuthService.login signs with a "kid" header; the encoder must find a matching key.
+        Instant now = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .issuer(JwtValidationConfig.EXPECTED_ISSUER)
+                .audience(List.of(JwtValidationConfig.EXPECTED_AUDIENCE))
+                .issuedAt(now)
+                .expiresAt(now.plusSeconds(300))
+                .subject("admin@lexiskids.com")
+                .claim("login_type", "NORMAL")
+                .claim("roles", List.of("ADMIN"))
+                .build();
+
+        String token = encoder.encode(JwtEncoderParameters.from(
+                        JwsHeader.with(MacAlgorithm.HS256).keyId(JwtEncoderConfig.KEY_ID).build(), claims))
+                .getTokenValue();
+
+        assertThat(decoder.decode(token).getSubject()).isEqualTo("admin@lexiskids.com");
+    }
+
+    @Test
     void issuedNormalJwtValidatesAcrossResourceServers() {
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
