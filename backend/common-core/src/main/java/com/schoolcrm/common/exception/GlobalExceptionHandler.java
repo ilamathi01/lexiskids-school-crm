@@ -162,8 +162,12 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, String>> handleBadRequest(IllegalArgumentException exception) {
+        // Services throw IllegalArgumentException with user-facing validation text
+        // (e.g. "Phone number is required"); show it instead of a generic message.
+        String message = exception.getMessage() == null || exception.getMessage().isBlank()
+                ? "Invalid request" : exception.getMessage();
         return ResponseEntity.badRequest()
-                .body(Map.of("error", "Invalid request", "message", "Invalid request"));
+                .body(Map.of("error", message, "message", message));
     }
 
     @ExceptionHandler(IllegalStateException.class)
